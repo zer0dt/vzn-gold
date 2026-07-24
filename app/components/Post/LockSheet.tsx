@@ -70,6 +70,7 @@ export const LockSheet = ({
   const mintTokenAmount = networkStats?.mintLimit ?? 1000;
   const [isConfirming, setIsConfirming] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [mintDurationMs, setMintDurationMs] = useState<number | null>(null);
   const [view, setView] = useState<LockView>('form');
   const [successTxid, setSuccessTxid] = useState<string | null>(null);
   const { toast } = useToast();
@@ -111,10 +112,13 @@ export const LockSheet = ({
       }
     } else {
       setElapsedSeconds(0);
+      setMintDurationMs(null);
       setView('processing');
+      const mintStartedAt = Date.now();
       const txid = await onConfirmLock(contractSats as number, contractBlocks as number);
       setIsConfirming(false);
       if (txid) {
+        setMintDurationMs(Date.now() - mintStartedAt);
         setSuccessTxid(txid);
         setView('success');
       } else {
@@ -346,6 +350,11 @@ export const LockSheet = ({
                       >
                         {successTxid}
                       </a>
+                    )}
+                    {mintDurationMs !== null && (
+                      <p className="mt-2 font-post-mono text-[11px] font-bold tabular-nums text-muted-foreground">
+                        {(mintDurationMs / 1000).toFixed(2)} seconds
+                      </p>
                     )}
                   </div>
                   <button

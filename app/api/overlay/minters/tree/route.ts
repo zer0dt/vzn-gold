@@ -187,6 +187,7 @@ function buildTree(originId: string, rows: OverlayOutput[]): MintTreeResponse {
 
   const maxDepth = outputs.reduce((maximum, output) => Math.max(maximum, output.depth), 0)
   const liveOutputCount = outputs.filter((output) => output.status === 'live').length
+  const mintTransactionCount = transactions.filter((tx) => tx.kind === 'mint').length
 
   return {
     originId,
@@ -199,7 +200,8 @@ function buildTree(originId: string, rows: OverlayOutput[]): MintTreeResponse {
       transactionCount: transactions.length,
       liveOutputCount,
       spentOutputCount: outputs.length - liveOutputCount,
-      likedBranchCount: 0,
+      // Overlay mint txs = successful LOCKLIKEMINTs (authoritative vs Supabase likes index).
+      likedBranchCount: mintTransactionCount,
       maxDepth,
     },
   }
@@ -332,10 +334,6 @@ export async function GET() {
     return NextResponse.json({
       ...tree,
       likesByBranchId,
-      stats: {
-        ...tree.stats,
-        likedBranchCount: Object.keys(likesByBranchId).length,
-      },
     } satisfies MintTreeResponse)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
