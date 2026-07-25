@@ -22,12 +22,20 @@ export default $config({
       access: "public",
     });
     
-    new sst.aws.Nextjs("FBXFUN"),
-      {
-        domain: "vzn.gold",
-        link: [bucket],
+    new sst.aws.Nextjs("FBXFUN", {
+      domain: {
+        name: "vzn.gold",
         dns: false,
         cert: "arn:aws:acm:us-east-1:861276120584:certificate/fed26456-fc65-4623-a36a-2f2d74f91e11",
-      };
+      },
+      link: [bucket],
+      server: {
+        // The mint path parses and re-serialises multi-MB BEEF. Lambda scales CPU with memory,
+        // so this is bought for the CPU, not the heap.
+        memory: "3008 MB",
+      },
+      // Mint requests are latency-sensitive enough that a cold start is user-visible.
+      warm: 2,
+    });
   },
 });

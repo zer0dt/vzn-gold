@@ -1,13 +1,15 @@
 import { bsv, PubKeyHash, toByteString, TestWallet, type MethodCallOptions } from 'scrypt-ts';
-import { OrdiProvider } from 'scrypt-ord';
 import { PrivateKey, Hash } from '@bsv/sdk';
 import { LockLikeMintBSV21Parallel } from '@/src/contracts/LockLikeMintBSV21Parallel';
 import type { Post as PostType } from '@/types';
 import { syncLikeAcrossPostCaches, type HydratedPost } from '@/app/lib/supabase/posts';
+import { debugLog } from '@/app/lib/debug-log';
+import { LocalSigningProvider } from '@/app/lib/local-signing-provider';
 import { installMintLogCapture } from '@/app/lib/mint-log-capture';
 import {
   ensureLlmArtifactPrefetch,
   getPrefetchedFundingState,
+  reprimeLockMintPrefetch,
   startOverlayMinterBeefPrefetch,
   takePrefetchedOverlayMinter,
 } from '@/app/lib/mint-prefetch';
@@ -217,9 +219,19 @@ function releasePendingMintContractOutpointKey(key: string | null): void {
   writePendingMintContractReservations(reservations);
 }
 
-async function fetchBlockHeight(preferredBlockHeight?: number): Promise<number> {
+async function fetchBlockHeight(
+  preferredBlockHeight: number | undefined,
+  queryClient: { getQueryData: (key: unknown[]) => unknown }
+): Promise<number> {
   if (typeof preferredBlockHeight === 'number' && preferredBlockHeight > 0) {
     return preferredBlockHeight;
+  }
+
+  // `useBlockHeight` polls this into the query cache continuously, so an extra round trip on
+  // the mint path is only warranted when nothing has populated it yet.
+  const cachedBlockHeight = queryClient.getQueryData(['blockHeight']);
+  if (typeof cachedBlockHeight === 'number' && cachedBlockHeight > 0) {
+    return cachedBlockHeight;
   }
 
   const response = await fetch('/api/block-height', {
@@ -342,7 +354,7 @@ export async function handleConfirmLockAction(params: {
       const prefetched = await takePrefetchedOverlayMinter({ originId, excludeKeys: excludedKeys });
       if (prefetched) {
         const data = prefetched.data;
-        console.log('[mint-beef] selected overlay minter', {
+        debugLog('[mint-beef] selected overlay minter', {
           mintId,
           txid: data.txid,
           outputIndex: data.outputIndex,
@@ -377,7 +389,7 @@ export async function handleConfirmLockAction(params: {
         throw new Error('Overlay minter response is incomplete');
       }
 
-      console.log('[mint-beef] selected overlay minter', {
+      debugLog('[mint-beef] selected overlay minter', {
         mintId,
         txid: data.txid,
         outputIndex: data.outputIndex,
@@ -405,7 +417,7 @@ export async function handleConfirmLockAction(params: {
       phase: 'early' | 'exact'
     ): Promise<FundingParentPrefetchResponse> => {
       const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      console.log('[mint-beef] funding parent prefetch start', {
+      debugLog('[mint-beef] funding parent prefetch start', {
         mintId,
         phase,
         fundingParentTxids,
@@ -468,7 +480,7 @@ export async function handleConfirmLockAction(params: {
           (fetchAvailablePaymentUTXOs(fundingAddress) as Promise<AvailablePaymentUtxo[]>).then((utxos) => ({ utxos }))
         )
         .catch((error) => ({ error }));
-    console.log('[mint-beef] funding UTXOs prefetch start', {
+    debugLog('[mint-beef] funding UTXOs prefetch start', {
       mintId,
       fundingAddress,
       fromPrefetch: Boolean(prefetchedFundingState),
@@ -522,7 +534,7 @@ export async function handleConfirmLockAction(params: {
     const tInitialLookup0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const [, latestBlockHeight, selectedMinter] = await Promise.all([
       ensureLlmArtifactPrefetch(),
-      fetchBlockHeight(blockHeight),
+      fetchBlockHeight(blockHeight, queryClient),
       fetchLiveMinterFromOverlay(originId),
     ]);
     console.log('[mint-beef] initial lookup complete', {
@@ -555,9 +567,7 @@ export async function handleConfirmLockAction(params: {
     if (!paymentKey) {
       throw new Error('Wallet key not found');
     }
-    const provider = new OrdiProvider();
-    
-    const signer = new TestWallet(bsv.PrivateKey.fromWIF(paymentKey), provider);
+    const signer = new TestWallet(bsv.PrivateKey.fromWIF(paymentKey), new LocalSigningProvider());
     await latestContract.connect(signer);
 
     // Derive lockPkh from paymentKey (for funding/locking satoshis)
@@ -610,7 +620,7 @@ export async function handleConfirmLockAction(params: {
       const tFunding0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const { selectPaymentUTXOs } = await walletPaymentModulePromise;
       const excludedOutpointsBeforeFundingFetch = getPendingMintFundingOutpointKeys();
-      console.log('[mint-beef] funding UTXOs select start', {
+      debugLog('[mint-beef] funding UTXOs select start', {
         mintId,
         excludedPendingOutpointCount: excludedOutpointsBeforeFundingFetch.length,
         fundingAddress,
@@ -629,7 +639,7 @@ export async function handleConfirmLockAction(params: {
         throw availableFundingUtxosResult.error;
       }
       const availableFundingUtxos = availableFundingUtxosResult.utxos;
-      console.log('[mint-beef] funding UTXOs prefetch ready', {
+      debugLog('[mint-beef] funding UTXOs prefetch ready', {
         mintId,
         availableCount: availableFundingUtxos.length,
         waitMs: Math.round(
@@ -668,14 +678,14 @@ export async function handleConfirmLockAction(params: {
 
       if (canReuseEarlyPrefetch) {
         fundingParentPrefetchPromise = earlyPrefetch.prefetchPromise;
-        console.log('[mint-beef] funding parent prefetch reused', {
+        debugLog('[mint-beef] funding parent prefetch reused', {
           mintId,
           fundingParentTxids,
           timing: mintTiming(undefined, { mark: false }),
         });
       } else {
         fundingParentPrefetchPromise = startFundingParentPrefetch(fundingParentTxids, 'exact');
-        console.log('[mint-beef] funding parent prefetch selection changed', {
+        debugLog('[mint-beef] funding parent prefetch selection changed', {
           mintId,
           earlyFundingParentTxids: earlyPrefetch?.fundingParentTxids ?? [],
           fundingParentTxids,
@@ -694,7 +704,7 @@ export async function handleConfirmLockAction(params: {
       fundingAdded = true;
 
       const fundingSatSum = fundingUtxos.reduce((sum, u) => sum + u.satoshis, 0);
-      console.log('[mint-beef] funding UTXOs attached', {
+      debugLog('[mint-beef] funding UTXOs attached', {
         mintId,
         count: fundingUtxos.length,
         fundingSatSum,
@@ -734,17 +744,18 @@ export async function handleConfirmLockAction(params: {
       (self as any).mint(lockPkh, rewardPkh, lockAmount, likedTxid, appName);
     });
     const tUnlock1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const unlockingAsm = unlockingScript.toASM();
     console.log('[mint-beef] unlock script', {
       mintId,
       ms: Math.round(tUnlock1 - tUnlock0),
-      asmChars: unlockingAsm.length,
+      scriptBytes: unlockingScript.toBuffer().length,
       inputCount: builtTx.inputs.length,
       outputCount: builtTx.outputs.length,
       timing: mintTiming(tUnlock0),
     });
 
-    builtTx.inputs[0].setScript(bsv.Script.fromASM(unlockingAsm));
+    // Set the Script directly. Round-tripping a multi-KB script through ASM only costs a
+    // serialize plus a re-parse; this is what scrypt-ts does internally.
+    builtTx.inputs[0].setScript(unlockingScript);
 
     const tSign0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (fundingAdded) {
@@ -775,7 +786,7 @@ export async function handleConfirmLockAction(params: {
       const prefetchedFundingParents = fundingParentPrefetchPromise
         ? await fundingParentPrefetchPromise
         : { parents: [], skipped: [], elapsedMs: 0 };
-      console.log('[mint-beef] funding parent prefetch ready', {
+      debugLog('[mint-beef] funding parent prefetch ready', {
         mintId,
         parentCount: prefetchedFundingParents.parents.length,
         skippedCount: prefetchedFundingParents.skipped?.length ?? 0,
@@ -787,7 +798,7 @@ export async function handleConfirmLockAction(params: {
         timing: mintTiming(undefined, { mark: false }),
       });
       const overlayMinterBeefPrefetch = await overlayMinterBeefPrefetchPromise;
-      console.log('[mint-beef] beef-cache build+submit POST start', {
+      debugLog('[mint-beef] beef-cache build+submit POST start', {
         mintId,
         rawtxChars: rawtx.length,
         selectedMinterTxid: selectedMinter.txid,
@@ -914,9 +925,9 @@ export async function handleConfirmLockAction(params: {
         overlay: data.overlay,
         topics: data.topics,
         timings: data.timings,
-        response: data,
         timing: mintTiming(tBeefSubmit0),
       });
+      debugLog('[mint-beef] beef-cache build+submit response', { mintId, response: data });
 
       if (!txid) {
         throw new Error('No TXID returned from overlay submit');
@@ -928,6 +939,10 @@ export async function handleConfirmLockAction(params: {
       setProgress(95);
       keepFundingReservations = true;
       keepContractReservation = true;
+      // Reservations are now held, so the re-warmed prefetch will skip the outpoints this mint
+      // consumed and a follow-up lock can start from a hit instead of a cold overlay lookup.
+      // Keyed on satsToLock to match what the next lock looks the funding snapshot up by.
+      reprimeLockMintPrefetch({ originId, fundingAddress, contractSats: satsToLock });
       const balanceRefresh = walletContext.fetchDetailedBalance?.();
       if (balanceRefresh) {
         void balanceRefresh.catch((balanceError: unknown) => {

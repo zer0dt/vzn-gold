@@ -1,6 +1,7 @@
 import { Beef, MerklePath, Transaction } from '@bsv/sdk'
 
 import { isBsv21MinterPoolOp } from '@/app/lib/bsv21-minter-pool'
+import { debugLog } from '@/app/lib/debug-log'
 import { normalizeOverlayBaseUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 import { fetchWhatsOnChain, wocFetchJson, wocFetchText } from '@/app/lib/woc-retry-fetch'
 
@@ -132,6 +133,55 @@ const OVERLAY_PARENT_BEEF_CACHE_TTL_MS = 60_000
 const OVERLAY_PARENT_BEEF_FETCH_CONCURRENCY = 8
 const overlayParentBeefCache = new Map<string, { beefBase64: string; expiresAt: number }>()
 
+/**
+ * A confirmed transaction's merkle path never changes, and neither does a block header
+ * keyed by its own hash, so these are cached for the life of the process rather than on a TTL.
+ * Bounded so a long-lived warm instance cannot grow without limit.
+ */
+const MERKLE_PATH_CACHE_MAX_ENTRIES = 2_000
+const merklePathCache = new Map<string, { merklePathHex: string; confirmedHeight: number } | null>()
+const blockHeaderCache = new Map<string, BlockHeader>()
+
+/** Collapses concurrent requests for the same upstream resource into one in-flight fetch. */
+const inFlightRawTransactions = new Map<string, Promise<string>>()
+const inFlightMerklePaths = new Map<string, Promise<{ merklePathHex: string; confirmedHeight: number } | null>>()
+const inFlightOverlayParentBeef = new Map<string, Promise<{
+  beefBase64: string | null
+  elapsedMs: number
+  source: 'cache' | 'overlay' | 'none'
+}>>()
+
+function rememberBounded<K, V>(cache: Map<K, V>, key: K, value: V, maxEntries: number): void {
+  if (cache.size >= maxEntries) {
+    const oldestKey = cache.keys().next().value
+    if (oldestKey !== undefined) {
+      cache.delete(oldestKey)
+    }
+  }
+  cache.set(key, value)
+}
+
+/**
+ * Runs `factory` unless an identical call is already in flight, in which case the existing
+ * promise is shared. Prevents N concurrent mints from making N identical upstream calls.
+ */
+function dedupeInFlight<T>(
+  registry: Map<string, Promise<T>>,
+  key: string,
+  factory: () => Promise<T>
+): Promise<T> {
+  const pending = registry.get(key)
+  if (pending) {
+    return pending
+  }
+
+  const promise = factory().finally(() => {
+    registry.delete(key)
+  })
+  registry.set(key, promise)
+  return promise
+}
+
 function buildBeefV2(tx: Transaction): Beef {
   const beef = new Beef()
   beef.mergeTransaction(tx)
@@ -144,7 +194,15 @@ function transactionToHexAtomicBeefWithFullAncestors(tx: Transaction): string {
   return Buffer.from(beef.toBinaryAtomic(tipTxid)).toString('hex')
 }
 
-function transactionToHexAtomicBeef(tx: Transaction, seedBeef?: Beef): string {
+/**
+ * Returns BEEF as raw bytes plus the tip txid. Callers on the broadcast path need both, and
+ * deriving them here means a multi-MB BEEF never has to be hex-encoded and re-parsed just to
+ * recover a txid that is already known.
+ */
+function transactionToAtomicBeefBytes(
+  tx: Transaction,
+  seedBeef?: Beef
+): { bytes: number[]; txid: string } {
   const beef = seedBeef ?? buildBeefV2(tx)
   if (seedBeef) {
     beef.mergeTransaction(tx)
@@ -156,7 +214,11 @@ function transactionToHexAtomicBeef(tx: Transaction, seedBeef?: Beef): string {
     throw new Error(`Unable to build atomic BEEF for ${tipTxid}`)
   }
 
-  return Buffer.from(beef.toBinaryAtomic(tipTxid)).toString('hex')
+  return { bytes: beef.toBinaryAtomic(tipTxid), txid: tipTxid }
+}
+
+export function beefBytesToHex(bytes: number[]): string {
+  return Buffer.from(bytes).toString('hex')
 }
 
 export function dedupeOverlayParents(parents: OverlayBsv21Parent[]): OverlayBsv21Parent[] {
@@ -285,7 +347,7 @@ export async function prefetchOverlayBsv21ParentBeefBase64(parent: OverlayBsv21P
   const cached = readCachedOverlayParentBeefBase64(parent)
   if (cached) {
     const elapsedMs = Date.now() - startedAt
-    console.log('[beef-cache] overlay parent BEEF prefetch cache hit', {
+    debugLog('[beef-cache] overlay parent BEEF prefetch cache hit', {
       originId: parent.originId,
       txid: parent.txid,
       elapsedMs,
@@ -294,44 +356,47 @@ export async function prefetchOverlayBsv21ParentBeefBase64(parent: OverlayBsv21P
     return { beefBase64: cached, elapsedMs, source: 'cache' }
   }
 
-  try {
-    const url = `${normalizeOverlayBaseUrl(OVERLAY_URL)}/api/1sat/bsv21/${encodeURIComponent(
-      parent.originId
-    )}/tx/${encodeURIComponent(parent.txid)}?beef=true`
+  // A minter BEEF can be multi-MB; concurrent mints on the same instance must not each fetch it.
+  return dedupeInFlight(inFlightOverlayParentBeef, overlayParentBeefCacheKey(parent), async () => {
+    try {
+      const url = `${normalizeOverlayBaseUrl(OVERLAY_URL)}/api/1sat/bsv21/${encodeURIComponent(
+        parent.originId
+      )}/tx/${encodeURIComponent(parent.txid)}?beef=true`
 
-    const response = await fetchJson<OverlayTransactionResponse>(
-      url,
-      overlayUpstreamHeaders(OVERLAY_URL)
-    )
-    const elapsedMs = Date.now() - startedAt
-    if (!response.beef || typeof response.beef !== 'string') {
-      console.warn('[beef-cache] overlay parent BEEF prefetch unavailable (no beef in response)', {
+      const response = await fetchJson<OverlayTransactionResponse>(
+        url,
+        overlayUpstreamHeaders(OVERLAY_URL)
+      )
+      const elapsedMs = Date.now() - startedAt
+      if (!response.beef || typeof response.beef !== 'string') {
+        console.warn('[beef-cache] overlay parent BEEF prefetch unavailable (no beef in response)', {
+          originId: parent.originId,
+          txid: parent.txid,
+          elapsedMs,
+        })
+        return { beefBase64: null, elapsedMs, source: 'none' as const }
+      }
+
+      const beefBase64 = response.beef.trim()
+      writeCachedOverlayParentBeefBase64(parent, beefBase64)
+      console.log('[beef-cache] overlay parent BEEF prefetched', {
         originId: parent.originId,
         txid: parent.txid,
         elapsedMs,
+        beefBase64Chars: beefBase64.length,
       })
-      return { beefBase64: null, elapsedMs, source: 'none' }
+      return { beefBase64, elapsedMs, source: 'overlay' as const }
+    } catch (error) {
+      const elapsedMs = Date.now() - startedAt
+      console.warn('[beef-cache] overlay parent BEEF prefetch threw', {
+        originId: parent.originId,
+        txid: parent.txid,
+        elapsedMs,
+        error: error instanceof Error ? error.message : String(error),
+      })
+      return { beefBase64: null, elapsedMs, source: 'none' as const }
     }
-
-    const beefBase64 = response.beef.trim()
-    writeCachedOverlayParentBeefBase64(parent, beefBase64)
-    console.log('[beef-cache] overlay parent BEEF prefetched', {
-      originId: parent.originId,
-      txid: parent.txid,
-      elapsedMs,
-      beefBase64Chars: beefBase64.length,
-    })
-    return { beefBase64, elapsedMs, source: 'overlay' }
-  } catch (error) {
-    const elapsedMs = Date.now() - startedAt
-    console.warn('[beef-cache] overlay parent BEEF prefetch threw', {
-      originId: parent.originId,
-      txid: parent.txid,
-      elapsedMs,
-      error: error instanceof Error ? error.message : String(error),
-    })
-    return { beefBase64: null, elapsedMs, source: 'none' }
-  }
+  })
 }
 
 async function fetchOverlayBsv21ParentBeef(parent: OverlayBsv21Parent): Promise<{
@@ -463,7 +528,20 @@ function convertTSCtoBUMP(tsc: TscProof, header: BlockHeader): MerklePath {
   return merklePath
 }
 
-async function fetchMerklePathHex(txid: string): Promise<{ merklePathHex: string; confirmedHeight: number } | null> {
+async function fetchBlockHeaderCached(blockHash: string): Promise<BlockHeader> {
+  const cached = blockHeaderCache.get(blockHash)
+  if (cached) {
+    return cached
+  }
+
+  const header = await wocFetchJson<BlockHeader>(`${WOC_BASE_URL}/block/${blockHash}/header`)
+  rememberBounded(blockHeaderCache, blockHash, header, MERKLE_PATH_CACHE_MAX_ENTRIES)
+  return header
+}
+
+async function fetchMerklePathHexUncached(
+  txid: string
+): Promise<{ merklePathHex: string; confirmedHeight: number } | null> {
   const proofResponse = await fetchWhatsOnChain(`${WOC_BASE_URL}/tx/${txid}/proof/tsc`)
   if (!proofResponse.ok) {
     return null
@@ -486,13 +564,28 @@ async function fetchMerklePathHex(txid: string): Promise<{ merklePathHex: string
     return null
   }
 
-  const header = await wocFetchJson<BlockHeader>(`${WOC_BASE_URL}/block/${tsc.target}/header`)
+  const header = await fetchBlockHeaderCached(tsc.target)
   const merklePath = convertTSCtoBUMP(tsc, header)
 
   return {
     merklePathHex: merklePath.toHex(),
     confirmedHeight: header.height,
   }
+}
+
+async function fetchMerklePathHex(txid: string): Promise<{ merklePathHex: string; confirmedHeight: number } | null> {
+  if (merklePathCache.has(txid)) {
+    return merklePathCache.get(txid) ?? null
+  }
+
+  return dedupeInFlight(inFlightMerklePaths, txid, async () => {
+    const proof = await fetchMerklePathHexUncached(txid)
+    // Only a confirmed proof is immutable. A miss means "not mined yet", which must be retried.
+    if (proof) {
+      rememberBounded(merklePathCache, txid, proof, MERKLE_PATH_CACHE_MAX_ENTRIES)
+    }
+    return proof
+  })
 }
 
 async function fetchRawTransactionHex(txid: string): Promise<string> {
@@ -535,9 +628,11 @@ async function getRawTransactionHexCached(txid: string): Promise<string> {
     return hotRawtx
   }
 
-  const rawtx = await fetchRawTransactionHex(txid)
-  writeHotRawTransactionHex(txid, rawtx)
-  return rawtx
+  return dedupeInFlight(inFlightRawTransactions, txid, async () => {
+    const rawtx = await fetchRawTransactionHex(txid)
+    writeHotRawTransactionHex(txid, rawtx)
+    return rawtx
+  })
 }
 
 export async function getRawTransactionHexForTxid(txid: string): Promise<string> {
@@ -676,8 +771,11 @@ export async function prepareFundingParents(txids: string[]): Promise<{
   const results = await Promise.all(
     uniqueTxids.map(async (txid) => {
     try {
-      const rawtx = await getRawTransactionHexCached(txid)
-      const proof = await fetchMerklePathHex(txid)
+      // Independent upstream calls — the proof lookup does not need the rawtx.
+      const [rawtx, proof] = await Promise.all([
+        getRawTransactionHexCached(txid),
+        fetchMerklePathHex(txid),
+      ])
       return {
         ok: true as const,
         txid,
@@ -707,7 +805,7 @@ export async function prepareFundingParents(txids: string[]): Promise<{
 export async function buildCachedBeefFromRawTx(
   rawtx: string,
   options: BuildCachedBeefOptions | string[] = {}
-): Promise<{ beef: string; timings: BuildCachedBeefTimings }> {
+): Promise<{ beefBytes: number[]; txid: string; timings: BuildCachedBeefTimings }> {
   const startedAt = Date.now()
   const parseRawTxStartedAt = Date.now()
   const tx = Transaction.fromHex(rawtx)
@@ -842,7 +940,7 @@ export async function buildCachedBeefFromRawTx(
   })
 
   const serializeStartedAt = Date.now()
-	const beef = transactionToHexAtomicBeef(tx, seedBeef ?? undefined)
+  const { bytes: beefBytes, txid } = transactionToAtomicBeefBytes(tx, seedBeef ?? undefined)
   const serializeBeefMs = Date.now() - serializeStartedAt
   const timings = {
     parseRawTxMs,
@@ -861,16 +959,17 @@ export async function buildCachedBeefFromRawTx(
   }
 
   console.log('[beef-cache] built broadcast beef', {
-    txid: tx.id('hex'),
+    txid,
     inputCount: tx.inputs.length,
 		ignoredKnownTxidCount,
     overlaySeedUsed: Boolean(seedBeef),
-    beefLength: beef.length,
+    beefByteLength: beefBytes.length,
     ...timings,
   })
 
   return {
-    beef,
+    beefBytes,
+    txid,
     timings,
   }
 }

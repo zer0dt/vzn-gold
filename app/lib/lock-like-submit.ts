@@ -55,7 +55,7 @@ function asNullableInteger(value: unknown, fieldName: string): number | null {
   return asInteger(value, fieldName)
 }
 
-async function getAuthenticatedUserId(): Promise<string> {
+export async function getAuthenticatedUserId(): Promise<string> {
   const supabase = await createClient()
   const {
     data: { user },
@@ -69,10 +69,20 @@ async function getAuthenticatedUserId(): Promise<string> {
   return user.id
 }
 
+export type PersistLockLikeOptions = {
+  /**
+   * Pre-resolved authenticated user id. Callers on the mint path start this Supabase round
+   * trip alongside BEEF assembly and overlay submit so it is already settled by the time the
+   * insert runs.
+   */
+  userId?: Promise<string> | string
+}
+
 export async function persistLockLikeForCurrentUser(
-  body: SubmitLockLikeRequest
+  body: SubmitLockLikeRequest,
+  options: PersistLockLikeOptions = {}
 ): Promise<PersistedLockLike> {
-  const userId = await getAuthenticatedUserId()
+  const userId = await (options.userId ?? getAuthenticatedUserId())
   const txid = asNonEmptyString(body.txid, 'txid')
   const rawtx = asNonEmptyString(body.rawtx, 'rawtx')
   const contractId = asNonEmptyString(body.contractId, 'contractId')

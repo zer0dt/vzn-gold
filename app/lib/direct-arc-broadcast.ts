@@ -88,7 +88,9 @@ function resultForClient(result: unknown): Record<string, string> | undefined {
   return Object.keys(output).length > 0 ? output : undefined
 }
 
-export async function broadcastBeefDirectToArc(beef: string): Promise<DirectArcBroadcastResult> {
+export async function broadcastBeefDirectToArc(
+  beef: string | number[]
+): Promise<DirectArcBroadcastResult> {
   const apiKey = process.env.ARC_API_KEY
   if (!apiKey) {
     throw new DirectArcBroadcastError('ARC API key not configured', 500)
@@ -96,7 +98,7 @@ export async function broadcastBeefDirectToArc(beef: string): Promise<DirectArcB
 
   let tx: SdkTransaction
   try {
-    tx = SdkTransaction.fromHexBEEF(beef)
+    tx = typeof beef === 'string' ? SdkTransaction.fromHexBEEF(beef) : SdkTransaction.fromBEEF(beef)
   } catch (error) {
     throw new DirectArcBroadcastError('Invalid BEEF format', 400, errorDetails(error))
   }

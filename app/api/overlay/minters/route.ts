@@ -3,6 +3,7 @@ import { bsv } from 'scrypt-ts'
 
 import { getRawTransactionHexForTxid } from '@/app/lib/beef-cache'
 import { isBsv21MinterPoolOp } from '@/app/lib/bsv21-minter-pool'
+import { debugLog } from '@/app/lib/debug-log'
 import { normalizeOverlayBaseUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
 export const runtime = 'nodejs'
@@ -83,11 +84,12 @@ const LOG_PREFIX = '[overlay/minters]'
 /** Used by `?all=true` bulk validation. */
 const CANDIDATE_VALIDATION_CONCURRENCY = 4
 /**
- * Selection trusts overlay amount ranking (largest first), so only walk
- * candidates until the first success. Concurrency 1 avoids wasting rawtx
- * fetches on smaller tips while the largest is still in flight.
+ * Selection trusts overlay amount ranking (largest first) and returns as soon as the
+ * best-ranked success is known. Validating a few candidates speculatively costs at most a
+ * couple of extra rawtx fetches, but means a stale top-ranked tip no longer adds a full
+ * serial round trip to the mint path.
  */
-const MINTER_SELECT_CONCURRENCY = 1
+const MINTER_SELECT_CONCURRENCY = 3
 
 type MinterCandidate = {
   txid: string
@@ -150,7 +152,7 @@ async function validateCandidate(
 ): Promise<CandidateValidationResult> {
   const startedAt = Date.now()
   try {
-    console.log(LOG_PREFIX, 'try candidate', {
+    debugLog(LOG_PREFIX, 'try candidate', {
       txid: candidate.txid,
       outputIndex: candidate.outputIndex,
       overlayAmt: candidate.amount.toString(),
@@ -181,7 +183,7 @@ async function validateCandidate(
     }
 
     const supply = candidate.amount.toString()
-    console.log(LOG_PREFIX, 'accepted candidate', {
+    debugLog(LOG_PREFIX, 'accepted candidate', {
       txid: candidate.txid,
       outputIndex: candidate.outputIndex,
       supply,
@@ -293,7 +295,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    console.log(LOG_PREFIX, 'GET', {
+    debugLog(LOG_PREFIX, 'GET', {
       originId,
       returnAll,
       excludeCount: excluded.size,
@@ -354,7 +356,7 @@ export async function GET(request: Request) {
     }
 
     const unspentSummary = summarizeUnspentRows(payload, originId)
-    console.log(LOG_PREFIX, 'overlay unspent', {
+    debugLog(LOG_PREFIX, 'overlay unspent', {
       count: unspentSummary.total,
       truncatedSummary: unspentSummary.truncated,
       rows: unspentSummary.rows,
@@ -385,7 +387,7 @@ export async function GET(request: Request) {
         return a.amount > b.amount ? -1 : 1
       })
 
-    console.log(LOG_PREFIX, 'candidates after filter', {
+    debugLog(LOG_PREFIX, 'candidates after filter', {
       count: candidates.length,
       outpoints: candidates.map((c) => `${c.txid}:${c.outputIndex}`),
       overlayAmounts: candidates.map((c) => c.amount.toString()),

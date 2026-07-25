@@ -24,7 +24,6 @@ import { LockSheet } from './LockSheet'
 import { ImageFullscreenDialog } from './ImageFullscreenDialog'
 import CommentSheet from '../CommentSheet' // Keep existing import
 import AuthModal from '../layout/AuthModal'
-import { handleConfirmLockAction } from './lockActions'
 
 // Utilities
 import { getTotalLockedSats } from '@/app/lib/utils' // Adjust path
@@ -32,6 +31,20 @@ import { getPostImageUrl } from '@/app/lib/post-image-utils'
 import { Avatar, AvatarImage, AvatarFallback } from "@/app/components/ui/avatar";
 
 export type { PostProps }
+
+/**
+ * `lockActions` pulls in the whole sCrypt stack (scrypt-ts, the compiled contract, bsv). Every
+ * post in the feed used to carry that cost even though only a lock needs it, so the module is
+ * loaded on demand and warmed as soon as the lock sheet opens — long before Confirm is pressed.
+ */
+let lockActionsModulePromise: Promise<typeof import('./lockActions')> | null = null
+
+function loadLockActions() {
+  if (!lockActionsModulePromise) {
+    lockActionsModulePromise = import('./lockActions')
+  }
+  return lockActionsModulePromise
+}
 
 /**
  * The main Post component, orchestrating sub-components for header,
@@ -108,6 +121,7 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
     }
 
     if (open) {
+      void loadLockActions().catch(() => {})
       setIsLockSheetMounted(true)
       setIsLockSheetOpen(true)
       return
@@ -130,6 +144,7 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
 
   const handleConfirmLock = useCallback(
     async (satsToLock: number, blocksToLock: number) => {
+      const { handleConfirmLockAction } = await loadLockActions()
       return handleConfirmLockAction({
         satsToLock,
         blocksToLock,

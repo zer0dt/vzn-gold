@@ -1,3 +1,4 @@
+import { debugLog } from '@/app/lib/debug-log';
 import { MINT_FUNDING_INPUT_HEADROOM_SATS } from '@/app/lib/mint-funding';
 
 const LOG_PREFIX = '[mint-prefetch]';
@@ -157,20 +158,26 @@ function sortedUnique(values: string[]): string[] {
   return Array.from(new Set(values.filter(Boolean))).sort();
 }
 
-function excludeFingerprint(excludeKeys: string[]): string {
-  return sortedUnique(excludeKeys).join(',');
-}
-
-function overlayMinterKey(originId: string, excludeKeys: string[]): string {
-  return `${originId}|${excludeFingerprint(excludeKeys)}`;
+/**
+ * Cache keys deliberately exclude the pending-reservation set.
+ *
+ * Reservations change between sheet open (when prefetch starts) and confirm (when it is
+ * consumed) — a prior mint reserves an outpoint, or a reservation ages out of its TTL. Folding
+ * them into the key made every such case a guaranteed miss even though the prefetched data was
+ * still perfectly usable. Instead the prefetched result is validated against the caller's
+ * current exclusions at take time, and exclusions are applied during selection, which is where
+ * they actually matter.
+ */
+function overlayMinterKey(originId: string): string {
+  return originId;
 }
 
 function overlayMinterBeefKey(originId: string, txid: string): string {
   return `${originId}|${txid}`;
 }
 
-function fundingKey({ fundingAddress, satsToLock, excludeKeys }: FundingPrefetchParams): string {
-  return `${fundingAddress}|${satsToLock}|${excludeFingerprint(excludeKeys)}`;
+function fundingKey({ fundingAddress, satsToLock }: FundingPrefetchParams): string {
+  return `${fundingAddress}|${satsToLock}`;
 }
 
 function readPendingReservations(storageKey: string): PendingMintReservation[] {
@@ -284,10 +291,10 @@ async function fetchOverlayMinter(originId: string, excludeKeys: string[]): Prom
 
 function startOverlayMinterPrefetch(originId: string, excludeKeys: string[]): Promise<OverlayMinterResponse> {
   pruneOverlayMinterEntries();
-  const key = overlayMinterKey(originId, excludeKeys);
+  const key = overlayMinterKey(originId);
   const existing = overlayMinterEntries.get(key);
   if (existing) {
-    console.log(LOG_PREFIX, 'overlay minter dedupe', {
+    debugLog(LOG_PREFIX, 'overlay minter dedupe', {
       originId,
       excludeCount: existing.excludeKeys.length,
       ageMs: wallNowMs() - existing.startedAt,
@@ -296,7 +303,7 @@ function startOverlayMinterPrefetch(originId: string, excludeKeys: string[]): Pr
   }
 
   const startedAt = wallNowMs();
-  console.log(LOG_PREFIX, 'overlay minter start', {
+  debugLog(LOG_PREFIX, 'overlay minter start', {
     originId,
     excludeCount: excludeKeys.length,
   });
@@ -308,7 +315,7 @@ function startOverlayMinterPrefetch(originId: string, excludeKeys: string[]): Pr
         entry.result = data;
         entry.completedAt = wallNowMs();
       }
-      console.log(LOG_PREFIX, 'overlay minter ready', {
+      debugLog(LOG_PREFIX, 'overlay minter ready', {
         originId,
         txid: data.txid,
         outputIndex: data.outputIndex,
@@ -342,32 +349,25 @@ function startOverlayMinterPrefetch(originId: string, excludeKeys: string[]): Pr
   return promise;
 }
 
+/**
+ * Starts a fresh minter prefetch for the next lock, excluding everything currently reserved.
+ * Called right after a minter is consumed so back-to-back locks stay warm instead of the second
+ * one paying a full overlay lookup.
+ */
+function reprimeOverlayMinterPrefetch(originId: string): void {
+  void startOverlayMinterPrefetch(originId, getPendingContractOutpointKeys()).catch(() => {});
+}
+
 export async function takePrefetchedOverlayMinter({
   originId,
   excludeKeys,
 }: TakePrefetchedOverlayMinterParams): Promise<PrefetchedOverlayMinter | null> {
   pruneOverlayMinterEntries();
-  const key = overlayMinterKey(originId, excludeKeys);
+  const key = overlayMinterKey(originId);
   const entry = overlayMinterEntries.get(key);
 
   if (!entry) {
-    for (const [entryKey, possibleEntry] of overlayMinterEntries) {
-      if (possibleEntry.originId !== originId || !possibleEntry.result) {
-        continue;
-      }
-
-      const outpointKey = toOutpointKey(possibleEntry.result.txid, possibleEntry.result.outputIndex);
-      if (excludeKeys.includes(outpointKey)) {
-        overlayMinterEntries.delete(entryKey);
-        console.log(LOG_PREFIX, 'overlay minter exclude-invalidate', {
-          originId,
-          txid: possibleEntry.result.txid,
-          outputIndex: possibleEntry.result.outputIndex,
-        });
-      }
-    }
-
-    console.log(LOG_PREFIX, 'overlay minter miss', { originId, excludeCount: excludeKeys.length });
+    debugLog(LOG_PREFIX, 'overlay minter miss', { originId, excludeCount: excludeKeys.length });
     return null;
   }
 
@@ -376,20 +376,23 @@ export async function takePrefetchedOverlayMinter({
     const data = entry.result ?? (await entry.promise);
     const waitMs = Math.round(nowMs() - waitedFrom);
     const outpointKey = toOutpointKey(data.txid, data.outputIndex);
+    overlayMinterEntries.delete(key);
+
+    // The prefetched branch may have been consumed by an earlier lock in this session; the
+    // caller falls back to a live lookup that passes the current exclusions.
     if (excludeKeys.includes(outpointKey)) {
-      overlayMinterEntries.delete(key);
-      console.log(LOG_PREFIX, 'overlay minter stale-excluded', {
+      debugLog(LOG_PREFIX, 'overlay minter stale-excluded', {
         originId,
         txid: data.txid,
         outputIndex: data.outputIndex,
         waitMs,
       });
+      reprimeOverlayMinterPrefetch(originId);
       return null;
     }
 
-    overlayMinterEntries.delete(key);
     const ageMs = wallNowMs() - entry.startedAt;
-    console.log(LOG_PREFIX, 'overlay minter hit', {
+    debugLog(LOG_PREFIX, 'overlay minter hit', {
       originId,
       txid: data.txid,
       outputIndex: data.outputIndex,
@@ -401,6 +404,31 @@ export async function takePrefetchedOverlayMinter({
     overlayMinterEntries.delete(key);
     console.warn(LOG_PREFIX, 'overlay minter take failed', { originId, error });
     return null;
+  }
+}
+
+/**
+ * Re-warms the minter and funding prefetches for a likely follow-up lock. Called after a
+ * successful mint, once the spent outpoints are reserved so they are excluded from selection.
+ */
+export function reprimeLockMintPrefetch({
+  originId,
+  fundingAddress,
+  contractSats,
+}: StartLockMintPrefetchParams): void {
+  const normalizedOriginId = originId?.trim();
+  if (normalizedOriginId) {
+    reprimeOverlayMinterPrefetch(normalizedOriginId);
+  }
+
+  if (fundingAddress && typeof contractSats === 'number' && contractSats > 0) {
+    // Drop the stale UTXO snapshot: the funding coin we just spent is still in it.
+    fundingEntries.delete(fundingKey({ fundingAddress, satsToLock: contractSats, excludeKeys: [] }));
+    startFundingPrefetch({
+      fundingAddress,
+      satsToLock: contractSats,
+      excludeKeys: getPendingFundingOutpointKeys(),
+    });
   }
 }
 
@@ -417,7 +445,7 @@ export function startOverlayMinterBeefPrefetch({
   const key = overlayMinterBeefKey(originId, txid);
   const existing = overlayMinterBeefEntries.get(key);
   if (existing) {
-    console.log(LOG_PREFIX, 'overlay minter BEEF dedupe', {
+    debugLog(LOG_PREFIX, 'overlay minter BEEF dedupe', {
       originId,
       txid,
       ageMs: wallNowMs() - existing.startedAt,
@@ -430,7 +458,7 @@ export function startOverlayMinterBeefPrefetch({
   }
 
   const startedAt = wallNowMs();
-  console.log(LOG_PREFIX, 'overlay minter BEEF start', {
+  debugLog(LOG_PREFIX, 'overlay minter BEEF start', {
     originId,
     txid,
     fromSheetPrefetch,
@@ -480,7 +508,7 @@ export function startOverlayMinterBeefPrefetch({
         entry.result = result;
         entry.completedAt = wallNowMs();
       }
-      console.log(LOG_PREFIX, 'overlay minter BEEF ready', {
+      debugLog(LOG_PREFIX, 'overlay minter BEEF ready', {
         originId,
         txid,
         prefetched: result.prefetched,
@@ -513,7 +541,7 @@ function startFundingParentPrefetch(
   phase: 'sheet' | 'early' | 'exact'
 ): Promise<FundingParentPrefetchResponse> {
   const startedAt = wallNowMs();
-  console.log(LOG_PREFIX, 'funding parent start', { phase, fundingParentTxids });
+  debugLog(LOG_PREFIX, 'funding parent start', { phase, fundingParentTxids });
 
   return (async () => {
     try {
@@ -552,7 +580,7 @@ function startFundingPrefetch(params: FundingPrefetchParams): PrefetchedFundingS
   const key = fundingKey(params);
   const existing = fundingEntries.get(key);
   if (existing) {
-    console.log(LOG_PREFIX, 'funding dedupe', {
+    debugLog(LOG_PREFIX, 'funding dedupe', {
       fundingAddress: params.fundingAddress,
       satsToLock: params.satsToLock,
       ageMs: wallNowMs() - existing.startedAt,
@@ -565,7 +593,7 @@ function startFundingPrefetch(params: FundingPrefetchParams): PrefetchedFundingS
   }
 
   const startedAt = wallNowMs();
-  console.log(LOG_PREFIX, 'funding start', {
+  debugLog(LOG_PREFIX, 'funding start', {
     fundingAddress: params.fundingAddress,
     satsToLock: params.satsToLock,
     excludeCount: params.excludeKeys.length,
@@ -604,7 +632,7 @@ function startFundingPrefetch(params: FundingPrefetchParams): PrefetchedFundingS
         params.excludeKeys
       ) as PaymentUtxo[];
       if (preliminaryUtxos.length === 0) {
-        console.log(LOG_PREFIX, 'funding no preliminary UTXOs', {
+        debugLog(LOG_PREFIX, 'funding no preliminary UTXOs', {
           fundingAddress: params.fundingAddress,
           preliminaryRequiredSatoshis,
         });
@@ -622,7 +650,7 @@ function startFundingPrefetch(params: FundingPrefetchParams): PrefetchedFundingS
       };
     })
     .then((result) => {
-      console.log(LOG_PREFIX, 'funding ready', {
+      debugLog(LOG_PREFIX, 'funding ready', {
         fundingAddress: params.fundingAddress,
         satsToLock: params.satsToLock,
         hasEarlyParents: Boolean(result),
@@ -660,7 +688,7 @@ export function getPrefetchedFundingState(params: FundingPrefetchParams): Prefet
   pruneFundingEntries();
   const entry = fundingEntries.get(fundingKey(params));
   if (!entry) {
-    console.log(LOG_PREFIX, 'funding miss', {
+    debugLog(LOG_PREFIX, 'funding miss', {
       fundingAddress: params.fundingAddress,
       satsToLock: params.satsToLock,
       excludeCount: params.excludeKeys.length,
@@ -669,7 +697,7 @@ export function getPrefetchedFundingState(params: FundingPrefetchParams): Prefet
   }
 
   const ageMs = wallNowMs() - entry.startedAt;
-  console.log(LOG_PREFIX, 'funding hit', {
+  debugLog(LOG_PREFIX, 'funding hit', {
     fundingAddress: params.fundingAddress,
     satsToLock: params.satsToLock,
     ageMs,

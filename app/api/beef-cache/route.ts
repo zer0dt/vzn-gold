@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import {
+  beefBytesToHex,
   buildCachedBeefFromRawTx,
   getCachedBeefByTxid,
   getLatestContractTipRawTx,
@@ -13,6 +14,7 @@ import {
   DirectArcBroadcastError,
 } from '@/app/lib/direct-arc-broadcast'
 import {
+  getAuthenticatedUserId,
   LockLikeSubmitError,
   persistLockLikeForCurrentUser,
   type SubmitLockLikeRequest,
@@ -132,6 +134,12 @@ export async function POST(request: Request) {
     const parsedOverlayParentBeefBase64 =
       typeof overlayParentBeefBase64 === 'string' ? overlayParentBeefBase64.trim() : undefined
 
+    const wantsLikePersist = Boolean(likeSubmit && typeof likeSubmit === 'object')
+    // Overlap the Supabase auth round trip with BEEF assembly and the overlay submit. The
+    // result is awaited at the same point as before, so failure behaviour is unchanged.
+    const userIdPromise = wantsLikePersist ? getAuthenticatedUserId() : null
+    void userIdPromise?.catch(() => {})
+
     const tBuild0 = Date.now()
     const data = await buildCachedBeefFromRawTx(rawtx, {
       knownTxids: parsedKnownTxids,
@@ -146,7 +154,10 @@ export async function POST(request: Request) {
       const overlayTopic =
         typeof originId === 'string' && originId.trim().length > 0 ? `tm_${originId.trim()}` : undefined
       const tSubmit0 = Date.now()
-      const submitResult = await submitBeefToOverlay(data.beef, topics ?? overlayTopic)
+      const submitResult = await submitBeefToOverlay(
+        { bytes: data.beefBytes, txid: data.txid },
+        topics ?? overlayTopic
+      )
       const overlaySubmitMs = Date.now() - tSubmit0
       const timings = {
         ...data.timings,
@@ -159,7 +170,7 @@ export async function POST(request: Request) {
         overlayStatus: submitResult.status,
         overlayOk: submitResult.ok,
         topics: submitResult.topics,
-        beefLength: data.beef.length,
+        beefByteLength: data.beefBytes.length,
         timings,
       })
 
@@ -176,14 +187,17 @@ export async function POST(request: Request) {
         )
       }
 
-      if (likeSubmit && typeof likeSubmit === 'object') {
+      if (wantsLikePersist) {
         const tLikePersist0 = Date.now()
         try {
-          const persistedLike = await persistLockLikeForCurrentUser({
-            ...(likeSubmit as SubmitLockLikeRequest),
-            txid: submitResult.txid,
-            rawtx,
-          })
+          const persistedLike = await persistLockLikeForCurrentUser(
+            {
+              ...(likeSubmit as SubmitLockLikeRequest),
+              txid: submitResult.txid,
+              rawtx,
+            },
+            { userId: userIdPromise ?? undefined }
+          )
           const likePersistMs = Date.now() - tLikePersist0
 
           return NextResponse.json(
@@ -233,7 +247,7 @@ export async function POST(request: Request) {
 
     if (broadcastArc === true) {
       const tArc0 = Date.now()
-      const broadcast = await broadcastBeefDirectToArc(data.beef)
+      const broadcast = await broadcastBeefDirectToArc(data.beefBytes)
       const arcBroadcastMs = Date.now() - tArc0
       const timings = {
         ...data.timings,
@@ -244,7 +258,7 @@ export async function POST(request: Request) {
       console.log('[beef-cache] built and broadcast direct to ARC', {
         txid: broadcast.txid,
         status: broadcast.status,
-        beefLength: data.beef.length,
+        beefByteLength: data.beefBytes.length,
         timings,
       })
 
@@ -257,8 +271,10 @@ export async function POST(request: Request) {
       )
     }
 
+    // Hex is only materialised for callers that actually asked for it; the broadcast paths
+    // above work straight off the bytes.
     if (responseFormat === 'text' || request.headers.get('accept')?.includes('text/plain')) {
-      return new Response(data.beef, {
+      return new Response(beefBytesToHex(data.beefBytes), {
         headers: {
           'Cache-Control': 'no-store',
           'Content-Type': 'text/plain; charset=utf-8',
@@ -266,7 +282,11 @@ export async function POST(request: Request) {
       })
     }
 
-    return NextResponse.json(data)
+    return NextResponse.json({
+      beef: beefBytesToHex(data.beefBytes),
+      txid: data.txid,
+      timings: data.timings,
+    })
   } catch (error) {
     if (error instanceof DirectArcBroadcastError) {
       return NextResponse.json(

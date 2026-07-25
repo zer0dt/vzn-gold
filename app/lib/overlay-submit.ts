@@ -23,8 +23,14 @@ export function normalizeOverlayTopics(topics: unknown, fallbackTopic: string): 
   return [fallbackTopic]
 }
 
+/**
+ * BEEF to submit. Prefer the byte form: it skips a hex decode and a full BEEF re-parse for a
+ * txid the caller already computed while assembling it.
+ */
+export type OverlaySubmitBeef = string | { bytes: number[]; txid: string }
+
 export async function submitBeefToOverlay(
-  beef: string,
+  beef: OverlaySubmitBeef,
   topics: unknown
 ): Promise<{
   txid: string
@@ -35,7 +41,10 @@ export async function submitBeefToOverlay(
   elapsedMs: number
 }> {
   const startedAt = Date.now()
-  const txid = SdkTransaction.fromHexBEEF(beef).id('hex')
+  const { txid, body } =
+    typeof beef === 'string'
+      ? { txid: SdkTransaction.fromHexBEEF(beef).id('hex'), body: Buffer.from(beef, 'hex') }
+      : { txid: beef.txid, body: Buffer.from(beef.bytes) }
   const overlayTopics = normalizeOverlayTopics(topics, `tm_${txid}_0`)
   const upstream = await fetch(`${normalizeOverlayBaseUrl(OVERLAY_URL)}/api/v1/submit`, {
     method: 'POST',
@@ -43,7 +52,7 @@ export async function submitBeefToOverlay(
       'Content-Type': 'application/octet-stream',
       'x-topics': overlayTopics.join(','),
     }),
-    body: Buffer.from(beef, 'hex'),
+    body,
   })
 
   const text = await upstream.text()
