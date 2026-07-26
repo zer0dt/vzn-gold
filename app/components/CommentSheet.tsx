@@ -45,7 +45,7 @@ import { createClient } from "@/utils/supabase/client";
 type Reply = {
   txid: string;
   post_txid: string;
-  user_id: string;
+  user_id: string | null;
   content: string;
   has_image?: boolean;
   hasImage?: boolean;
@@ -124,13 +124,16 @@ export default function CommentSheet({
     return result.replies || [];
   };
 
-  // Use the extracted query function
+  // Overlay-backed threads can grow without touching Postgres, so a long staleTime
+  // would keep an empty first fetch around for minutes after the merge. Refetch on
+  // every open; keep a short stale window for rapid close/reopen.
   const { data: replies = [], isLoading } = useQuery({
     queryKey: replyQueryKeys.byPost(postTxid),
     queryFn: fetchRepliesWithProfiles,
     enabled: isOpen,
-    staleTime: 1000 * 60 * 5, // 5 minutes (match Post component)
+    staleTime: 15_000,
     gcTime: 1000 * 60 * 30, // 30 minutes
+    refetchOnMount: "always",
     retry: 3,
     retryDelay: (attemptIndex: number) =>
       Math.min(1000 * 2 ** attemptIndex, 10000), // Exponential backoff
@@ -474,9 +477,11 @@ export default function CommentSheet({
                       <div className="flex min-w-0 items-baseline gap-1.5">
                         <span className="truncate text-[15px] font-medium text-foreground">
                           {reply.profile?.username ||
-                            formatPublicKey(reply.user_id)}
+                            (reply.user_id ? formatPublicKey(reply.user_id) : "Anon")}
                         </span>
-                        {reply.user_id === ownerUserId && (
+                        {/* Chain-only replies have no user_id, so a bare equality check
+                            would badge every one of them as the OP. */}
+                        {Boolean(ownerUserId) && reply.user_id === ownerUserId && (
                           <span className="inline-flex items-center rounded-full border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-amber-600 dark:text-amber-300">
                             OP
                           </span>

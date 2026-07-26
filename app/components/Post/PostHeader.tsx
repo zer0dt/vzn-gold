@@ -1,7 +1,8 @@
 import { usePathname, useRouter } from "next/navigation";
 import React from "react";
 import { Button } from "@/app/components/ui/button";
-import { wocTxUrl } from "@/app/lib/explorer";
+import { wocAddressUrl, wocTxUrl } from "@/app/lib/explorer";
+import { shortenAddress } from "@/app/lib/overlay/address";
 import { formatShortTxid, formatTimeAgo } from "@/app/lib/utils";
 import type { PostProps } from "./postTypes";
 
@@ -17,22 +18,36 @@ export const PostHeader = React.memo(({ post }: PostHeaderProps) => {
   const router = useRouter();
   const pathname = usePathname();
   const profile = post.profile;
-  const userIdentifier = profile?.username || post.user_id;
+  const authorAddress = post.author_address || post.wallet_address || null;
+  // Overlay-only posts have no Supabase user; show the signing address and link to WOC.
+  const hasProfilePage = Boolean(post.user_id);
+  const userIdentifier = hasProfilePage ? profile?.username || post.user_id : null;
   const displayName =
     profile?.username ||
+    (authorAddress ? shortenAddress(authorAddress) : null) ||
     (post.user_id ? `User ${post.user_id.substring(0, 6)}...` : "Anonymous");
   const profileLink = `/${userIdentifier}`;
-  const xLink = profile?.username
+  const isClickable = Boolean(userIdentifier || authorAddress);
+  const xLink = hasProfilePage && profile?.username
     ? `https://x.com/${profile.username}`
     : undefined;
   const shortTxid = formatShortTxid(post.txid, { headChars: 6, tailChars: 6 });
   const isTxDetailPage =
     pathname?.startsWith("/tx/") && pathname?.split("/")[2] === post.txid;
+  const minedAt = new Date(post.created_at).toLocaleString();
+  const blockHeight = post.block_height;
+  const isUnconfirmed = blockHeight === 0 || blockHeight === null;
+  const hasBlockInfo =
+    (typeof blockHeight === "number" && blockHeight > 0) || isUnconfirmed;
 
   const handleUsernameClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (userIdentifier) {
       router.push(profileLink);
+      return;
+    }
+    if (authorAddress) {
+      window.open(wocAddressUrl(authorAddress), "_blank", "noopener,noreferrer");
     }
   };
 
@@ -54,19 +69,51 @@ export const PostHeader = React.memo(({ post }: PostHeaderProps) => {
       <div className="flex items-center gap-2 min-w-0">
         <div className="flex items-center gap-1 min-w-0">
           <span
-            className="font-vzn-headings font-normal text-[14px] tracking-[0.01em] hover:underline cursor-pointer truncate"
+            className={`font-vzn-headings font-normal text-[14px] tracking-[0.01em] truncate${
+              isClickable ? " hover:underline cursor-pointer" : ""
+            }`}
             onClick={handleUsernameClick}
-            title={displayName}
+            title={
+              authorAddress && !userIdentifier
+                ? `View ${authorAddress} on Whatsonchain`
+                : displayName
+            }
           >
             {displayName}
           </span>
           <span className="text-sm text-muted-foreground/60">·</span>
           <span
-            className="text-sm text-muted-foreground hover:text-foreground cursor-pointer flex-shrink-0 transition-colors"
-            title={`View on Whatsonchain (${new Date(post.created_at).toLocaleString()})`}
+            className="group/time relative inline-flex flex-shrink-0 cursor-pointer text-sm text-muted-foreground transition-colors hover:text-foreground"
             onClick={handleTimestampClick}
           >
             {formatTimeAgo(post.created_at)}
+            <span
+              role="tooltip"
+              className="pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-50 w-max max-w-[240px] -translate-x-1/2 scale-95 rounded-lg border border-border/70 bg-popover/95 px-2.5 py-1.5 text-left opacity-0 shadow-lg shadow-black/10 backdrop-blur-md transition-[opacity,transform] duration-100 ease-out group-hover/time:scale-100 group-hover/time:opacity-100 dark:shadow-black/40"
+            >
+              {hasBlockInfo ? (
+                <>
+                  <span
+                    className={`block font-post-mono text-[11px] font-medium tabular-nums tracking-wide ${
+                      isUnconfirmed
+                        ? "text-amber-600 dark:text-amber-300"
+                        : "text-foreground"
+                    }`}
+                  >
+                    {isUnconfirmed
+                      ? "Unconfirmed"
+                      : `Block ${Number(blockHeight).toLocaleString()}`}
+                  </span>
+                  <span className="mt-0.5 block text-[10px] leading-snug text-muted-foreground">
+                    {minedAt}
+                  </span>
+                </>
+              ) : (
+                <span className="block text-[11px] text-muted-foreground">
+                  {minedAt}
+                </span>
+              )}
+            </span>
           </span>
         </div>
       </div>

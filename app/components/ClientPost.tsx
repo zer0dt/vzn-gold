@@ -47,7 +47,9 @@ export function ClientPost({ post: initialPost }: ClientPostProps) {
     queryKey: postQueryKey,
     queryFn: async () => {
       const post = await fetchPostByTxid(supabase, initialPost.txid)
-      return post
+      if (!post) return null
+      // `app` may only exist on the overlay-fed payload until posts.app is backfilled.
+      return { ...post, app: post.app ?? initialPost.app }
     },
     initialData: initialPost,
     enabled: Boolean(initialPost.txid),

@@ -26,8 +26,10 @@ import CommentSheet from '../CommentSheet' // Keep existing import
 import AuthModal from '../layout/AuthModal'
 
 // Utilities
+import { wocAddressUrl } from '@/app/lib/explorer'
+import { appAvatarUrl } from '@/app/lib/overlay/app-avatar'
 import { getTotalLockedSats } from '@/app/lib/utils' // Adjust path
-import { getPostImageUrl } from '@/app/lib/post-image-utils'
+import { getPostMediaUrl } from '@/app/lib/post-image-utils'
 import { Avatar, AvatarImage, AvatarFallback } from "@/app/components/ui/avatar";
 
 export type { PostProps }
@@ -165,7 +167,7 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
 
    // --- Image Fullscreen Handling ---
    const attachedImageUrl = useMemo(() => {
-    return getPostImageUrl({
+    return getPostMediaUrl({
       txid: post.txid,
       content: post.content,
       hasImage: post.hasImage,
@@ -178,6 +180,9 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
     }
   }, [attachedImageUrl]);
 
+  // Profile avatar wins; otherwise brand by BSocial app (twetch / treechat) before the default.
+  const brandedAvatar = !post.profile?.avatar_url ? appAvatarUrl(post.app) : null
+  const avatarSrc = post.profile?.avatar_url || brandedAvatar || '/default-avy.png'
 
   // --- Render ---
   return (
@@ -189,23 +194,47 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
         {/* Left: Avatar — self-start so the hit target is only the avatar,
             not the full post height (flex stretch would steal left-side clicks). */}
         <div 
-          className="flex-shrink-0 self-start cursor-pointer"
+          className={`flex-shrink-0 self-start${
+            post.user_id || post.author_address || post.wallet_address ? ' cursor-pointer' : ''
+          }`}
           onClick={(e) => {
             e.stopPropagation();
-            const userIdentifier = post.profile?.username || post.user_id;
-            if (userIdentifier) {
+            if (post.user_id) {
+              const userIdentifier = post.profile?.username || post.user_id;
               router.push(`/${userIdentifier}`);
+              return;
+            }
+            // Twetch logo → their on-site tx page; other overlay posts → WOC address.
+            if (post.app?.toLowerCase() === 'twetch') {
+              window.open(`https://twetch.com/t/${post.txid}`, "_blank", "noopener,noreferrer");
+              return;
+            }
+            const authorAddress = post.author_address || post.wallet_address;
+            if (authorAddress) {
+              window.open(wocAddressUrl(authorAddress), "_blank", "noopener,noreferrer");
             }
           }}
         >
-          <Avatar className="h-10 w-10 ring-1 ring-border/60 bg-muted hover:ring-2 hover:ring-amber-400/50 transition-all" title={`View profile: ${post.profile?.username || ''}`}>
-            {post.profile?.avatar_url ? (
-              <AvatarImage src={post.profile.avatar_url} alt={post.profile?.username || 'Avatar'} />
-            ) : (
-              <>
-                <AvatarImage src="/default-avy.png" alt="Default Avatar" className="transition-opacity duration-200 dark:opacity-0" />
-                <AvatarImage src="/default-avy.png" alt="Default Avatar" className="absolute inset-0 transition-opacity duration-200 opacity-0 dark:opacity-100" />
-              </>
+          <Avatar className="h-10 w-10 ring-1 ring-border/60 bg-muted hover:ring-2 hover:ring-amber-400/50 transition-all" title={
+            post.user_id
+              ? `View profile: ${post.profile?.username || ''}`
+              : post.app?.toLowerCase() === 'twetch'
+                ? 'View on Twetch'
+                : (post.author_address || post.wallet_address)
+                  ? 'View address on Whatsonchain'
+                  : undefined
+          }>
+            <AvatarImage
+              src={avatarSrc}
+              alt={post.profile?.username || post.app || 'Avatar'}
+              className={brandedAvatar ? 'object-cover' : undefined}
+            />
+            {!post.profile?.avatar_url && !brandedAvatar && (
+              <AvatarImage
+                src="/default-avy.png"
+                alt="Default Avatar"
+                className="absolute inset-0 transition-opacity duration-200 opacity-0 dark:opacity-100"
+              />
             )}
             <AvatarFallback>{(post.profile?.username?.charAt(0) || 'U').toUpperCase()}</AvatarFallback>
           </Avatar>

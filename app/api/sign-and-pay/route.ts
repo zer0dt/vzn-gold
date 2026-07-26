@@ -15,6 +15,7 @@ import {
     ACCEPTED_POST_IMAGE_TYPES,
     MAX_POST_IMAGE_BYTES,
 } from '@/app/lib/post-image-utils';
+import { ingestBsocialTransaction } from '@/app/lib/overlay/bsocial';
 
 const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || DEFAULT_APP_NAME;
 
@@ -389,6 +390,18 @@ export async function POST(req: Request) {
 
         if (result && result.txid) {
             console.log(`[sign-and-pay] Transaction broadcast successfully: ${result.txid}`);
+
+            // Index into the bsocial overlay immediately so the NEW feed keeps the post on
+            // refresh without waiting for the next mined block / JungleBus mempool event.
+            try {
+                const ingestedTxid = await ingestBsocialTransaction(signedTxHex);
+                console.log(`[sign-and-pay] Ingested into bsocial overlay: ${ingestedTxid || result.txid}`);
+            } catch (ingestError) {
+                // Broadcast already succeeded; a failed ingest only delays overlay visibility
+                // until processBSocial's mempool watcher or the next block catches up.
+                console.warn('[sign-and-pay] bsocial overlay ingest failed:', ingestError);
+            }
+
             return NextResponse.json({ txid: result.txid }, { status: 201 });
         }
 

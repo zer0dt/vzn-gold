@@ -78,7 +78,6 @@ export default function Feed() {
   const [newPostsCount, setNewPostsCount] = useState(0)
   const [isRefreshingNewFeed, setIsRefreshingNewFeed] = useState(false)
 
-  const activeTabRef = useRef(activeTab)
   const previousActiveTabRef = useRef<FeedType | null>(null)
   const profileCacheRef = useRef<Map<string, Profile>>(new Map())
 
@@ -91,10 +90,6 @@ export default function Feed() {
     },
     []
   );
-
-  useEffect(() => {
-    activeTabRef.current = activeTab
-  }, [activeTab])
 
   useEffect(() => {
     if (activeTab !== 'new') {
@@ -203,6 +198,12 @@ export default function Feed() {
 
 
   const handleNewPost = useCallback(async (newPost: Post) => {
+    // Overlay mirrors write posts with a null user_id. Those inserts hit this channel
+    // while the user is scrolling and used to yank the feed to the top — ignore them.
+    if (!newPost.user_id) {
+      return;
+    }
+
     const isCurrentUserPost = user?.id === newPost.user_id;
     const currentFeedData = queryClient.getQueryData<InfiniteData<HydratedPost[], number>>(NEW_FEED_QUERY_KEY);
     const isAlreadyPresent = currentFeedData?.pages.flat().some((post) => post.txid === newPost.txid);
@@ -211,12 +212,13 @@ export default function Feed() {
       return;
     }
 
-    if (!isCurrentUserPost && activeTabRef.current !== 'new') {
+    // Other people's live posts: badge only. Never auto-scroll mid-read.
+    if (!isCurrentUserPost) {
       setNewPostsCount((prev) => prev + 1);
       return;
     }
 
-    const profile = await getProfileByUserId(newPost.user_id, isCurrentUserPost ? 'You' : 'Anon');
+    const profile = await getProfileByUserId(newPost.user_id, 'You');
     const enrichedPost = {
       ...newPost,
       profile,

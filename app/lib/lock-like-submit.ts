@@ -1,4 +1,5 @@
 import { persistBroadcastTransaction } from '@/app/lib/beef-cache'
+import { ensurePostRow } from '@/app/lib/overlay/mirror-post'
 import { createClient, createServiceRoleClient } from '@/utils/supabase/server'
 
 export type SubmitLockLikeRequest = {
@@ -104,7 +105,16 @@ export async function persistLockLikeForCurrentUser(
     throw new LockLikeSubmitError('Invalid lock parameters', 400)
   }
 
-  await persistBroadcastTransaction({ txid, rawtx })
+  // `likes.post_txid` is a foreign key onto `posts.txid`, so a post that exists only on
+  // chain has to be mirrored into Postgres before the insert or it fails with 23503.
+  const [, postExists] = await Promise.all([
+    persistBroadcastTransaction({ txid, rawtx }),
+    ensurePostRow(postTxid),
+  ])
+
+  if (!postExists) {
+    throw new LockLikeSubmitError('Post not found in Postgres or on the overlay', 404)
+  }
 
   const serviceSupabase = createServiceRoleClient()
   const selectColumns = `* , liker_profile:profiles!likes_user_id_fkey (username, avatar_url)`
@@ -143,6 +153,10 @@ export async function persistLockLikeForCurrentUser(
     if (!existingError && existing) {
       return { like: existing, status: 200 }
     }
+  }
+
+  if (error?.code === '23503') {
+    throw new LockLikeSubmitError('Post not found in Postgres or on the overlay', 404)
   }
 
   throw new LockLikeSubmitError(error?.message || 'Failed to persist like', error?.code === '23505' ? 409 : 500)

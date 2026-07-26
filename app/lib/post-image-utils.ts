@@ -42,8 +42,129 @@ export function getPostImageUrl(params: {
     return null;
   }
 
-  const outputIndex = params.content?.trim() ? "_1" : "_0";
+  // Twetch often stores a single space as the text B output. Trimming that would
+  // wrongly pick _0 (the text inscription) instead of _1 (the image/video).
+  // Only a missing/empty string means media-only at _0.
+  const outputIndex = params.content ? "_1" : "_0";
   return `https://ordinals.gorillapool.io/content/${params.txid}${outputIndex}`;
+}
+
+/** Same outpoint URL images use — GorillaPool also serves twetch videos from here. */
+export const getPostMediaUrl = getPostImageUrl;
+
+export type PostMediaKind = "image" | "video" | "unknown";
+
+export type ResolvedPostMedia = {
+  url: string;
+  kind: PostMediaKind;
+};
+
+const mediaKindCache = new Map<string, PostMediaKind>();
+const resolvedMediaCache = new Map<string, ResolvedPostMedia>();
+
+export function mediaKindFromContentType(contentType: string | null | undefined): PostMediaKind {
+  const type = (contentType || "").toLowerCase().split(";")[0].trim();
+  if (type.startsWith("video/")) return "video";
+  if (type.startsWith("image/")) return "image";
+  return "unknown";
+}
+
+function contentUrl(txid: string, outputIndex: 0 | 1): string {
+  return `https://ordinals.gorillapool.io/content/${txid}_${outputIndex}`;
+}
+
+const MEDIA_PROBE_TIMEOUT_MS = 8_000;
+
+async function probeMedia(url: string): Promise<{ ok: boolean; kind: PostMediaKind }> {
+  const cached = mediaKindCache.get(url);
+  if (cached) return { ok: true, kind: cached };
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), MEDIA_PROBE_TIMEOUT_MS);
+
+  try {
+    // Prefer HEAD (cheap). iOS Safari often fails/hangs on HEAD to CDN origins — fall back
+    // to a tiny ranged GET so we still get Content-Type without downloading the file.
+    let response = await fetch(url, {
+      method: "HEAD",
+      cache: "force-cache",
+      signal: controller.signal,
+    });
+
+    if (!response.ok || !response.headers.get("content-type")) {
+      response = await fetch(url, {
+        method: "GET",
+        headers: { Range: "bytes=0-0" },
+        cache: "force-cache",
+        signal: controller.signal,
+      });
+    }
+
+    if (!response.ok && response.status !== 206) {
+      return { ok: false, kind: "unknown" };
+    }
+
+    const kind = mediaKindFromContentType(response.headers.get("content-type"));
+    if (kind === "image" || kind === "video") {
+      mediaKindCache.set(url, kind);
+    }
+    // Abort any body so a ranged GET doesn't keep the connection open.
+    try {
+      await response.body?.cancel();
+    } catch {
+      // ignore
+    }
+    return { ok: true, kind };
+  } catch {
+    return { ok: false, kind: "unknown" };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * Twetch (and others) put mp4s on the same ordinals content path as images. Resolve the
+ * outpoint that actually holds image/video — text B outputs (including a lone space) are
+ * skipped so we don't try to render markdown as a broken image.
+ */
+export async function resolvePostMedia(params: {
+  txid: string;
+  content?: string | null;
+  hasImage?: boolean | null;
+}): Promise<ResolvedPostMedia | null> {
+  if (!params.hasImage) return null;
+
+  const cacheKey = `${params.txid}:${params.content ? "1" : "0"}`;
+  const cached = resolvedMediaCache.get(cacheKey);
+  if (cached) return cached;
+
+  const preferredIndex: 0 | 1 = params.content ? 1 : 0;
+  const fallbackIndex: 0 | 1 = preferredIndex === 1 ? 0 : 1;
+  const candidates = [contentUrl(params.txid, preferredIndex), contentUrl(params.txid, fallbackIndex)];
+
+  for (const url of candidates) {
+    const { ok, kind } = await probeMedia(url);
+    if (ok && (kind === "image" || kind === "video")) {
+      const resolved = { url, kind };
+      resolvedMediaCache.set(cacheKey, resolved);
+      return resolved;
+    }
+  }
+
+  // Last resort: keep the preferred URL and let the <img> retry path surface indexing lag.
+  const fallback = { url: candidates[0], kind: "image" as const };
+  resolvedMediaCache.set(cacheKey, fallback);
+  return fallback;
+}
+
+/**
+ * Twetch (and others) put mp4s on the same ordinals content path as images. A HEAD tells
+ * us which element to render without downloading the full payload.
+ */
+export async function detectPostMediaKind(url: string): Promise<PostMediaKind> {
+  const { ok, kind } = await probeMedia(url);
+  if (ok && (kind === "image" || kind === "video")) return kind;
+  return "image";
 }
 
 export function isAcceptedPostImageType(file: File): boolean {

@@ -1,8 +1,14 @@
 export type Post = {
   txid: string
-  user_id: string
+  user_id: string | null
   content: string | null
   wallet_address: string | null
+  /** AIP signing address for posts mirrored from the overlay (may have no user_id). */
+  author_address?: string | null
+  /** BSocial MAP.app (twetch, treechat, VZN.gold, …). */
+  app?: string | null
+  /** Confirmed block height from the overlay; 0/null means unconfirmed. Absent on legacy rows. */
+  block_height?: number | null
   has_image: boolean
   created_at: string
   reply_count?: number

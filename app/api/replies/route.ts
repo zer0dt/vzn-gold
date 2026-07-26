@@ -1,6 +1,8 @@
 import { createClient } from '@/utils/supabase/server'
 import { NextResponse } from 'next/server'
 
+import { fetchHydratedOverlayReplies } from '@/app/lib/overlay/mirror-post'
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url)
@@ -53,13 +55,45 @@ export async function GET(request: Request) {
       throw error
     }
 
-    const totalCount = count || 0
-    const hasMore = totalCount > offset + (replies?.length || 0)
+    const supabaseReplies = (replies || []) as unknown as Array<Record<string, any>>
+
+    // A thread can hold replies this app never wrote: twetch and treechat replies only exist
+    // on chain. Merge them in so the sheet matches the reply count shown on the post.
+    if (!postTxid) {
+      const totalCount = count || 0
+      return NextResponse.json({
+        replies: supabaseReplies,
+        hasMore: totalCount > offset + supabaseReplies.length,
+        totalCount
+      })
+    }
+
+    let overlayReplies: Array<Record<string, any>> = []
+    try {
+      overlayReplies = await fetchHydratedOverlayReplies(postTxid, { limit })
+    } catch (overlayError) {
+      // A missing overlay must not empty a thread that Postgres can already answer.
+      console.warn('GET /api/replies - overlay replies unavailable:', overlayError)
+    }
+
+    // Postgres wins on conflict: it carries the real user_id and profile for replies
+    // written through this app, which the overlay can only approximate from an address.
+    const byTxid = new Map<string, Record<string, any>>()
+    for (const reply of overlayReplies) {
+      byTxid.set(reply.txid, reply)
+    }
+    for (const reply of supabaseReplies) {
+      byTxid.set(reply.txid, reply)
+    }
+
+    const merged = [...byTxid.values()].sort(
+      (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+    )
 
     return NextResponse.json({
-      replies: replies || [],
-      hasMore,
-      totalCount
+      replies: merged.slice(0, limit),
+      hasMore: merged.length > limit,
+      totalCount: merged.length
     })
   } catch (error) {
     console.error('GET /api/replies - Unexpected error:', {

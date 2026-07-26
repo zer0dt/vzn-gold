@@ -51,8 +51,14 @@ export async function generateMetadata(
   
   if (!post) return { title: 'Post not found' }
   
-  // Match display name logic used in PostHeader
-  const username = post.profile?.username || (post.user_id ? `User ${post.user_id.substring(0, 6)}...` : 'Anonymous')
+  // Match display name logic used in PostHeader / normalizePostRow
+  const authorAddress = post.author_address || post.wallet_address
+  const username =
+    post.profile?.username ||
+    (authorAddress
+      ? `${authorAddress.slice(0, 6)}…${authorAddress.slice(-4)}`
+      : null) ||
+    (post.user_id ? `User ${post.user_id.substring(0, 6)}...` : 'Anonymous')
   const contentSnippet =
     (post.content?.substring(0, 150) ?? '') + ((post.content?.length ?? 0) > 150 ? '...' : '')
   

@@ -8,6 +8,7 @@ import type {
   ProfileFeedType,
 } from '@/app/lib/query-keys'
 import { singlePostQueryKeys } from '@/app/lib/query-keys'
+import { shortenAddress } from '@/app/lib/overlay/address'
 import { buildFallbackProfile } from '@/app/lib/supabase/profiles'
 
 export type HydratedPost = Post & {
@@ -27,16 +28,6 @@ const optimisticReplyCleanupTimers = new Map<string, ReturnType<typeof setTimeou
 
 export const MAIN_FEED_PAGE_SIZE = 5
 const PROFILE_FEED_LIMIT = 10
-
-const NEW_FEED_SELECT = `
-  *,
-  profile:profiles!posts_user_id_fkey!left(user_id, username, avatar_url, cover_url, created_at, updated_at),
-  likes!left (
-    *,
-    liker_profile:profiles!likes_user_id_fkey!left(user_id, username, avatar_url, cover_url, created_at, updated_at)
-  ),
-  replies(count)
-`
 
 const SINGLE_POST_SELECT = `
   *,
@@ -89,7 +80,19 @@ function normalizeLikes(likes: unknown): Array<Like & { liker_profile?: Profile 
 }
 
 export function normalizePostRow(post: Record<string, any>): HydratedPost {
-  const profile = post.profile ?? post.profiles ?? buildFallbackProfile(post.user_id, 'Anon')
+  const authorAddress =
+    (typeof post.author_address === 'string' && post.author_address) ||
+    (typeof post.wallet_address === 'string' && post.wallet_address) ||
+    null
+  const joinedProfile = post.profile ?? post.profiles ?? null
+  // Overlay-mirrored rows often have no profile join; prefer the signing address over "Anon".
+  const profile =
+    joinedProfile?.username
+      ? joinedProfile
+      : buildFallbackProfile(
+          post.user_id,
+          authorAddress ? shortenAddress(authorAddress) : 'Anon'
+        )
   const replyCount =
     Array.isArray(post.replies) && post.replies[0]?.count != null
       ? post.replies[0].count
@@ -103,7 +106,9 @@ export function normalizePostRow(post: Record<string, any>): HydratedPost {
     profiles: profile,
     hasImage: Boolean(post.hasImage ?? post.has_image),
     has_image: Boolean(post.has_image ?? post.hasImage),
-    wallet_address: post.wallet_address ?? null,
+    author_address: authorAddress,
+    wallet_address: post.wallet_address ?? authorAddress,
+    app: typeof post.app === 'string' && post.app ? post.app : null,
   } as HydratedPost
 }
 
@@ -114,6 +119,7 @@ export function createOptimisticPost(params: {
   profile: Profile
   createdAt?: string
   hasImage?: boolean
+  app?: string | null
 }): HydratedPost {
   return normalizePostRow({
     txid: params.txid,
@@ -125,6 +131,7 @@ export function createOptimisticPost(params: {
     likes: [],
     replies: [{ count: 0 }],
     profile: params.profile,
+    app: params.app ?? null,
   })
 }
 
@@ -364,17 +371,37 @@ export async function fetchMainFeedPosts(
       : []
   }
 
-  const { data, error } = await supabase
-    .from('posts')
-    .select(NEW_FEED_SELECT)
-    .order('created_at', { ascending: false })
-    .range(offset, offset + MAIN_FEED_PAGE_SIZE - 1)
+  return fetchOverlayNewFeedPosts({ limit: MAIN_FEED_PAGE_SIZE, offset })
+}
 
-  if (error) {
-    throw error
+/**
+ * The NEW feed reads from the bsocial overlay rather than Postgres so it shows every
+ * on-chain BSocial post, not just the ones this app wrote. The route mirrors each post
+ * into `posts` on the way through, which is what lets those posts be locked and ranked.
+ */
+async function fetchOverlayNewFeedPosts(params: {
+  limit: number
+  offset: number
+}): Promise<HydratedPost[]> {
+  const search = new URLSearchParams({
+    limit: String(params.limit),
+    offset: String(params.offset),
+  })
+
+  const response = await fetch(`/api/overlay/feed/new?${search.toString()}`, {
+    cache: 'no-store',
+  })
+
+  const payload = (await response.json()) as {
+    posts?: Record<string, any>[]
+    error?: string
   }
 
-  return Array.isArray(data) ? data.map((post) => normalizePostRow(post)) : []
+  if (!response.ok) {
+    throw new Error(payload.error || 'Failed to load the new feed')
+  }
+
+  return Array.isArray(payload.posts) ? payload.posts.map((post) => normalizePostRow(post)) : []
 }
 
 export async function fetchProfileFeedPage(

@@ -466,6 +466,7 @@ export default function PostSheet({
           userId: user.id,
           profile: profileData,
           hasImage: Boolean(imagePayload),
+          app: process.env.NEXT_PUBLIC_APP_NAME || 'VZN.gold',
         });
 
         queryClient.setQueryData<InfiniteData<HydratedPost[], number>>(
