@@ -1,8 +1,8 @@
 "use client";
 
 import { ExternalLink, Loader2, RefreshCw } from "lucide-react";
-import Image from "next/image";
 import React, { useCallback, useEffect, useState } from "react";
+import { ThinkingOrb } from "thinking-orbs";
 import { Badge } from "@/app/components/ui/badge";
 import { Button } from "@/app/components/ui/button";
 import { Card } from "@/app/components/ui/card";
@@ -294,12 +294,12 @@ export function TradeTabContent({
               className="flex items-center space-x-3 group cursor-pointer"
               onClick={() => setIsVZNInfoOpen(true)}
             >
-              <div className="w-12 h-12 rounded-full overflow-hidden ring-1 ring-amber-400/30 shadow-[0_8px_24px_-12px_rgba(245,158,11,0.45)] relative">
-                <Image
-                  src="/vision.png"
-                  alt="VZN"
-                  fill
-                  className="object-cover"
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center">
+                <ThinkingOrb
+                  state="searching"
+                  size={64}
+                  speed={0.7}
+                  aria-label="Vision"
                 />
               </div>
               <div className="flex items-baseline gap-1.5">
@@ -399,13 +399,12 @@ export function TradeTabContent({
               </div>
             ) : marketplaceListings.length === 0 ? (
               <div className="py-12 text-center">
-                <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-amber-400/20 via-amber-400/10 to-transparent ring-1 ring-amber-400/30 shadow-[0_10px_30px_-10px_rgba(245,158,11,0.35)] flex items-center justify-center">
-                  <Image
-                    src="/vision.png"
-                    alt="VZN"
-                    width={40}
-                    height={40}
-                    className="rounded-full"
+                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center">
+                  <ThinkingOrb
+                    state="searching"
+                    size={64}
+                    speed={0.7}
+                    aria-label="Vision"
                   />
                 </div>
                 <h3 className="font-vzn-headings text-xl font-normal tracking-tight text-foreground mb-2">
@@ -557,13 +556,12 @@ export function TradeTabContent({
               </div>
             ) : vznSalesHistory.length === 0 ? (
               <div className="py-12 text-center">
-                <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-emerald-500/20 via-emerald-500/10 to-transparent ring-1 ring-emerald-500/30 shadow-[0_10px_30px_-10px_rgba(16,185,129,0.35)] flex items-center justify-center">
-                  <Image
-                    src="/vision.png"
-                    alt="VZN"
-                    width={40}
-                    height={40}
-                    className="rounded-full"
+                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center">
+                  <ThinkingOrb
+                    state="searching"
+                    size={64}
+                    speed={0.7}
+                    aria-label="Vision"
                   />
                 </div>
                 <h3 className="font-vzn-headings text-xl font-normal tracking-tight text-foreground mb-2">
@@ -656,13 +654,12 @@ export function TradeTabContent({
               </div>
             ) : userTokenListings.length === 0 ? (
               <div className="py-12 text-center">
-                <div className="w-16 h-16 mx-auto mb-4 rounded-2xl border border-border/60 bg-background/60 backdrop-blur flex items-center justify-center">
-                  <Image
-                    src="/vision.png"
-                    alt="VZN"
-                    width={40}
-                    height={40}
-                    className="rounded-full opacity-50"
+                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center">
+                  <ThinkingOrb
+                    state="searching"
+                    size={64}
+                    speed={0.7}
+                    aria-label="Vision"
                   />
                 </div>
                 <h3 className="font-vzn-headings text-xl font-normal tracking-tight text-foreground mb-2">
@@ -809,13 +806,12 @@ export function TradeTabContent({
               </div>
             ) : tokenUtxos.length === 0 ? (
               <div className="py-8 text-center">
-                <div className="w-16 h-16 mx-auto mb-4 rounded-2xl border border-border/60 bg-background/60 backdrop-blur flex items-center justify-center">
-                  <Image
-                    src="/vision.png"
-                    alt="VZN"
-                    width={40}
-                    height={40}
-                    className="rounded-full opacity-50"
+                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center">
+                  <ThinkingOrb
+                    state="searching"
+                    size={64}
+                    speed={0.7}
+                    aria-label="Vision"
                   />
                 </div>
                 <h3 className="font-vzn-headings text-xl font-normal tracking-tight mb-2">
@@ -1038,12 +1034,11 @@ export function TradeTabContent({
           <DialogContent className="max-w-md rounded-2xl border border-border/60 bg-background/95 backdrop-blur-xl shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)]">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-                <Image
-                  src="/vision.png"
-                  alt="VZN"
-                  width={24}
-                  height={24}
-                  className="rounded-full ring-1 ring-amber-400/30"
+                <ThinkingOrb
+                  state="searching"
+                  size={20}
+                  speed={0.7}
+                  aria-label="Vision"
                 />
                 <span>
                   Confirm{" "}

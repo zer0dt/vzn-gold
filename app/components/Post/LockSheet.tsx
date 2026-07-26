@@ -298,7 +298,12 @@ export const LockSheet = ({
                   role="status"
                   aria-live="polite"
                 >
-                  <ThinkingOrb state="composing" size={64} />
+                  <ThinkingOrb
+                    state="searching"
+                    size={64}
+                    speed={0.7}
+                    aria-label="Processing lock"
+                  />
                   <div className="text-center">
                     <div className="text-sm font-medium text-foreground">
                       {getTransactionProgressLabel(progress)}…
@@ -338,7 +343,7 @@ export const LockSheet = ({
                       Mint successful
                     </h3>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      Your VZN was minted and the lock was broadcast.
+                      {`${mintTokenAmount.toLocaleString()} ${formatTokenTicker(networkStats?.symbol ?? 'VZN')} was minted`}
                     </p>
                     {successTxid && (
                       <a

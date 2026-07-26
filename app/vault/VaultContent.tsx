@@ -4,7 +4,6 @@ import type { QueryClient } from "@tanstack/react-query";
 import { ArrowUpDown, Loader2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/app/components/ui/button";
-import { Card, CardContent } from "@/app/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -81,6 +80,15 @@ const VAULT_TABLE_SHORT_TXID = {
   fullWhenLengthAtMost: 14,
 } as const;
 
+/** Rows visible in the vault tables before the list starts scrolling. */
+const VAULT_TABLE_VISIBLE_ROWS = 14;
+/** Cell `py-2` (16px) + 20px line box + 1px row border. */
+const VAULT_TABLE_ROW_PX = 37;
+/** `TableHead` `h-10` (40px) + 1px header border. */
+const VAULT_TABLE_HEADER_PX = 41;
+const VAULT_TABLE_HEIGHT_PX =
+  VAULT_TABLE_HEADER_PX + VAULT_TABLE_VISIBLE_ROWS * VAULT_TABLE_ROW_PX;
+
 function vaultUnlockPhaseCopy(
   phase: VaultUnlockPhase,
   dbRecordIndex: number,
@@ -138,7 +146,9 @@ export default function VaultContent({
   );
   const [showUnlockModal, setShowUnlockModal] = useState(false);
   const [isUnlocking, setIsUnlocking] = useState(false);
-  const [unlockableLimit, setUnlockableLimit] = useState(10);
+  const [unlockableLimit, setUnlockableLimit] = useState(
+    VAULT_TABLE_VISIBLE_ROWS,
+  );
   const [unlockStatus, setUnlockStatus] = useState<{
     isProcessing: boolean;
     phase: VaultUnlockPhase;
@@ -900,56 +910,56 @@ export default function VaultContent({
         </div>
 
         {/* Table Content */}
-        <Card className="w-full rounded-2xl border-border/60 bg-background/60 backdrop-blur shadow-none">
-          <CardContent className="space-y-2 p-2 sm:p-6">
-            <div className="rounded-xl border border-border/60 overflow-hidden h-[300px] sm:h-[400px] bg-background/40 backdrop-blur">
-              <div className="h-full overflow-y-auto overflow-x-hidden">
-                <div className="w-full max-w-full h-full">
-                  {activeView === "locked" ? (
-                    stillLockedLikes.length > 0 ? (
-                      renderLikesTable(stillLockedLikes, "still-locked")
-                    ) : (
-                      <div className="flex items-center justify-center h-full p-2 sm:p-4">
-                        <div className="text-center text-muted-foreground text-xs sm:text-sm">
-                          No likes are currently locked
-                        </div>
-                      </div>
-                    )
-                  ) : unlockableLikes.length > 0 ? (
-                    <>
-                      {renderLikesTable(
-                        unlockableLikes,
-                        "unlockable",
-                        unlockableLimit,
-                      )}
-                      {unlockableLikes.length > unlockableLimit && (
-                        <div className="p-2 sm:p-4 border-t border-border/60 bg-background/40 backdrop-blur">
-                          <Button
-                            variant="outline"
-                            onClick={() =>
-                              setUnlockableLimit((prev) => prev + 10)
-                            }
-                            className="w-full rounded-full border-border/70 bg-background/60 backdrop-blur text-xs sm:text-sm hover:border-amber-400/60 hover:bg-amber-400/10 hover:text-amber-600 dark:hover:text-amber-300"
-                          >
-                            Show More (
-                            {unlockableLikes.length - unlockableLimit}{" "}
-                            remaining)
-                          </Button>
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <div className="flex items-center justify-center h-full p-2 sm:p-4">
-                      <div className="text-center text-muted-foreground text-xs sm:text-sm">
-                        No likes are ready to unlock in your wallet
-                      </div>
+        <div
+          className="w-full rounded-xl border border-border/60 overflow-hidden bg-background/40 backdrop-blur"
+          style={{ height: VAULT_TABLE_HEIGHT_PX }}
+        >
+          <div className="h-full overflow-y-auto overflow-x-hidden">
+            <div className="w-full max-w-full h-full">
+              {activeView === "locked" ? (
+                stillLockedLikes.length > 0 ? (
+                  renderLikesTable(stillLockedLikes, "still-locked")
+                ) : (
+                  <div className="flex items-center justify-center h-full p-2 sm:p-4">
+                    <div className="text-center text-muted-foreground text-xs sm:text-sm">
+                      No likes are currently locked
+                    </div>
+                  </div>
+                )
+              ) : unlockableLikes.length > 0 ? (
+                <>
+                  {renderLikesTable(
+                    unlockableLikes,
+                    "unlockable",
+                    unlockableLimit,
+                  )}
+                  {unlockableLikes.length > unlockableLimit && (
+                    <div className="p-2 sm:p-4 border-t border-border/60 bg-background/40 backdrop-blur">
+                      <Button
+                        variant="outline"
+                        onClick={() =>
+                          setUnlockableLimit(
+                            (prev) => prev + VAULT_TABLE_VISIBLE_ROWS,
+                          )
+                        }
+                        className="w-full rounded-full border-border/70 bg-background/60 backdrop-blur text-xs sm:text-sm hover:border-amber-400/60 hover:bg-amber-400/10 hover:text-amber-600 dark:hover:text-amber-300"
+                      >
+                        Show More ({unlockableLikes.length - unlockableLimit}{" "}
+                        remaining)
+                      </Button>
                     </div>
                   )}
+                </>
+              ) : (
+                <div className="flex items-center justify-center h-full p-2 sm:p-4">
+                  <div className="text-center text-muted-foreground text-xs sm:text-sm">
+                    No likes are ready to unlock in your wallet
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
         {/* Unlock Status Modal */}
         <Dialog

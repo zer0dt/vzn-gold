@@ -214,7 +214,7 @@ export const PostActions = React.memo(
               }
             >
               <ThinkingOrb
-                state="listening"
+                state="searching"
                 size={20}
                 speed={0.7}
                 theme="auto"

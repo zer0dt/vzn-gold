@@ -1,7 +1,7 @@
 'use client'
 
-import Image from 'next/image'
 import { Loader2, RefreshCw } from 'lucide-react'
+import { ThinkingOrb } from 'thinking-orbs'
 import { useNetworkStats } from '@/app/hooks/use-network-stats'
 import { formatTokenTicker } from '@/app/lib/formatTokenTicker'
 
@@ -26,8 +26,13 @@ export default function WalletTokensTab({
           className="flex items-center space-x-3 group cursor-pointer"
           onClick={onTradeClick}
         >
-          <div className="w-12 h-12 rounded-full overflow-hidden ring-1 ring-amber-400/30 shadow-[0_8px_24px_-12px_rgba(245,158,11,0.45)] relative">
-            <Image src="/vision.png" alt="VZN" fill className="object-cover" />
+          <div className="w-16 h-16 flex shrink-0 items-center justify-center">
+            <ThinkingOrb
+              state="searching"
+              size={64}
+              speed={0.7}
+              aria-label="Vision"
+            />
           </div>
           <div className="flex items-baseline gap-1.5">
             <h3 className="font-vzn-headings text-lg font-normal tracking-tight text-foreground group-hover:underline">Vision</h3>
