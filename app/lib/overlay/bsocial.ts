@@ -29,8 +29,8 @@ export function overlayTimestampToIso(timestamp: number | null | undefined): str
 }
 
 /**
- * Prefer JungleBus block time for confirmed posts. For mempool / height-0 posts, use the
- * overlay ingest timestamp so refreshes don't reset created_at to "now" (stuck at 0s).
+ * Prefer the overlay timestamp once confirmed (overlay persists blk.t → timestamp ms on
+ * merkle proof). Fall back to JungleBus header lookup, then ingest time for mempool posts.
  */
 export function resolveOverlayCreatedAt(
   post: Pick<OverlayFeedPost, 'height' | 'timestamp'>,
@@ -38,7 +38,11 @@ export function resolveOverlayCreatedAt(
   fallbackIso: string
 ): string {
   if (post.height > 0) {
-    return blockTimes.get(post.height) ?? overlayTimestampToIso(post.timestamp) ?? fallbackIso
+    return (
+      overlayTimestampToIso(post.timestamp) ??
+      blockTimes.get(post.height) ??
+      fallbackIso
+    )
   }
   return overlayTimestampToIso(post.timestamp) ?? fallbackIso
 }

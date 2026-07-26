@@ -45,11 +45,13 @@ export function getPostImageUrl(params: {
   // Twetch often stores a single space as the text B output. Trimming that would
   // wrongly pick _0 (the text inscription) instead of _1 (the image/video).
   // Only a missing/empty string means media-only at _0.
-  const outputIndex = params.content ? "_1" : "_0";
-  return `https://ordinals.gorillapool.io/content/${params.txid}${outputIndex}`;
+  // Serve via our media proxy: GorillaPool when indexed, else B-protocol extract
+  // from the raw tx (unconfirmed Twetch posts 404 on ordinals.gorillapool.io).
+  const outputIndex = params.content ? "1" : "0";
+  return `/api/media/${params.txid}_${outputIndex}`;
 }
 
-/** Same outpoint URL images use — GorillaPool also serves twetch videos from here. */
+/** Same outpoint URL images use — videos share the path and Content-Type. */
 export const getPostMediaUrl = getPostImageUrl;
 
 export type PostMediaKind = "image" | "video" | "unknown";
@@ -70,7 +72,7 @@ export function mediaKindFromContentType(contentType: string | null | undefined)
 }
 
 function contentUrl(txid: string, outputIndex: 0 | 1): string {
-  return `https://ordinals.gorillapool.io/content/${txid}_${outputIndex}`;
+  return `/api/media/${txid}_${outputIndex}`;
 }
 
 const MEDIA_PROBE_TIMEOUT_MS = 8_000;

@@ -15,6 +15,7 @@ import { PostSkeleton } from "./PostSkeleton"
 import { useAuth } from '@/app/contexts/AuthContext'
 import type { PostProps } from './Post/index'
 import { useRealtimeUpdates } from '@/app/hooks/useRealtimeUpdates'
+import { useOverlayNewPosts } from '@/app/hooks/useOverlayNewPosts'
 import {
   TOP_TIME_PERIODS,
   feedQueryKeys,
@@ -80,6 +81,7 @@ export default function Feed() {
 
   const previousActiveTabRef = useRef<FeedType | null>(null)
   const profileCacheRef = useRef<Map<string, Profile>>(new Map())
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
 
   const getProfileByUserId = useCallback(
     async (userId: string | null | undefined, fallbackUsername = 'Anon') => {
@@ -99,6 +101,7 @@ export default function Feed() {
 
   useEffect(() => {
     if (activeTab === 'new' && previousActiveTabRef.current !== 'new' && previousActiveTabRef.current !== null) {
+      scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
       queryClient.refetchQueries({ queryKey: NEW_FEED_QUERY_KEY, exact: true })
     }
     previousActiveTabRef.current = activeTab
@@ -143,9 +146,35 @@ export default function Feed() {
     return uniquePosts
   }, [data?.pages])
 
+  const knownNewFeedTxids = useMemo(() => {
+    const newFeed = queryClient.getQueryData<InfiniteData<HydratedPost[], number>>(NEW_FEED_QUERY_KEY)
+    const fromCache = (newFeed?.pages.flat() ?? [])
+      .map((post) => post?.txid)
+      .filter((txid): txid is string => !!txid)
+    // While viewing NEW, also seed from the rendered list (same query).
+    if (activeTab === 'new') {
+      return posts.map((post) => post.txid).filter(Boolean)
+    }
+    return fromCache
+  }, [queryClient, data?.pages, posts, activeTab])
+
+  const handleOverlayNewPostTxid = useCallback((txid: string) => {
+    const currentFeedData = queryClient.getQueryData<InfiniteData<HydratedPost[], number>>(NEW_FEED_QUERY_KEY)
+    const isAlreadyPresent = currentFeedData?.pages.flat().some((post) => post.txid === txid)
+    if (isAlreadyPresent) return
+    setNewPostsCount((prev) => prev + 1)
+  }, [queryClient])
+
+  // Twetch/mempool/overlay admits land in Mongo, not Supabase — watch the overlay tip.
+  useOverlayNewPosts({
+    enabled: true,
+    ready: true,
+    knownTxids: knownNewFeedTxids,
+    onNewPostTxid: handleOverlayNewPostTxid,
+  })
+
   const observerTarget = useRef<HTMLDivElement>(null)
 
-  const scrollContainerRef = useRef<HTMLDivElement>(null)
   const pullRafRef = useRef<number | null>(null);
   const pendingPullDistanceRef = useRef(0);
   const lastAppliedPullDistanceRef = useRef(0);
@@ -446,18 +475,20 @@ export default function Feed() {
   }
 
   const handleNewTabClick = async () => {
-    if (activeTab === 'new' && newPostsCount > 0) {
-      setNewPostsCount(0)
-      setIsRefreshingNewFeed(true)
+    // Re-clicking NEW while already on it: jump to top and pull fresh posts.
+    // Switching from TOP → NEW is handled by the activeTab effect above.
+    if (activeTab !== 'new') return
 
-      try {
-        await queryClient.refetchQueries({ queryKey: NEW_FEED_QUERY_KEY, exact: true })
-        scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
-      } catch (error) {
-        console.error("Error refetching 'new' feed:", error)
-      } finally {
-        setIsRefreshingNewFeed(false)
-      }
+    setNewPostsCount(0)
+    setIsRefreshingNewFeed(true)
+    scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+
+    try {
+      await queryClient.refetchQueries({ queryKey: NEW_FEED_QUERY_KEY, exact: true })
+    } catch (error) {
+      console.error("Error refetching 'new' feed:", error)
+    } finally {
+      setIsRefreshingNewFeed(false)
     }
   }
 
@@ -530,6 +561,36 @@ export default function Feed() {
         </div>
         </div>
       </div>
+
+      {newPostsCount > 0 && !isRefreshingNewFeed && !isRefreshing && (
+        <div className="pointer-events-none fixed inset-x-0 top-16 z-50 flex justify-center lg:top-20">
+          <button
+            type="button"
+            onClick={() => {
+              setNewPostsCount(0)
+              setIsRefreshingNewFeed(true)
+              scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+              if (activeTab !== 'new') {
+                setActiveTab('new')
+              }
+              void queryClient
+                .refetchQueries({ queryKey: NEW_FEED_QUERY_KEY, exact: true })
+                .catch((error) => {
+                  console.error("Error refetching 'new' feed:", error)
+                })
+                .finally(() => {
+                  setIsRefreshingNewFeed(false)
+                })
+            }}
+            className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-background/95 px-4 py-2 text-xs font-medium uppercase tracking-[0.12em] text-amber-700 shadow-lg backdrop-blur transition hover:bg-amber-400/10 dark:text-amber-200"
+          >
+            Show new posts
+            <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-amber-700 dark:text-amber-200">
+              {newPostsCount > 99 ? '99+' : newPostsCount}
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* --- Desktop Sticky Header (TABS ONLY) --- */}
       <div className="vzn-app-background sticky top-0 z-40 hidden border-b border-border/30 lg:block">

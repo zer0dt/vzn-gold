@@ -332,6 +332,70 @@ export function clearOptimisticReply(txid: string) {
   optimisticReplyCleanupTimers.delete(txid)
 }
 
+type OverlayPostEnrichment = {
+  txid: string
+  app: string | null
+  author_address: string | null
+  block_height: number | null
+  reply_count: number
+}
+
+/**
+ * Overlay-only replies never land in Postgres, so TOP's SQL reply_count undercounts.
+ * Also fills app / author_address when an early mirror left those columns null.
+ */
+async function enrichPostsFromOverlay(posts: HydratedPost[]): Promise<HydratedPost[]> {
+  if (posts.length === 0) return posts
+
+  const txids = posts.map((post) => post.txid).filter(Boolean)
+  if (txids.length === 0) return posts
+
+  try {
+    const response = await fetch(
+      `/api/overlay/posts/by-txids?tx=${encodeURIComponent(txids.join(','))}`,
+      { cache: 'no-store' }
+    )
+    if (!response.ok) return posts
+
+    const payload = (await response.json()) as {
+      posts?: OverlayPostEnrichment[]
+    }
+    const byTxid = new Map(
+      (payload.posts ?? []).map((entry) => [entry.txid, entry] as const)
+    )
+    if (byTxid.size === 0) return posts
+
+    return posts.map((post) => {
+      const overlay = byTxid.get(post.txid)
+      if (!overlay) return post
+
+      const authorAddress = post.author_address || overlay.author_address || null
+      const app = post.app || overlay.app || null
+      const replyCount = Math.max(post.reply_count ?? 0, overlay.reply_count ?? 0)
+      const needsProfileRefresh =
+        Boolean(authorAddress) &&
+        (!post.profile?.username || post.profile.username === 'Anon')
+
+      return normalizePostRow({
+        ...post,
+        author_address: authorAddress,
+        wallet_address: post.wallet_address || authorAddress,
+        app,
+        reply_count: replyCount,
+        block_height:
+          typeof post.block_height === 'number'
+            ? post.block_height
+            : overlay.block_height,
+        profile: needsProfileRefresh
+          ? buildFallbackProfile(post.user_id, shortenAddress(authorAddress!))
+          : post.profile,
+      })
+    })
+  } catch {
+    return posts
+  }
+}
+
 export async function fetchMainFeedPosts(
   supabase: SupabaseClient,
   params: {
@@ -361,7 +425,7 @@ export async function fetchMainFeedPosts(
       throw error
     }
 
-    return Array.isArray(data)
+    const posts = Array.isArray(data)
       ? data.map((post) =>
           normalizePostRow({
             ...post,
@@ -369,6 +433,8 @@ export async function fetchMainFeedPosts(
           })
         )
       : []
+
+    return enrichPostsFromOverlay(posts)
   }
 
   return fetchOverlayNewFeedPosts({ limit: MAIN_FEED_PAGE_SIZE, offset })
@@ -475,10 +541,11 @@ export async function fetchProfileFeedPage(
           })
         )
       : []
+    const enriched = await enrichPostsFromOverlay(posts)
 
     return {
-      data: posts,
-      nextPage: posts.length === PROFILE_FEED_LIMIT ? page + 1 : null,
+      data: enriched,
+      nextPage: enriched.length === PROFILE_FEED_LIMIT ? page + 1 : null,
     }
   }
 

@@ -20,8 +20,8 @@ const MAX_AUTO_RETRIES = RETRY_DELAYS_MS.length;
 
 /**
  * Displays the image or video attached to a post, if present.
- * Twetch videos use the same ordinals.gorillapool.io/content/{txid}_{vout} path as images;
- * we resolve the outpoint + content-type before choosing <img> vs <video>.
+ * Media is loaded via /api/media/{txid}_{vout} (GorillaPool, with raw-tx B extract
+ * fallback for unconfirmed Twetch posts). Content-Type picks <img> vs <video>.
  */
 export const PostImage = React.memo(({ post, onImageClick }: PostImageProps) => {
   const [mediaUrl, setMediaUrl] = useState<string | null>(null);
