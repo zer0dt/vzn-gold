@@ -83,6 +83,14 @@ export default function Feed() {
   const profileCacheRef = useRef<Map<string, Profile>>(new Map())
   const scrollContainerRef = useRef<HTMLDivElement>(null)
 
+  const scrollFeedToTop = useCallback(() => {
+    const container = scrollContainerRef.current
+    if (container) {
+      container.scrollTop = 0
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+  }, [])
+
   const getProfileByUserId = useCallback(
     async (userId: string | null | undefined, fallbackUsername = 'Anon') => {
       return fetchProfileByUserId(supabase, userId, {
@@ -101,11 +109,13 @@ export default function Feed() {
 
   useEffect(() => {
     if (activeTab === 'new' && previousActiveTabRef.current !== 'new' && previousActiveTabRef.current !== null) {
-      scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+      // Switching TOP → NEW: load the tip and clear the pending indicator.
+      setNewPostsCount(0)
+      scrollFeedToTop()
       queryClient.refetchQueries({ queryKey: NEW_FEED_QUERY_KEY, exact: true })
     }
     previousActiveTabRef.current = activeTab
-  }, [activeTab, queryClient])
+  }, [activeTab, queryClient, scrollFeedToTop])
 
   const postsQueryKey = useMemo(
     () => getPostsQueryKey(activeTab, timePeriod),
@@ -259,9 +269,9 @@ export default function Feed() {
     );
 
     if (scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollFeedToTop();
     }
-  }, [queryClient, user, getProfileByUserId]);
+  }, [queryClient, user, getProfileByUserId, scrollFeedToTop]);
 
   const handleNewLike = useCallback(async (newLike: Like) => {
     const likerProfile = await getProfileByUserId(newLike.user_id, 'Anon');
@@ -451,14 +461,12 @@ export default function Feed() {
 
     if (shouldScroll) {
       const timerId = setTimeout(() => {
-        if (scrollContainerRef.current) {
-          scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
-        }
+        scrollFeedToTop();
       }, 500);
 
       return () => clearTimeout(timerId);
     }
-  }, [activeTab, timePeriod]);
+  }, [activeTab, timePeriod, scrollFeedToTop]);
 
   // Helper mapping for time period text
   const timePeriodTextMap: { [key in typeof timePeriod]: string } = {
@@ -474,23 +482,51 @@ export default function Feed() {
     setActiveTab(newTab)
   }
 
-  const handleNewTabClick = async () => {
-    // Re-clicking NEW while already on it: jump to top and pull fresh posts.
-    // Switching from TOP → NEW is handled by the activeTab effect above.
-    if (activeTab !== 'new') return
-
+  const showNewPosts = useCallback(async () => {
     setNewPostsCount(0)
     setIsRefreshingNewFeed(true)
-    scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+    scrollFeedToTop()
 
     try {
       await queryClient.refetchQueries({ queryKey: NEW_FEED_QUERY_KEY, exact: true })
     } catch (error) {
       console.error("Error refetching 'new' feed:", error)
     } finally {
+      // Re-assert after layout settles from the refreshed list.
+      requestAnimationFrame(() => {
+        scrollFeedToTop()
+      })
       setIsRefreshingNewFeed(false)
     }
+  }, [queryClient, scrollFeedToTop])
+
+  const handleNewTabClick = () => {
+    // Re-clicking NEW while already on it: jump to top and pull fresh posts.
+    // Switching from TOP → NEW is handled by the activeTab effect above.
+    if (activeTab !== 'new') return
+    void showNewPosts()
   }
+
+  const hasPendingNewPosts =
+    newPostsCount > 0 && !isRefreshingNewFeed && !(isRefreshing && activeTab === 'new')
+
+  const renderNewTabLabel = () => (
+    <span className="flex items-center gap-1.5">
+      {(isRefreshingNewFeed || (isRefreshing && activeTab === 'new')) ? (
+        <Loader2 className="h-4 w-4 animate-spin" />
+      ) : (
+        "New"
+      )}
+      {hasPendingNewPosts && (
+        <span
+          className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-amber-400 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-amber-950 shadow-[0_0_0_1px_rgba(251,191,36,0.45)] animate-pulse"
+          aria-label={`${newPostsCount} new posts`}
+        >
+          {newPostsCount > 99 ? '99+' : newPostsCount}
+        </span>
+      )}
+    </span>
+  )
 
   return (
     <div className="relative lg:pt-0 -mt-2 bg-transparent">
@@ -509,18 +545,14 @@ export default function Feed() {
                  <TabsTrigger
                    value="new"
                    onClick={handleNewTabClick}
-                   className={cn(feedTabsTriggerClassName, "px-4 py-1.5 text-xs")}
+                   className={cn(
+                     feedTabsTriggerClassName,
+                     "px-4 py-1.5 text-xs",
+                     hasPendingNewPosts &&
+                       "bg-amber-400/15 text-amber-700 shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.35)] dark:text-amber-200"
+                   )}
                  >
-                   <span className="flex items-center gap-1.5">
-                     {(isRefreshingNewFeed || (isRefreshing && activeTab === 'new')) ? (
-                       <Loader2 className="h-4 w-4 animate-spin" />
-                     ) : (
-                       "New"
-                     )}
-                     {newPostsCount > 0 && !isRefreshingNewFeed && !isRefreshing && (
-                       <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
-                     )}
-                   </span>
+                   {renderNewTabLabel()}
                  </TabsTrigger>
                  <TabsTrigger
                    value="top"
@@ -562,36 +594,6 @@ export default function Feed() {
         </div>
       </div>
 
-      {newPostsCount > 0 && !isRefreshingNewFeed && !isRefreshing && (
-        <div className="pointer-events-none fixed inset-x-0 top-16 z-50 flex justify-center lg:top-20">
-          <button
-            type="button"
-            onClick={() => {
-              setNewPostsCount(0)
-              setIsRefreshingNewFeed(true)
-              scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
-              if (activeTab !== 'new') {
-                setActiveTab('new')
-              }
-              void queryClient
-                .refetchQueries({ queryKey: NEW_FEED_QUERY_KEY, exact: true })
-                .catch((error) => {
-                  console.error("Error refetching 'new' feed:", error)
-                })
-                .finally(() => {
-                  setIsRefreshingNewFeed(false)
-                })
-            }}
-            className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-background/95 px-4 py-2 text-xs font-medium uppercase tracking-[0.12em] text-amber-700 shadow-lg backdrop-blur transition hover:bg-amber-400/10 dark:text-amber-200"
-          >
-            Show new posts
-            <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-amber-700 dark:text-amber-200">
-              {newPostsCount > 99 ? '99+' : newPostsCount}
-            </span>
-          </button>
-        </div>
-      )}
-
       {/* --- Desktop Sticky Header (TABS ONLY) --- */}
       <div className="vzn-app-background sticky top-0 z-40 hidden border-b border-border/30 lg:block">
 
@@ -603,18 +605,14 @@ export default function Feed() {
                <TabsTrigger
                  value="new"
                  onClick={handleNewTabClick}
-                 className={cn(feedTabsTriggerClassName, "text-xs")}
+                 className={cn(
+                   feedTabsTriggerClassName,
+                   "text-xs",
+                   hasPendingNewPosts &&
+                     "bg-amber-400/15 text-amber-700 shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.35)] dark:text-amber-200"
+                 )}
                >
-                 <span className="flex items-center gap-1.5">
-                   {(isRefreshingNewFeed || (isRefreshing && activeTab === 'new')) ? (
-                     <Loader2 className="h-4 w-4 animate-spin" />
-                   ) : (
-                     "New"
-                   )}
-                   {newPostsCount > 0 && !isRefreshingNewFeed && !isRefreshing && (
-                     <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
-                   )}
-                 </span>
+                 {renderNewTabLabel()}
                </TabsTrigger>
                <TabsTrigger
                  value="top"
@@ -699,7 +697,7 @@ export default function Feed() {
                 <div className="mx-4 mt-4 flex flex-col items-center justify-center py-10 rounded-2xl border border-border/60 bg-background/60 backdrop-blur text-center">
                    <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
                      {activeTab === 'new' && newPostsCount > 0
-                       ? "Click the button above to show new posts"
+                       ? "Tap New to show new posts"
                        : activeTab === 'top'
                         ? (timePeriod === '24h'
                            ? "No satoshis locked to posts created today"
