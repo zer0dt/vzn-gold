@@ -24,6 +24,14 @@ import type {
   Utxo,
 } from 'js-1sat-ord';
 import type { Buffer } from 'buffer';
+import type { WalletMode } from '@/app/lib/brc100/constants';
+import {
+  clearBrc100Session,
+  connectBrc100Wallet,
+  getWalletMode,
+  restoreBrc100Session,
+  setWalletMode,
+} from '@/app/lib/brc100/client';
 
 type ErrorWithMessage = {
     toString(): string;
@@ -181,6 +189,7 @@ export type RestoredWalletInfo = {
 
 interface WalletState {
   isWalletInitialized: boolean;
+  walletMode: WalletMode | null;
   walletAddress: string; // Current locally active wallet payment address
   ownerAddress: string;  // Current locally active wallet owner address
   profileOwnerAddress: string | null; // Owner address stored in user profile
@@ -201,6 +210,8 @@ interface WalletState {
   isSending: boolean;
   isCreating: boolean;
   isUnlocking: boolean;
+  isConnectingBrc100: boolean;
+  isRestoringBrc100: boolean;
   isFetchingProfile: boolean; // Loading state for fetching profile addresses
   isUpdatingProfile: boolean; // Loading state for updating profile addresses
   isCreatingListing: boolean; // Loading state for creating listings
@@ -226,6 +237,8 @@ interface WalletActions {
     outputSatoshis: number,
     count: number
   ) => Promise<string | null>;
+  /** BRC-100 only: spend `vzn mint funding` back into the wallet default basket. */
+  sweepMintFundingToDefault: () => Promise<string | null>;
   backupWallet: (filename: string) => void;
   copyToClipboard: (text: string) => Promise<void>;
   calculateUSDValue: (sats: number) => string;
@@ -258,6 +271,8 @@ interface WalletActions {
   ) => Promise<{ success: boolean; txid?: string }>; // Cancel BSV21 token listing
   isPurchasingToken: boolean; // Loading state for token purchase
   isCancellingTokenListing: boolean; // Loading state for token listing cancellation
+  connectBrc100: () => Promise<{ success: boolean; error?: string }>;
+  disconnectBrc100: () => Promise<void>;
 }
 
 interface WalletContextProps extends WalletState, WalletActions {}
@@ -271,6 +286,7 @@ interface WalletProviderProps {
 export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
   // Local Wallet State
   const [isWalletInitialized, setIsWalletInitialized] = useState(false);
+  const [walletMode, setWalletModeState] = useState<WalletMode | null>(null);
   const [walletAddress, setWalletAddress] = useState('');
   const [ownerAddress, setOwnerAddress] = useState('');
   const [walletBalance, setWalletBalance] = useState<number>(0);
@@ -296,6 +312,8 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
   const [isSending, setIsSending] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [isUnlocking, setIsUnlocking] = useState(false);
+  const [isConnectingBrc100, setIsConnectingBrc100] = useState(false);
+  const [isRestoringBrc100, setIsRestoringBrc100] = useState(false);
   const [isFetchingProfile, setIsFetchingProfile] = useState(false);
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
   const [isCreatingListing, setIsCreatingListing] = useState(false);
@@ -347,6 +365,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     console.log('Fetching balance for address:', walletAddress);
     setIsFetchingBalance(true);
     try {
+      // BRC-100 payment address is the derived mint funding address — WOC like builtin.
       const { getWalletBalance } = await loadWalletPayment();
       const balanceInSatoshis = await getWalletBalance(walletAddress);
       setWalletBalance(balanceInSatoshis);
@@ -355,14 +374,15 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
       console.error('Error fetching balance:', error);
       toast({
         variant: 'destructive',
-        description: 'Error fetching balance',
-        duration: 1500,
+        description:
+          error instanceof Error ? error.message : 'Error fetching balance',
+        duration: 2500,
       });
       setWalletBalance(0); // Reset balance on error
     } finally {
       setIsFetchingBalance(false);
     }
-  }, [isWalletInitialized, walletAddress, toast]);
+  }, [isWalletInitialized, walletAddress, walletMode, toast]);
 
   // --- New Function: Fetch detailed balance (confirmed and unconfirmed) ---
   const fetchDetailedBalance = useCallback(async () => {
@@ -373,76 +393,76 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     console.log('Fetching detailed balance for address:', walletAddress);
     setIsFetchingBalance(true);
     try {
-      // Fetch confirmed and unconfirmed UTXOs in parallel using WhatsOnChain endpoints
-      const [confirmedResponse, unconfirmedResponse] = await Promise.all([
+      // Payment / mint-funding address on-chain. Prefer /unspent/all so mempool
+      // UTXOs (e.g. just-prepared mint packs) contribute real satoshi values —
+      // the /unconfirmed/unspent endpoint often returns value: 0.
+      const [allResponse, confirmedResponse, unconfirmedResponse] = await Promise.all([
+        fetch(`https://api.whatsonchain.com/v1/bsv/main/address/${walletAddress}/unspent/all`),
         fetch(`https://api.whatsonchain.com/v1/bsv/main/address/${walletAddress}/confirmed/unspent`),
-        fetch(`https://api.whatsonchain.com/v1/bsv/main/address/${walletAddress}/unconfirmed/unspent`)
+        fetch(`https://api.whatsonchain.com/v1/bsv/main/address/${walletAddress}/unconfirmed/unspent`),
       ]);
 
-      // Handle 404 responses gracefully (new addresses with no transactions)
-      let confirmedData, unconfirmedData;
-      
-      if (confirmedResponse.status === 404) {
-        // Address has no confirmed UTXOs
-        confirmedData = { result: [] };
-      } else if (!confirmedResponse.ok) {
-        throw new Error(`Failed to fetch confirmed UTXOs (status: ${confirmedResponse.status})`);
-      } else {
-        confirmedData = await confirmedResponse.json();
-      }
+      const readWocResult = async (response: Response, label: string) => {
+        if (response.status === 404) return { result: [] as any[] };
+        if (!response.ok) {
+          throw new Error(`Failed to fetch ${label} UTXOs (status: ${response.status})`);
+        }
+        const data = await response.json();
+        if (data.error && data.error !== '') {
+          throw new Error(`${label} UTXOs API error: ${data.error}`);
+        }
+        return data;
+      };
 
-      if (unconfirmedResponse.status === 404) {
-        // Address has no unconfirmed UTXOs
-        unconfirmedData = { result: [] };
-      } else if (!unconfirmedResponse.ok) {
-        throw new Error(`Failed to fetch unconfirmed UTXOs (status: ${unconfirmedResponse.status})`);
-      } else {
-        unconfirmedData = await unconfirmedResponse.json();
-      }
+      const [allData, confirmedData, unconfirmedData] = await Promise.all([
+        readWocResult(allResponse, 'all'),
+        readWocResult(confirmedResponse, 'confirmed'),
+        readWocResult(unconfirmedResponse, 'unconfirmed'),
+      ]);
 
-      if (confirmedData.error && confirmedData.error !== "") {
-        throw new Error(`Confirmed UTXOs API error: ${confirmedData.error}`);
-      }
-      if (unconfirmedData.error && unconfirmedData.error !== "") {
-        throw new Error(`Unconfirmed UTXOs API error: ${unconfirmedData.error}`);
-      }
+      const allUtxos = (allData.result || []).filter((utxo: any) => !utxo.isSpentInMempoolTx);
+      const totalBalance = allUtxos.reduce(
+        (sum: number, utxo: any) => sum + (utxo.value || utxo.satoshis || 0),
+        0
+      );
 
-      // Calculate confirmed balance (excluding UTXOs spent in mempool)
       const confirmedUtxos = confirmedData.result || [];
       const availableConfirmedUtxos = confirmedUtxos.filter((utxo: any) => !utxo.isSpentInMempoolTx);
-      const confirmedSats = availableConfirmedUtxos.reduce((sum: number, utxo: any) => sum + (utxo.value || 0), 0);
+      const confirmedSats = availableConfirmedUtxos.reduce(
+        (sum: number, utxo: any) => sum + (utxo.value || 0),
+        0
+      );
 
-      // Process unconfirmed UTXOs - don't sum values (they're 0), just collect transaction info
       const unconfirmedUtxos = unconfirmedData.result || [];
       const unconfirmedTxList = unconfirmedUtxos.map((utxo: any) => ({
         txid: utxo.tx_hash || utxo.txid,
-        value: utxo.value || 0
+        value: utxo.value || 0,
       }));
+      const unconfirmedSats = Math.max(0, totalBalance - confirmedSats);
 
-      // For total balance, only use confirmed balance since unconfirmed values are unreliable
-      const totalBalance = confirmedSats;
-
-      // Update all balance states
       setWalletBalance(totalBalance);
       setConfirmedBalance(confirmedSats);
-      setUnconfirmedBalance(0); // Set to 0 since values are unreliable
+      setUnconfirmedBalance(unconfirmedSats);
       setUnconfirmedTxs(unconfirmedTxList);
 
       console.log('Detailed balance updated using WhatsOnChain APIs:', {
+        address: walletAddress,
         total: totalBalance,
         confirmed: confirmedSats,
-        unconfirmed: 0,
+        unconfirmed: unconfirmedSats,
         confirmedUtxoCount: availableConfirmedUtxos.length,
+        allUtxoCount: allUtxos.length,
         unconfirmedTxCount: unconfirmedTxList.length,
-        unconfirmedTxs: unconfirmedTxList
+        unconfirmedTxs: unconfirmedTxList,
       });
 
     } catch (error) {
       console.error('Error fetching detailed balance:', error);
       toast({
         variant: 'destructive',
-        description: 'Error fetching balance details',
-        duration: 1500,
+        description:
+          error instanceof Error ? error.message : 'Error fetching balance details',
+        duration: 2500,
       });
       // Reset balances on error
       setWalletBalance(0);
@@ -452,7 +472,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     } finally {
       setIsFetchingBalance(false);
     }
-  }, [isWalletInitialized, walletAddress, toast]);
+  }, [isWalletInitialized, walletAddress, walletMode, toast]);
 
   // --- Effect to fetch detailed balance when local wallet initializes ---
   useEffect(() => {
@@ -542,6 +562,8 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
           setProfilePaymentKeyBip38(data.profile?.payment_key_bip38 ?? encPay);
           setProfileOwnerAddress(data.profile?.owner_address ?? ownerAddr);
           setProfilePaymentAddress(data.profile?.payment_address ?? payAddr);
+          setWalletMode('builtin');
+          setWalletModeState('builtin');
           toast({ description: 'Encrypted keys saved', duration: 1500 });
           return true;
       } catch (e) {
@@ -590,6 +612,8 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
                   owner_address: null,
                   payment_address: null,
                   passkey_credential_id: null,
+                  owner_key_bip38: null,
+                  payment_key_bip38: null,
               }),
           });
 
@@ -601,20 +625,19 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
           // Update local state to reflect unlinking
           setProfileOwnerAddress(null);
           setProfilePaymentAddress(null);
+          setProfileOwnerKeyBip38(null);
+          setProfilePaymentKeyBip38(null);
 
           // Also clear the locally active wallet state
           console.log(' -> Clearing locally active wallet state after unlinking.');
+          clearBrc100Session({ clearPreference: true });
+          setWalletModeState(null);
           setIsWalletInitialized(false);
           setWalletAddress('');
           setOwnerAddress('');
           setWalletBalance(0); // Reset balance too
           setActiveCredentialId(null); // Clear active ID
-          // Note: We don't clear localStorage here, matching the temporary disabled state
 
-          // toast({
-          //     description: "Wallet unlinked from profile.",
-          //     duration: 2000,
-          // });
           return true;
 
       } catch (error) {
@@ -630,6 +653,58 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
           setIsUpdatingProfile(false);
       }
   }, [toast]);
+
+  const connectBrc100 = useCallback(async (): Promise<{ success: boolean; error?: string }> => {
+    setIsConnectingBrc100(true);
+    try {
+      const connection = await connectBrc100Wallet();
+
+      const response = await fetch('/api/profiles/me', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          owner_address: connection.ownerAddress,
+          payment_address: connection.paymentAddress,
+          owner_key_bip38: null,
+          payment_key_bip38: null,
+          passkey_credential_id: null,
+        }),
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to save BRC-100 addresses to profile');
+      }
+
+      setWalletModeState('brc100');
+      setOwnerAddress(connection.ownerAddress);
+      setWalletAddress(connection.paymentAddress);
+      setProfileOwnerAddress(connection.ownerAddress);
+      setProfilePaymentAddress(connection.paymentAddress);
+      setProfileOwnerKeyBip38(null);
+      setProfilePaymentKeyBip38(null);
+      setIsWalletInitialized(true);
+      setActiveCredentialId(null);
+      setWalletBalance(0);
+
+      return { success: true };
+    } catch (error) {
+      console.error('[brc100] connect failed:', error);
+      const message = error instanceof Error ? error.message : String(error);
+      return { success: false, error: message };
+    } finally {
+      setIsConnectingBrc100(false);
+    }
+  }, []);
+
+  const disconnectBrc100 = useCallback(async (): Promise<void> => {
+    clearBrc100Session();
+    setWalletModeState(null);
+    setIsWalletInitialized(false);
+    setWalletAddress('');
+    setOwnerAddress('');
+    setWalletBalance(0);
+    setActiveCredentialId(null);
+  }, []);
 
   // --- Modified: restoreWalletState - Reads from sessionStorage after restoreWallet ---
   const restoreWalletState = useCallback(
@@ -650,6 +725,8 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
               // Update React state using the values read from localStorage
               setWalletAddress(restoredPaymentAddress);
               setOwnerAddress(restoredOwnerAddress);
+              setWalletMode('builtin');
+              setWalletModeState('builtin');
               setIsWalletInitialized(true); // Set initialized *after* setting addresses
               setWalletBalance(0); // Reset balance, fetch triggered by useEffect
               setActiveCredentialId(null); // Clear active ID as well on restore
@@ -749,6 +826,29 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
       console.log(`Sending ${amount} sats to ${address}`);
       setIsSending(true);
       try {
+        if (walletMode === 'brc100' || getWalletMode() === 'brc100') {
+          const { P2PKH } = await loadBsvSdk();
+          const { getBrc100WalletClient } = await import('@/app/lib/brc100/client');
+          const wallet = getBrc100WalletClient();
+          const result = await wallet.createAction({
+            description: 'Send BSV payment',
+            outputs: [
+              {
+                lockingScript: new P2PKH().lock(address).toHex(),
+                satoshis: Math.floor(amount),
+                outputDescription: 'Payment output',
+              },
+            ],
+          });
+          const txid = result.txid;
+          if (!txid) {
+            throw new Error('BRC-100 wallet did not return a txid');
+          }
+          await fetchDetailedBalance();
+          toast({ description: `Transaction sent: ${txid.substring(0, 8)}...`, duration: 2000 });
+          return txid;
+        }
+
         const { sendBSV } = await loadWalletPayment();
         const txid = await sendBSV(amount, address, walletAddress);
         if (txid) {
@@ -771,7 +871,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
         setIsSending(false);
       }
     },
-    [isWalletInitialized, fetchDetailedBalance, toast, walletAddress] // Added walletAddress dependency
+    [isWalletInitialized, fetchDetailedBalance, toast, walletAddress, walletMode]
   );
 
   const prepareMintFundingOutputs = useCallback(
@@ -793,9 +893,26 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
         return null;
       }
 
-      console.log('Preparing mint funding outputs', { outputSatoshis, count, walletAddress });
+      console.log('Preparing mint funding outputs', {
+        outputSatoshis,
+        count,
+        walletAddress,
+        walletMode,
+      });
       setIsSending(true);
       try {
+        if (walletMode === 'brc100' || getWalletMode() === 'brc100') {
+          // Move sats from the wallet change pool onto the derived funding address.
+          const { topUpBrc100Funding } = await import('@/app/lib/brc100/funding');
+          const { txid } = await topUpBrc100Funding(outputSatoshis, count);
+          await fetchDetailedBalance();
+          toast({
+            description: `Prepared ${count} LLM UTXO${count === 1 ? '' : 's'}: ${txid.substring(0, 8)}...`,
+            duration: 2500,
+          });
+          return txid;
+        }
+
         const { splitForMintFunding } = await loadWalletPayment();
         const txid = await splitForMintFunding(walletAddress, outputSatoshis, count);
         if (txid) {
@@ -819,8 +936,45 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
         setIsSending(false);
       }
     },
-    [isWalletInitialized, fetchDetailedBalance, toast, walletAddress]
+    [isWalletInitialized, fetchDetailedBalance, toast, walletAddress, walletMode]
   );
+
+  const sweepMintFundingToDefault = useCallback(async (): Promise<string | null> => {
+    if (!isWalletInitialized) {
+      toast({ variant: 'destructive', description: 'Wallet not initialized', duration: 1000 });
+      return null;
+    }
+    if (walletMode !== 'brc100' && getWalletMode() !== 'brc100') {
+      toast({
+        variant: 'destructive',
+        description: 'Sweep to Wallet is only available for BRC-100',
+        duration: 1500,
+      });
+      return null;
+    }
+
+    setIsSending(true);
+    try {
+      const { sweepBrc100FundingToDefault } = await import('@/app/lib/brc100/funding');
+      const { txid, satoshis, outputCount } = await sweepBrc100FundingToDefault();
+      await fetchDetailedBalance();
+      toast({
+        description: `Swept ${satoshis.toLocaleString()} sats from ${outputCount} funding UTXO${outputCount === 1 ? '' : 's'}: ${txid.substring(0, 8)}...`,
+        duration: 2500,
+      });
+      return txid;
+    } catch (error) {
+      console.error('Sweep mint funding error:', error);
+      toast({
+        variant: 'destructive',
+        description: `Failed to sweep funding: ${(error as ErrorWithMessage).toString()}`,
+        duration: 2500,
+      });
+      return null;
+    } finally {
+      setIsSending(false);
+    }
+  }, [isWalletInitialized, fetchDetailedBalance, toast, walletMode]);
 
   const backupWallet = useCallback((filename: string) => {
     if (!filename.trim()) {
@@ -902,6 +1056,8 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
 
 
   const logout = useCallback(() => {
+    clearBrc100Session({ clearPreference: true });
+    setWalletModeState(null);
     setIsWalletInitialized(false);
     setWalletAddress('');
     setOwnerAddress('');
@@ -925,13 +1081,15 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     if (previousUserId !== null && previousUserId !== currentUserId) {
       console.log('WalletProvider: User changed from', previousUserId, 'to', currentUserId, '- resetting all state');
       
-      // Clear sessionStorage wallet data
+      // Clear sessionStorage wallet data (keep BRC-100 preference for next login)
+      clearBrc100Session({ clearPreference: false });
       sessionStorage.removeItem('walletAddress');
       sessionStorage.removeItem('ownerAddress');
       sessionStorage.removeItem('walletKey');
       sessionStorage.removeItem('ownerKey');
       
       // Reset wallet state
+      setWalletModeState(null);
       setIsWalletInitialized(false);
       setWalletAddress('');
       setOwnerAddress('');
@@ -989,16 +1147,70 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
         const lsPaymentAddress = sessionStorage.getItem('walletAddress');
         const lsOwnerKey = sessionStorage.getItem('ownerKey');
         const lsPaymentKey = sessionStorage.getItem('walletKey');
+        const preferredMode = getWalletMode();
+        const profileLooksBrc100 =
+          !profileOwnerKeyBip38 && !profilePaymentKeyBip38;
 
-        console.log('Auto-restore Check: localStorage values:', { lsOwnerAddress, lsPaymentAddress, lsOwnerKey: !!lsOwnerKey, lsPaymentKey: !!lsPaymentKey });
+        console.log('Auto-restore Check: storage values:', {
+          lsOwnerAddress,
+          lsPaymentAddress,
+          lsOwnerKey: !!lsOwnerKey,
+          lsPaymentKey: !!lsPaymentKey,
+          preferredMode,
+          profileLooksBrc100,
+        });
 
-        // VERIFY: Check if localStorage addresses match profile addresses
+        // BRC-100: no app secrets — reconnect to the desktop wallet after tab close.
+        // Prefer profile shape (addresses, no BIP38) over a stale localStorage preference.
+        if (profileLooksBrc100 || (preferredMode === 'brc100' && !profileOwnerKeyBip38)) {
+          console.log('Auto-restore Check: Attempting BRC-100 session restore...');
+          setIsRestoringBrc100(true);
+          void restoreBrc100Session()
+            .then((connection) => {
+              if (!connection) {
+                console.warn('Auto-restore Check: BRC-100 restore failed.');
+                return;
+              }
+              setWalletModeState('brc100');
+              setOwnerAddress(connection.ownerAddress);
+              setWalletAddress(connection.paymentAddress);
+              setProfileOwnerAddress(connection.ownerAddress);
+              setProfilePaymentAddress(connection.paymentAddress);
+              setIsWalletInitialized(true);
+              setActiveCredentialId(null);
+
+              // Keep profile addresses in sync if the wallet rotated keys.
+              if (
+                connection.ownerAddress !== profileOwnerAddress ||
+                connection.paymentAddress !== profilePaymentAddress
+              ) {
+                void fetch('/api/profiles/me', {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    owner_address: connection.ownerAddress,
+                    payment_address: connection.paymentAddress,
+                    owner_key_bip38: null,
+                    payment_key_bip38: null,
+                  }),
+                }).catch((error) => {
+                  console.warn('[brc100] profile address sync failed:', error);
+                });
+              }
+            })
+            .finally(() => {
+              setIsRestoringBrc100(false);
+            });
+          return;
+        }
+
+        // VERIFY: Check if sessionStorage addresses match profile addresses
         if (
           lsOwnerAddress === profileOwnerAddress &&
           lsPaymentAddress === profilePaymentAddress
         ) {
-          console.log('Auto-restore Check: localStorage addresses MATCH profile addresses.');
-          // VERIFY: Check if keys also exist in localStorage
+          console.log('Auto-restore Check: sessionStorage addresses MATCH profile addresses.');
+          // VERIFY: Check if keys also exist in sessionStorage
           if (lsOwnerKey && lsPaymentKey) {
             console.log('Auto-restore Check: Keys found in sessionStorage. Attempting restore...');
             // Restore wallet state using the keys
@@ -1008,7 +1220,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
             console.warn('Auto-restore Check: Address match, but keys missing from sessionStorage. Cannot restore.');
           }
         } else {
-          console.warn('Auto-restore Check: localStorage addresses DO NOT match profile addresses. Not restoring.');
+          console.warn('Auto-restore Check: sessionStorage addresses DO NOT match profile addresses. Not restoring.');
           // Ensure wallet is marked as uninitialized if mismatch found
            if(isWalletInitialized) { // Double check just in case state changes during effect
                setIsWalletInitialized(false);
@@ -1038,6 +1250,8 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     isFetchingProfile,
     profileOwnerAddress,
     profilePaymentAddress,
+    profileOwnerKeyBip38,
+    profilePaymentKeyBip38,
     isWalletInitialized, // Re-run if wallet becomes uninitialized
     restoreWalletState, // Include restoreWalletState as it's called inside
     // Include setters used in the "ensure uninitialized" blocks
@@ -1623,6 +1837,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
   const contextValue: WalletContextProps = {
     // State
     isWalletInitialized,
+    walletMode,
     walletAddress, // Active payment address
     ownerAddress, // Active owner address
     profileOwnerAddress, // Profile owner address
@@ -1643,6 +1858,8 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     isSending,
     isCreating,
     isUnlocking,
+    isConnectingBrc100,
+    isRestoringBrc100,
     isFetchingProfile,
     isUpdatingProfile,
     isCreatingListing,
@@ -1654,6 +1871,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     createWallet,
     sendTransaction,
     prepareMintFundingOutputs,
+    sweepMintFundingToDefault,
     backupWallet,
     copyToClipboard,
     calculateUSDValue,
@@ -1668,6 +1886,8 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     cancelTokenListing, // Add BSV21 token listing cancellation function
     isPurchasingToken, // Token purchase loading state
     isCancellingTokenListing, // Token listing cancellation loading state
+    connectBrc100,
+    disconnectBrc100,
   };
 
   return (

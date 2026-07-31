@@ -92,7 +92,7 @@ export default function SidebarNavigation() {
           <Button
             variant="ghost"
             className="w-full justify-start group relative"
-            onClick={() => router.push('/wallet')}
+            onClick={() => router.push('/basket')}
           >
             {/* Icon Wrapper for Badge Positioning */} 
             <span className="relative mr-3"> 
@@ -105,13 +105,13 @@ export default function SidebarNavigation() {
                   {badgeColor && (
                     <span 
                       className={`absolute -top-1 -right-1 h-3 w-3 rounded-full animate-pulse border-2 border-background ${badgeColor === 'red' ? 'bg-red-500' : 'bg-green-500'}`}
-                      title={badgeColor === 'red' ? 'Wallet needs attention' : 'Wallet connected'}
+                      title={badgeColor === 'red' ? 'Basket needs attention' : 'Basket connected'}
                     />
                   )}
                 </>
               )}
             </span>
-            <span className="text-base font-sans">Wallet</span>
+            <span className="text-base font-sans">Basket</span>
           </Button>
         )}
 
@@ -152,7 +152,7 @@ export default function SidebarNavigation() {
                     setShowPostSheet(true);
                   } else {
                     toast({
-                      title: "Wallet Required",
+                      title: "Basket Required",
                       description: "Posting is free, but connect a wallet to sign your posts",
                       variant: "default",
                     });

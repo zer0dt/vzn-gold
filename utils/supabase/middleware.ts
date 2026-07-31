@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-const PROTECTED_PAGE_PREFIXES = ['/wallet', '/profile', '/vault']
+const PROTECTED_PAGE_PREFIXES = ['/basket', '/wallet', '/profile', '/vault']
 
 export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname

@@ -1,6 +1,6 @@
 /**
  * Client-side AIP (Author Identity Protocol) signing utility.
- * Signs content with the user's owner key to prove authorship.
+ * Signs content with the user's owner key (builtin WIF) or BRC-100 wallet.
  */
 
 import { PrivateKey, BSM } from '@bsv/sdk';
@@ -11,6 +11,7 @@ import {
     type BSocialImagePayload,
     type BSocialPostType,
 } from '@/app/lib/bsocial-payload';
+import { getWalletMode } from '@/app/lib/brc100/client';
 
 const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || DEFAULT_APP_NAME;
 
@@ -20,13 +21,7 @@ export interface AIPSignatureData {
 }
 
 /**
- * Sign content with the user's owner key for AIP protocol.
- * This proves the user authored the content.
- * 
- * @param content - The post/reply content
- * @param ownerKeyWif - The user's owner key in WIF format
- * @param replyToTxid - Optional txid if this is a reply
- * @returns AIP signature data (signature + address) or null if signing fails
+ * Sign content with the user's owner key for AIP protocol (builtin WIF path).
  */
 export function signWithAIP(
     content: string,
@@ -36,7 +31,6 @@ export function signWithAIP(
     type: BSocialPostType = replyToTxid ? 'reply' : 'post'
 ): AIPSignatureData | null {
     try {
-        // Create private key from WIF
         const privateKey = PrivateKey.fromWif(ownerKeyWif);
         const address = privateKey.toAddress();
 
@@ -52,7 +46,6 @@ export function signWithAIP(
             return null;
         }
 
-        // Sign using BSM (Bitcoin Signed Message) - returns base64 string
         const signatureBase64 = BSM.sign(buildAIPMessageBytes(outputs), privateKey, 'base64') as string;
 
         return {
@@ -66,7 +59,30 @@ export function signWithAIP(
 }
 
 /**
- * Get the user's owner key from sessionStorage
+ * Sign content using the active wallet mode (builtin WIF or BRC-100).
+ */
+export async function signContentWithActiveWallet(
+    content: string,
+    replyToTxid?: string,
+    image?: BSocialImagePayload,
+    type: BSocialPostType = replyToTxid ? 'reply' : 'post'
+): Promise<AIPSignatureData | null> {
+    const mode = getWalletMode();
+
+    if (mode === 'brc100') {
+        const { signWithAIPBrc100 } = await import('@/app/lib/brc100/aip');
+        return signWithAIPBrc100(content, replyToTxid, image, type);
+    }
+
+    const ownerKeyWif = getOwnerKey();
+    if (!ownerKeyWif) {
+        return null;
+    }
+    return signWithAIP(content, ownerKeyWif, replyToTxid, image, type);
+}
+
+/**
+ * Get the user's owner key from sessionStorage (builtin wallet only).
  */
 export function getOwnerKey(): string | null {
     if (typeof window === 'undefined') return null;

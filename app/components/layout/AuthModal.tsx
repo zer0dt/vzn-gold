@@ -178,7 +178,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
       const result = await signInWithEmail(authData.email, authData.password);
       
       if (result.success) {
-        router.push('/wallet');
+        router.push('/basket');
         handleClose();
       } else {
         setError(result.error || 'Sign in failed. Your password may have changed.');
@@ -231,7 +231,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
         name: pendingPasskeyData.name || pendingPasskeyData.email
       });
       if (pendingPasskeyData.redirectToWallet) {
-        router.push('/wallet');
+        router.push('/basket');
       }
       handleClose();
     } catch (err) {
@@ -246,7 +246,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
 
   const handleSkipPasskey = () => {
     if (pendingPasskeyData?.redirectToWallet) {
-      router.push('/wallet');
+      router.push('/basket');
     }
     handleClose();
   };
@@ -277,7 +277,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
       if (offerPasskeySetup({ email, password, name: email, redirectToWallet: true })) {
         setIsSubmitting(false);
       } else {
-        router.push('/wallet');
+        router.push('/basket');
         handleClose();
       }
     } else {
@@ -326,7 +326,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
       } else if (offerPasskeySetup({ email, password, name: displayName, redirectToWallet: true })) {
         setIsSubmitting(false);
       } else {
-        router.push('/wallet');
+        router.push('/basket');
         handleClose();
       }
     } else {

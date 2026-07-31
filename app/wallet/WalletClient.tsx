@@ -31,6 +31,7 @@ import {
 } from '@/app/lib/passkeys';
 import { useVznContractConfig } from '@/app/hooks/use-vzn-contract-config';
 import {
+  MAX_MINT_FUNDING_SPLIT_COUNT,
   maxMintFundingSplitCount,
   mintFundingOutputSatoshis,
 } from '@/app/lib/mint-funding';
@@ -45,6 +46,14 @@ const CreateEncryptedKeysView = dynamic(
 );
 const UnlockEncryptedKeysView = dynamic(
   () => import('@/app/components/wallet/UnlockEncryptedKeysView'),
+  { loading: () => <div className="py-6" /> }
+);
+const WalletChooserView = dynamic(
+  () => import('@/app/components/wallet/WalletChooserView'),
+  { loading: () => <div className="py-6" /> }
+);
+const ConnectBrc100View = dynamic(
+  () => import('@/app/components/wallet/ConnectBrc100View'),
   { loading: () => <div className="py-6" /> }
 );
 const WalletTokensTab = dynamic(
@@ -65,6 +74,7 @@ export default function WalletPage() {
 
   const {
     isWalletInitialized,
+    walletMode,
     ownerAddress,
     walletAddress,
     profileOwnerAddress,
@@ -76,6 +86,7 @@ export default function WalletPage() {
     unconfirmedTxs,
     isFetchingProfile,
     isUpdatingProfile,
+    isRestoringBrc100,
     fetchProfileAddresses,
     copyToClipboard,
     calculateUSDValue,
@@ -84,8 +95,11 @@ export default function WalletPage() {
     isFetchingBalance,
     sendTransaction,
     prepareMintFundingOutputs,
+    sweepMintFundingToDefault,
     isSending,
   } = useWallet();
+
+  const [setupPath, setSetupPath] = useState<'chooser' | 'builtin' | 'brc100'>('chooser');
 
   // --- State for Send BSV Dialog ---
   const [isSendDialogOpen, setIsSendDialogOpen] = useState(false);
@@ -108,24 +122,71 @@ export default function WalletPage() {
     stage: 'idle' | 'building' | 'broadcasting' | 'completed';
     txid?: string;
   }>({ stage: 'idle' });
+
+  // --- State for Sweep funding → default basket (BRC-100) ---
+  const [isSweepDialogOpen, setIsSweepDialogOpen] = useState(false);
+  const [sweepProgress, setSweepProgress] = useState<{
+    stage: 'idle' | 'sweeping' | 'completed';
+    txid?: string;
+  }>({ stage: 'idle' });
+  /** BRC-100 prepare draws from the wallet change pool (not payment-address balance). */
+  const [brc100SourceBalance, setBrc100SourceBalance] = useState(0);
+  const [isFetchingBrc100SourceBalance, setIsFetchingBrc100SourceBalance] = useState(false);
   const {
     contractSats,
     isLoading: isContractConfigLoading,
     isError: isContractConfigError,
   } = useVznContractConfig(isPrepareMintDialogOpen);
 
+  useEffect(() => {
+    if (!isPrepareMintDialogOpen || walletMode !== 'brc100') {
+      return;
+    }
+    let cancelled = false;
+    setIsFetchingBrc100SourceBalance(true);
+    void import('@/app/lib/brc100/client')
+      .then(({ getBrc100DetailedBalance }) => getBrc100DetailedBalance())
+      .then(({ satoshis }) => {
+        if (!cancelled) setBrc100SourceBalance(satoshis);
+      })
+      .catch((error) => {
+        console.warn('[brc100] failed to load wallet source balance:', error);
+        if (!cancelled) setBrc100SourceBalance(0);
+      })
+      .finally(() => {
+        if (!cancelled) setIsFetchingBrc100SourceBalance(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isPrepareMintDialogOpen, walletMode]);
+
   const mintOutputSatoshis =
     typeof contractSats === 'number' && contractSats > 0
       ? mintFundingOutputSatoshis(contractSats)
       : null;
+  const prepareSourceBalance =
+    walletMode === 'brc100' ? brc100SourceBalance : walletBalance;
   const maxMintSplits =
     mintOutputSatoshis !== null
-      ? maxMintFundingSplitCount(walletBalance, mintOutputSatoshis)
+      ? Math.min(
+          MAX_MINT_FUNDING_SPLIT_COUNT,
+          maxMintFundingSplitCount(prepareSourceBalance, mintOutputSatoshis)
+        )
       : 0;
   const requestedMintSplits = (() => {
     const parsed = parseInt(mintSplitCount.replace(/,/g, ''), 10);
     return Number.isFinite(parsed) ? parsed : 0;
   })();
+
+  // Clamp the entered count when the affordable max becomes known.
+  useEffect(() => {
+    if (!isPrepareMintDialogOpen || maxMintSplits <= 0) return;
+    const parsed = parseInt(mintSplitCount.replace(/,/g, ''), 10);
+    if (Number.isFinite(parsed) && parsed > maxMintSplits) {
+      setMintSplitCount(String(maxMintSplits));
+    }
+  }, [isPrepareMintDialogOpen, maxMintSplits, mintSplitCount]);
 
   // --- State for Wallet View Tabs ---
   const [activeWalletView, setActiveWalletView] = useState<'tokens' | 'details'>('details');
@@ -193,7 +254,7 @@ export default function WalletPage() {
     } else if (profileOwnerAddress && profilePaymentAddress) {
       setActiveWalletView('details');
       if (viewParam !== 'details') {
-        router.replace('/wallet?view=details');
+        router.replace('/basket?view=details');
       }
     }
   }, [searchParams, router, profileOwnerAddress, profilePaymentAddress]);
@@ -311,6 +372,30 @@ export default function WalletPage() {
     router.push('/');
   };
 
+  const handleSweepFundingToDefault = async () => {
+    try {
+      setSweepProgress({ stage: 'sweeping' });
+      const txid = await sweepMintFundingToDefault();
+      if (!txid) {
+        setSweepProgress({ stage: 'idle' });
+        return;
+      }
+      setSweepProgress({ stage: 'completed', txid });
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      setIsSweepDialogOpen(false);
+      setSweepProgress({ stage: 'idle' });
+    } catch (error) {
+      console.error('Error sweeping mint funding:', error);
+      setSweepProgress({ stage: 'idle' });
+      toast({
+        variant: 'destructive',
+        title: 'Sweep failed',
+        description: `Could not sweep funding: ${(error as Error).message}`,
+        duration: 3000,
+      });
+    }
+  };
+
   const handlePrepareMintUtxos = async () => {
     if (mintOutputSatoshis === null) {
       toast({
@@ -382,7 +467,7 @@ export default function WalletPage() {
     }
 
     if (amountInSats > walletBalance) {
-      toast({ variant: 'destructive', description: 'Amount exceeds wallet balance', duration: 2000 });
+      toast({ variant: 'destructive', description: 'Amount exceeds basket balance', duration: 2000 });
       return;
     }
 
@@ -488,20 +573,76 @@ export default function WalletPage() {
     );
   }
 
-  // Show encrypted-keys setup/unlock regardless of whether profile addresses are set
-  if (!isWalletInitialized && (!profileOwnerKeyBip38 || !profilePaymentKeyBip38)) {
+  // Wallet not initialized: chooser / BRC-100 / builtin create / builtin unlock
+  if (!isWalletInitialized) {
+    // Silent BRC-100 re-attach after tab close (no BIP38 secrets to unlock)
+    if (isRestoringBrc100) {
+      return (
+        <div className="flex flex-col items-center justify-center min-h-screen p-4">
+          <Loader2 className="h-8 w-8 animate-spin text-amber-500 dark:text-amber-400 mb-4" />
+          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
+            Reconnecting BRC-100 wallet…
+          </p>
+        </div>
+      );
+    }
+
+    // Profile already has BIP38 keys → unlock built-in (unless user explicitly chose BRC-100)
+    if (
+      setupPath !== 'brc100' &&
+      profileOwnerKeyBip38 &&
+      profilePaymentKeyBip38
+    ) {
+      return <UnlockEncryptedKeysView onUnlocked={handleWalletUnlocked} />;
+    }
+
+    // Profile has addresses but no BIP38 (BRC-100 profile) → connect only if auto-restore failed
+    if (
+      setupPath !== 'builtin' &&
+      profileOwnerAddress &&
+      profilePaymentAddress &&
+      !profileOwnerKeyBip38 &&
+      !profilePaymentKeyBip38
+    ) {
+      return (
+        <ConnectBrc100View
+          onConnected={() => {
+            void fetchProfileAddresses();
+            void fetchDetailedBalance();
+          }}
+          onChooseBuiltin={() => setSetupPath('builtin')}
+        />
+      );
+    }
+
+    if (setupPath === 'chooser') {
+      return (
+        <WalletChooserView
+          onChooseBuiltin={() => setSetupPath('builtin')}
+          onChooseBrc100={() => setSetupPath('brc100')}
+        />
+      );
+    }
+
+    if (setupPath === 'brc100') {
+      return (
+        <ConnectBrc100View
+          onConnected={() => {
+            void fetchProfileAddresses();
+            void fetchDetailedBalance();
+          }}
+          onChooseBuiltin={() => setSetupPath('builtin')}
+        />
+      );
+    }
+
     return (
       <CreateEncryptedKeysView
         onSaved={() => {
-          // Refresh profile so the new encrypted keys are detected
           fetchProfileAddresses();
         }}
       />
     );
-  }
-
-  if (!isWalletInitialized && (profileOwnerKeyBip38 && profilePaymentKeyBip38)) {
-    return <UnlockEncryptedKeysView onUnlocked={handleWalletUnlocked} />;
   }
 
   if (profileOwnerAddress && profilePaymentAddress) {
@@ -558,7 +699,14 @@ export default function WalletPage() {
                 <ArrowLeft className="h-5 w-5" />
               </BackButton>
               <div className="flex-1 flex justify-between items-center">
-                <h1 className="font-vzn-headings text-2xl font-normal tracking-tight">Wallet</h1>
+                <div className="flex items-center gap-3">
+                  <h1 className="font-vzn-headings text-2xl font-normal tracking-tight">Basket</h1>
+                  {walletMode === 'brc100' ? (
+                    <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-amber-700 dark:text-amber-300">
+                      BRC-100
+                    </span>
+                  ) : null}
+                </div>
                 <Button
                   variant="outline"
                   size="sm"
@@ -575,9 +723,9 @@ export default function WalletPage() {
               const view = value as 'tokens' | 'details';
               setActiveWalletView(view);
               if (view === 'tokens') {
-                router.push('/wallet?view=tokens');
+                router.push('/basket?view=tokens');
               } else {
-                router.push('/wallet?view=details');
+                router.push('/basket?view=details');
               }
             }} className="w-full">
               <TabsList className="grid w-full grid-cols-2 rounded-full border border-border/60 bg-background/60 p-1 backdrop-blur mb-2">
@@ -585,7 +733,7 @@ export default function WalletPage() {
                   value="details"
                   className="rounded-full text-sm data-[state=active]:bg-amber-400/15 data-[state=active]:text-amber-600 dark:data-[state=active]:text-amber-300 data-[state=active]:shadow-none"
                 >
-                  Wallet
+                  Basket
                 </TabsTrigger>
                 <TabsTrigger
                   value="tokens"
@@ -621,13 +769,113 @@ export default function WalletPage() {
                   isSending={isSending}
                   setIsSendDialogOpen={setIsSendDialogOpen}
                   setIsPrepareMintDialogOpen={setIsPrepareMintDialogOpen}
+                  setIsSweepDialogOpen={setIsSweepDialogOpen}
                   backupWallet={backupWallet}
+                  walletMode={walletMode}
                 />
               )}
 
             </Tabs>
           </div>
         )}
+
+        {/* Sweep mint funding → default basket (BRC-100) */}
+        <Dialog
+          open={isSweepDialogOpen}
+          onOpenChange={(open) => {
+            if (sweepProgress.stage === 'sweeping') return;
+            setIsSweepDialogOpen(open);
+            if (!open) setSweepProgress({ stage: 'idle' });
+          }}
+        >
+          <DialogContent className="max-w-[420px] rounded-2xl z-[200] border border-border/60 bg-background/95 p-0 backdrop-blur-xl shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)]">
+            <div className="p-6">
+              <DialogHeader className="pb-4">
+                <DialogTitle className="font-vzn-headings text-2xl font-normal tracking-tight">
+                  Sweep to{' '}
+                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">
+                    Wallet
+                  </span>
+                </DialogTitle>
+                <DialogDescription className="text-sm text-muted-foreground">
+                  Spend all prepared mint funding UTXOs and return the sats (minus
+                  fee) to your BRC-100 wallet.
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-3">
+                <div className="rounded-xl border border-border/60 bg-background/70 px-3 py-2.5 backdrop-blur">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                    Payment address balance
+                  </p>
+                  <p className="mt-1 font-mono text-sm font-semibold tabular-nums">
+                    {walletBalance.toLocaleString()}
+                    <span className="ml-1 text-[11px] font-sans font-medium text-muted-foreground">
+                      sats
+                    </span>
+                  </p>
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Your BRC-100 wallet will ask to spend the{' '}
+                  <span className="font-mono">vzn mint funding</span> basket and return change to
+                  your wallet.
+                </p>
+                {sweepProgress.stage !== 'idle' && (
+                  <div className="rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5 text-xs text-muted-foreground">
+                    {sweepProgress.stage === 'sweeping' && (
+                      <p className="flex items-center gap-2">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Building and signing sweep…
+                      </p>
+                    )}
+                    {sweepProgress.stage === 'completed' && sweepProgress.txid && (
+                      <p className="font-mono text-emerald-600 dark:text-emerald-400">
+                        TXID: {sweepProgress.txid.substring(0, 12)}...
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="px-6 py-4 border-t border-border/60 bg-background/60 backdrop-blur rounded-b-2xl">
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSweepDialogOpen(false);
+                    setSweepProgress({ stage: 'idle' });
+                  }}
+                  disabled={sweepProgress.stage === 'sweeping'}
+                  className="flex-1 rounded-full border border-border/70 bg-background/60 px-6 py-3 text-sm font-medium text-foreground backdrop-blur transition-colors hover:bg-muted/60 disabled:pointer-events-none disabled:opacity-60"
+                >
+                  {sweepProgress.stage === 'completed' ? 'Close' : 'Cancel'}
+                </button>
+                {sweepProgress.stage !== 'completed' && (
+                  <button
+                    type="button"
+                    onClick={handleSweepFundingToDefault}
+                    disabled={
+                      sweepProgress.stage !== 'idle' ||
+                      isSending ||
+                      walletBalance <= 0
+                    }
+                    className="group relative flex-1 inline-flex items-center justify-center gap-2 overflow-hidden rounded-full bg-gradient-to-r from-amber-400 via-amber-500 to-amber-400 px-6 py-3 text-sm font-semibold text-black shadow-[0_10px_30px_-10px_rgba(245,158,11,0.55)] transition-all hover:scale-[1.01] hover:shadow-[0_14px_40px_-10px_rgba(245,158,11,0.75)] disabled:pointer-events-none disabled:opacity-60"
+                  >
+                    {sweepProgress.stage === 'idle' ? (
+                      'Sweep all'
+                    ) : (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Sweeping…</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
 
         {/* Prepare mint UTXOs dialog */}
         <Dialog
@@ -646,19 +894,66 @@ export default function WalletPage() {
             <div className="p-6">
               <DialogHeader className="pb-4">
                 <DialogTitle className="font-vzn-headings text-2xl font-normal tracking-tight">
-                  Prepare <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">LLM</span> UTXOs
+                  Prepare{' '}
+                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">
+                    LLM
+                  </span>{' '}
+                  UTXOs
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground">
-                  Split your balance into funding UTXOs for LockLikeMints
-                  {mintOutputSatoshis !== null
-                    ? ` — ${mintOutputSatoshis.toLocaleString()} sats each.`
-                    : isContractConfigLoading
-                      ? '…'
-                      : '.'}
+                  {walletMode === 'brc100'
+                    ? 'Move BSV from your BRC-100 wallet to this basket.'
+                    : 'Split your balance into funding UTXOs for LockLikeMints.'}
                 </DialogDescription>
               </DialogHeader>
 
               <div className="space-y-5">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="rounded-xl border border-amber-400/30 bg-gradient-to-b from-amber-400/[0.10] to-amber-400/[0.02] px-3 py-2.5">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                      Per UTXO
+                    </p>
+                    <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                      {mintOutputSatoshis !== null
+                        ? mintOutputSatoshis.toLocaleString()
+                        : isContractConfigLoading
+                          ? '…'
+                          : '—'}
+                      {mintOutputSatoshis !== null ? (
+                        <span className="ml-1 text-[11px] font-sans font-medium text-muted-foreground">
+                          sats
+                        </span>
+                      ) : null}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border/60 bg-background/70 px-3 py-2.5 backdrop-blur">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                      {walletMode === 'brc100' ? 'BRC-100 spendable' : 'Available'}
+                    </p>
+                    <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
+                      {walletMode === 'brc100' ? (
+                        isFetchingBrc100SourceBalance ? (
+                          '…'
+                        ) : (
+                          <>
+                            {brc100SourceBalance.toLocaleString()}
+                            <span className="ml-1 text-[11px] font-sans font-medium text-muted-foreground">
+                              sats
+                            </span>
+                          </>
+                        )
+                      ) : (
+                        <>
+                          {walletBalance.toLocaleString()}
+                          <span className="ml-1 text-[11px] font-sans font-medium text-muted-foreground">
+                            sats
+                          </span>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                </div>
+
                 {isContractConfigError && (
                   <p className="text-sm text-destructive">
                     Failed to load contract settings. Close and try again.
@@ -768,6 +1063,7 @@ export default function WalletPage() {
                       prepareMintProgress.stage !== 'idle' ||
                       isSending ||
                       isContractConfigLoading ||
+                      isFetchingBrc100SourceBalance ||
                       mintOutputSatoshis === null ||
                       !Number.isInteger(requestedMintSplits) ||
                       requestedMintSplits < 1 ||

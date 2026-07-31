@@ -19,7 +19,7 @@ import { Textarea } from "@/app/components/ui/textarea";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { toast } from "@/app/hooks/use-toast";
 import { useWallet } from "@/app/hooks/use-wallet";
-import { getOwnerKey, signWithAIP } from "@/app/lib/aip-signer";
+import { signContentWithActiveWallet } from "@/app/lib/aip-signer";
 import { wocTxUrl } from "@/app/lib/explorer";
 import {
   formatImageSize,
@@ -91,8 +91,8 @@ export default function CommentSheet({
 
       walletToastCooldowns.set(toastKey, now);
       toast({
-        title: "Wallet Required",
-        description: "Unlock wallet to reply",
+        title: "Basket Required",
+        description: "Unlock basket to reply",
         duration: 2000,
       });
     }
@@ -253,8 +253,8 @@ export default function CommentSheet({
     }
     if (!isWalletReady) {
       toast({
-        title: "Wallet Required",
-        description: "Unlock wallet to reply",
+        title: "Basket Required",
+        description: "Unlock basket to reply",
         duration: 2000,
       });
       return;
@@ -265,24 +265,21 @@ export default function CommentSheet({
       setIsSubmitting(true);
       setProgress(25);
 
-      // Generate AIP signature using user's owner key (client-side)
-      const ownerKeyWif = getOwnerKey();
-      let aipSignature: string | undefined;
-      let signerAddress: string | undefined;
-
-      if (ownerKeyWif) {
-        const aipData = signWithAIP(finalComment, ownerKeyWif, postTxid, imagePayload, "reply");
-        if (aipData) {
-          aipSignature = aipData.signature;
-          signerAddress = aipData.address;
-        }
-      }
+      // Generate AIP signature via builtin WIF or BRC-100 wallet
+      const aipData = await signContentWithActiveWallet(
+        finalComment,
+        postTxid,
+        imagePayload,
+        "reply"
+      );
+      const aipSignature = aipData?.signature;
+      const signerAddress = aipData?.address;
 
       if (!aipSignature || !signerAddress) {
         toast({
           title: "Signing failed",
           description:
-            "Could not sign with your owner key. Unlock your wallet and try again.",
+            "Could not sign with your wallet. Unlock or connect your wallet and try again.",
           variant: "destructive",
         });
         setIsSubmitting(false);

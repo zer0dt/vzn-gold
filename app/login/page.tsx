@@ -34,7 +34,7 @@ export default function LoginPage() {
       if (openedWhileSignedOutRef.current && isAuthModalOpen) {
         return
       }
-      router.replace('/wallet')
+      router.replace('/basket')
     }
   }, [isAuthModalOpen, isLoading, router, user])
 

@@ -66,7 +66,7 @@ export default function FloatingProfileButton() {
     setIsMenuOpen(false);
     await logout();
 
-    if (pathname === '/profile' || pathname === '/wallet') {
+    if (pathname === '/profile' || pathname === '/wallet' || pathname === '/basket') {
       router.push('/');
     }
   };
@@ -145,8 +145,8 @@ export default function FloatingProfileButton() {
                   className={`absolute -top-1 -right-1 h-4 w-4 rounded-full border-2 border-background ${badgeColor === 'red' ? 'bg-red-500 shadow-[0_0_10px_2px_rgba(239,68,68,0.5)]' : 'bg-emerald-500 shadow-[0_0_10px_2px_rgba(16,185,129,0.5)]'} ${badgeColor === 'green' ? 'animate-pulse' : ''}`}
                   title={
                     !user ? 'Please log in' :
-                    badgeColor === 'red' ? 'Wallet needs attention' :
-                    'Wallet connected'
+                    badgeColor === 'red' ? 'Basket needs attention' :
+                    'Basket connected'
                   }
                 />
               )}
@@ -261,7 +261,7 @@ export default function FloatingProfileButton() {
 
             {user && (
               <DropdownMenuItem
-                 onClick={() => router.push('/wallet')}
+                 onClick={() => router.push('/basket')}
                  className="rounded-lg py-2 group hover:bg-amber-400/10 hover:text-amber-600 focus:bg-amber-400/10 focus:text-amber-600 dark:hover:text-amber-300 dark:focus:text-amber-300 transition-colors flex items-center"
               >
                 {/* Icon Wrapper for Badge Positioning */}
@@ -277,15 +277,15 @@ export default function FloatingProfileButton() {
                           className={`absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full border border-background ${badgeColor === 'red' ? 'bg-red-500' : 'bg-emerald-500'}`}
                           title={
                             !user ? 'Please log in' :
-                            badgeColor === 'red' ? 'Wallet needs attention' :
-                            'Wallet connected'
+                            badgeColor === 'red' ? 'Basket needs attention' :
+                            'Basket connected'
                           }
                         />
                       )}
                     </>
                   )}
                 </span>
-                 <span className="text-sm font-sans">Wallet</span>
+                 <span className="text-sm font-sans">Basket</span>
                </DropdownMenuItem>
             )}
 

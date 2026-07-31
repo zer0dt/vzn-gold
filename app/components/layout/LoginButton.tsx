@@ -30,7 +30,7 @@ export default function LoginButton({ onLoginClick }: LoginButtonProps) {
     if (user) {
       await logout();
       // Redirect away from protected pages after logout
-      if (pathname === '/profile' || pathname === '/wallet') {
+      if (pathname === '/profile' || pathname === '/wallet' || pathname === '/basket') {
         router.push('/');
       }
     } else {

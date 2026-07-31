@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     if (!error && session) {
       await getOrCreateProfile(supabase, session.user)
 
-      const redirectPath = '/wallet'
+      const redirectPath = '/basket'
 
       const forwardedHost = request.headers.get('x-forwarded-host')
       const isLocalEnv = process.env.NODE_ENV === 'development'

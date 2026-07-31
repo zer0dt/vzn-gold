@@ -91,7 +91,7 @@ export const LockSheet = ({
       return false;
     }
     if (!isWalletReady) {
-      toast({ variant: "default", title: "Wallet Required", description: "Connect a wallet to lock satoshis", duration: 2000 });
+      toast({ variant: "default", title: "Basket Required", description: "Connect a basket to lock satoshis", duration: 2000 });
       return false;
     }
     if (isContractConfigLoading || contractSats === null || contractBlocks === null) {

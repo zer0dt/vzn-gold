@@ -1,5 +1,14 @@
-import WalletClient from './WalletClient'
+import { redirect } from 'next/navigation'
 
-export default function WalletIndexPage() {
-  return <WalletClient />
+/** Legacy path — app wallet lives at `/basket`. */
+export default async function WalletIndexPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>
+}) {
+  const { view } = await searchParams
+  if (view === 'tokens' || view === 'details') {
+    redirect(`/basket?view=${view}`)
+  }
+  redirect('/basket')
 }

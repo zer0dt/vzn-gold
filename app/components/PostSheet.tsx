@@ -27,7 +27,7 @@ import { useWallet } from '@/app/hooks/use-wallet';
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { createClient } from '@/utils/supabase/client';
 import type { Post as PostType } from '@/types';
-import { signWithAIP, getOwnerKey } from '@/app/lib/aip-signer';
+import { signContentWithActiveWallet } from '@/app/lib/aip-signer';
 import { feedQueryKeys } from '@/app/lib/query-keys';
 import { createOptimisticPost, prependPostToInfiniteData, type HydratedPost } from '@/app/lib/supabase/posts';
 import { getProfileByUserId } from '@/app/lib/supabase/profiles';
@@ -190,7 +190,7 @@ export default function PostSheet({
   // Show toast when sheet opens without wallet
   useEffect(() => {
     if (isOpen && user && !isWalletReady) {
-      toast({ description: "Unlock wallet to post", duration: 2000 });
+      toast({ description: "Unlock basket to post", duration: 2000 });
     }
   }, [isOpen, user, isWalletReady]);
 
@@ -362,7 +362,7 @@ export default function PostSheet({
       return;
     }
     if (!isWalletReady) {
-      toast({ description: "Unlock wallet to post", duration: 2000 });
+      toast({ description: "Unlock basket to post", duration: 2000 });
       return;
     }
 
@@ -389,24 +389,23 @@ export default function PostSheet({
     try {
       setProgress(25);
 
-      // Generate AIP signature using user's owner key (client-side)
-      const ownerKeyWif = getOwnerKey();
-      let aipSignature: string | undefined;
-      let signerAddress: string | undefined;
-
-      if (ownerKeyWif) {
-        const aipData = signWithAIP(finalContent, ownerKeyWif, undefined, imagePayload, 'post');
-        if (aipData) {
-          aipSignature = aipData.signature;
-          signerAddress = aipData.address;
-          console.log('Generated AIP signature for owner address:', signerAddress);
-        }
+      // Generate AIP signature via builtin WIF or BRC-100 wallet
+      const aipData = await signContentWithActiveWallet(
+        finalContent,
+        undefined,
+        imagePayload,
+        'post'
+      );
+      const aipSignature = aipData?.signature;
+      const signerAddress = aipData?.address;
+      if (aipData) {
+        console.log('Generated AIP signature for owner address:', signerAddress);
       }
 
       if (!aipSignature || !signerAddress) {
         toast({
           variant: "destructive",
-          description: "Could not sign with your owner key. Unlock your wallet and try again.",
+          description: "Could not sign with your wallet. Unlock or connect your wallet and try again.",
         });
         setIsLoading(false);
         return;
