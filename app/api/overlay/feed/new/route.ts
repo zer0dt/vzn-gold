@@ -12,7 +12,7 @@ const MAX_LIMIT = 50
 
 const LIKES_SELECT = `
   *,
-  liker_profile:profiles!likes_user_id_fkey!left(user_id, username, avatar_url, cover_url, created_at, updated_at)
+  liker_profile:profiles!likes_user_id_fkey!left(user_id, username, avatar_url, cover_url, bap_id, created_at, updated_at)
 `
 
 export async function GET(request: Request) {

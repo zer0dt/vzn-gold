@@ -99,7 +99,8 @@ export default function WalletPage() {
     isSending,
   } = useWallet();
 
-  const [setupPath, setSetupPath] = useState<'chooser' | 'builtin' | 'brc100'>('chooser');
+  // Default to BRC-100 — app login is wallet-native now.
+  const [setupPath, setSetupPath] = useState<'chooser' | 'builtin' | 'brc100'>('brc100');
 
   // --- State for Send BSV Dialog ---
   const [isSendDialogOpen, setIsSendDialogOpen] = useState(false);

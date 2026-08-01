@@ -1,78 +1,121 @@
-import { createClient } from '@/utils/supabase/server'
-import { getOrCreateProfile } from '@/app/lib/ensure-profile'
+import { getSessionUser } from '@/app/lib/auth/session'
+import { createServiceRoleClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import type { Profile } from '@/types'
 import ProfileClient from './ProfileClient'
 
 export default async function ProfilePage() {
-  const supabase = await createClient()
+  const session = await getSessionUser()
 
-  const { data: { user }, error: userError } = await supabase.auth.getUser() 
-
-  if (userError || !user) {
-    redirect('/login'); 
+  if (!session) {
+    redirect('/login')
   }
- 
-  const userId = user.id
-  const profile = (await getOrCreateProfile(supabase, user)) as unknown as Profile
+
+  const supabase = createServiceRoleClient()
+  const { data: profile, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('user_id', session.id)
+    .maybeSingle()
+
+  if (error || !profile) {
+    redirect('/login')
+  }
 
   return (
     <ProfileClient
-      profile={profile}
-      userId={userId}
-      updateProfileImage={updateProfileImage}
+      profile={profile as Profile}
+      userId={session.id}
+      updateCoverImage={updateCoverImage}
+      uploadAvatarImage={uploadAvatarImage}
     />
   )
 }
 
-// Removed updateUsername server action
-
-async function updateProfileImage(formData: FormData) {
+async function uploadAvatarImage(formData: FormData): Promise<string> {
   'use server'
 
-  const supabase = await createClient()
-  const { data: { user }, error: userError } = await supabase.auth.getUser()
-
-  if (userError || !user) {
+  const session = await getSessionUser()
+  if (!session) {
     throw new Error('Not authenticated')
   }
 
-  const userId = user.id
-
-  const file = formData.get('file') as File
-  const type = formData.get('type') as 'avatar' | 'cover'
-  
-  if (!file || !type) {
-    throw new Error('Missing file or type')
+  const file = formData.get('file')
+  if (!(file instanceof File) || file.size === 0) {
+    throw new Error('Avatar image file is required')
   }
 
-  const fileExt = file.name.split('.').pop()
-  const fileName = `${type}-${Date.now()}.${fileExt}`
-  const filePath = `${userId}/${fileName}` // Use user_id for storage path
+  const supabase = createServiceRoleClient()
+  const fileExt = file.name.split('.').pop()?.toLowerCase() || 'jpg'
+  const fileName = `avatar-${Date.now()}.${fileExt}`
+  const filePath = `${session.id}/${fileName}`
 
   const { error: uploadError } = await supabase.storage
     .from('profile-images')
-    .upload(filePath, file)
+    .upload(filePath, file, { upsert: true, contentType: file.type || undefined })
 
   if (uploadError) {
     throw new Error(uploadError.message)
   }
 
-  const { data: { publicUrl } } = supabase.storage
+  const {
+    data: { publicUrl },
+  } = supabase.storage.from('profile-images').getPublicUrl(filePath)
+
+  return publicUrl
+}
+
+async function updateCoverImage(formData: FormData) {
+  'use server'
+
+  const session = await getSessionUser()
+  if (!session) {
+    throw new Error('Not authenticated')
+  }
+
+  const userId = session.id
+  const file = formData.get('file') as File
+  const type = formData.get('type') as string
+
+  if (!file || type !== 'cover') {
+    throw new Error('Cover image file is required')
+  }
+  if (!(file instanceof File) || file.size === 0) {
+    throw new Error('Invalid file')
+  }
+
+  const supabase = createServiceRoleClient()
+  const fileExt = file.name.split('.').pop()?.toLowerCase() || 'jpg'
+  const fileName = `cover-${Date.now()}.${fileExt}`
+  const filePath = `${userId}/${fileName}`
+
+  const { error: uploadError } = await supabase.storage
     .from('profile-images')
-    .getPublicUrl(filePath)
+    .upload(filePath, file, { upsert: true, contentType: file.type || undefined })
+
+  if (uploadError) {
+    throw new Error(uploadError.message)
+  }
+
+  const {
+    data: { publicUrl },
+  } = supabase.storage.from('profile-images').getPublicUrl(filePath)
 
   const { error: dbError } = await supabase
     .from('profiles')
-    .upsert({
-      user_id: userId,
-      [`${type}_url`]: publicUrl
+    .update({
+      cover_url: publicUrl,
+      updated_at: new Date().toISOString(),
     })
+    .eq('user_id', userId)
 
   if (dbError) {
     throw new Error(dbError.message)
   }
 
   revalidatePath('/profile')
+  if (session.bapId) {
+    revalidatePath(`/bap/${session.bapId}`)
+  }
 }

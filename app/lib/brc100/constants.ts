@@ -1,6 +1,6 @@
-/** BAP identity derivation used for AIP signing + owner address. */
-export const BRC100_BAP_PROTOCOL_ID: [1, string] = [1, 'bapid']
-export const BRC100_BAP_KEY_ID = 'identity'
+/** BAP identity derivation used for AIP signing + owner address (matches @1sat/actions). */
+export const BRC100_BAP_PROTOCOL_ID: [1, string] = [1, 'sigma']
+export const BRC100_BAP_KEY_ID = 'identity-0'
 
 /** Per-tab runtime mode (also mirrored to localStorage for tab-reopen restore). */
 export const WALLET_MODE_STORAGE_KEY = 'walletMode'

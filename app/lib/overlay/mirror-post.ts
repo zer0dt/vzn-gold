@@ -12,7 +12,7 @@ import { shortenAddress } from '@/app/lib/overlay/address'
 import { createServiceRoleClient } from '@/utils/supabase/server'
 
 const PROFILE_BY_ADDRESS_SELECT =
-  'user_id, username, avatar_url, cover_url, created_at, updated_at, owner_address'
+  'user_id, username, avatar_url, cover_url, bap_id, created_at, updated_at, owner_address'
 
 type ProfileWithAddress = Profile & { owner_address?: string | null }
 
@@ -168,7 +168,11 @@ export async function fetchHydratedOverlayReplies(
       created_at: resolveOverlayCreatedAt(reply, blockTimes, nowIso),
       author_address: reply.address || null,
       profile: profile
-        ? { username: profile.username, avatar_url: profile.avatar_url }
+        ? {
+            username: profile.username,
+            avatar_url: profile.avatar_url,
+            bap_id: profile.bap_id ?? null,
+          }
         : reply.address
           ? { username: shortenAddress(reply.address), avatar_url: null }
           : null,

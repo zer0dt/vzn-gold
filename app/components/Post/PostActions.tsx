@@ -15,6 +15,7 @@ import {
   PopoverTrigger,
 } from "@/app/components/ui/popover";
 import { useToast } from "@/app/hooks/use-toast";
+import { profilePath } from "@/app/lib/profile-path";
 import {
   cn,
   formatSatsAbbreviated,
@@ -284,8 +285,6 @@ export const PostActions = React.memo(
                     <div className="max-h-[240px] space-y-1.5 overflow-y-auto pr-1">
                       {topLockers.map((entry, index, arr) => {
                         const profile = entry.profile;
-                        const profileTarget =
-                          profile?.username || entry.userId;
                         const displayName =
                           profile?.username ||
                           (entry.userId
@@ -295,9 +294,11 @@ export const PostActions = React.memo(
                         const topSats = arr[0]?.sats ?? 1;
                         const share = topSats > 0 ? (entry.sats / topSats) * 100 : 0;
 
-                        const profileHref = profileTarget
-                          ? `/${profileTarget}`
-                          : null;
+                        const profileHref = profilePath({
+                          bap_id: profile?.bap_id,
+                          username: profile?.username,
+                          user_id: entry.userId,
+                        });
 
                         return (
                           <div
@@ -349,7 +350,7 @@ export const PostActions = React.memo(
                                     href={profileHref}
                                     onClick={stopPropagation}
                                     className="flex min-w-0 items-center gap-1 truncate text-[12px] text-foreground transition-colors hover:text-primary hover:underline underline-offset-2 decoration-amber-400/60 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
-                                    title={profileTarget}
+                                    title={displayName}
                                   >
                                     <span className="truncate">
                                       {displayName}

@@ -2,7 +2,7 @@ import type { Profile } from '@/types'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 export const FULL_PROFILE_SELECT =
-  'user_id, username, avatar_url, cover_url, created_at, updated_at'
+  'user_id, username, avatar_url, cover_url, bap_id, owner_address, created_at, updated_at'
 
 export function buildFallbackProfile(
   userId: string | null | undefined,

@@ -22,6 +22,185 @@ export type Brc100Connection = {
 
 let walletClient: WalletClient | null = null
 
+/**
+ * `@1sat/actions` uses BRC-111 / BRC-98 reserved `p 1sat …` names for labels,
+ * baskets, and protocolIDs so WalletPermissionsManager can route into the 1Sat
+ * permission module. Metanet / wallet-toolbox substrates that don't install
+ * that module reject them (`Unsupported P-label/P-module scheme: p 1sat`).
+ *
+ * Rewrite to ordinary BRC-100 names. Bare `1sat` is only 4 chars and fails
+ * the protocol-name minimum (5), so the scheme becomes `onesat`:
+ *   `[0,'p 1sat']` → `[0,'onesat']`
+ *   `p 1sat ordinals` → `onesat ordinals`
+ *   `p 1sat action` → `onesat action`
+ *
+ * Must be applied consistently on write paths (including customInstructions)
+ * so later spends use the same rewritten protocolID/keyID pair.
+ */
+const P1SAT_SCHEME = '1sat'
+const P1SAT_REWRITE = 'onesat'
+
+function rewriteReservedPName(name: string): string {
+  if (name === `p ${P1SAT_SCHEME}` || name === P1SAT_SCHEME) {
+    return P1SAT_REWRITE
+  }
+  if (name.startsWith(`p ${P1SAT_SCHEME} `)) {
+    return `${P1SAT_REWRITE} ${name.slice(`p ${P1SAT_SCHEME} `.length)}`
+  }
+  // Idempotent if a prior wrap already rewrote to onesat…
+  if (name === P1SAT_REWRITE || name.startsWith(`${P1SAT_REWRITE} `)) {
+    return name
+  }
+  // Other unknown p-modules: drop reserved prefix only.
+  if (name.startsWith('p ')) return name.slice(2)
+  return name
+}
+
+function sanitizeProtocolID(
+  protocolID: unknown
+): [number, string] | unknown {
+  if (
+    Array.isArray(protocolID) &&
+    protocolID.length >= 2 &&
+    typeof protocolID[0] === 'number' &&
+    typeof protocolID[1] === 'string'
+  ) {
+    return [protocolID[0], rewriteReservedPName(protocolID[1])]
+  }
+  return protocolID
+}
+
+function sanitizeCustomInstructions(
+  customInstructions: unknown
+): unknown {
+  if (typeof customInstructions !== 'string' || !customInstructions) {
+    return customInstructions
+  }
+  try {
+    const parsed = JSON.parse(customInstructions) as {
+      protocolID?: unknown
+      [key: string]: unknown
+    }
+    if (!parsed || typeof parsed !== 'object') return customInstructions
+    if (parsed.protocolID === undefined) return customInstructions
+    return JSON.stringify({
+      ...parsed,
+      protocolID: sanitizeProtocolID(parsed.protocolID),
+    })
+  } catch {
+    return customInstructions
+  }
+}
+
+function sanitizeOutputLike(output: unknown): unknown {
+  if (!output || typeof output !== 'object') return output
+  const out = output as Record<string, unknown>
+  const next: Record<string, unknown> = { ...out }
+
+  if (typeof out.basket === 'string') {
+    next.basket = rewriteReservedPName(out.basket)
+  }
+  if (out.customInstructions !== undefined) {
+    next.customInstructions = sanitizeCustomInstructions(out.customInstructions)
+  }
+
+  // internalizeAction: basket lives under insertionRemittance
+  if (out.insertionRemittance && typeof out.insertionRemittance === 'object') {
+    const remit = out.insertionRemittance as Record<string, unknown>
+    next.insertionRemittance = {
+      ...remit,
+      ...(typeof remit.basket === 'string'
+        ? { basket: rewriteReservedPName(remit.basket) }
+        : {}),
+      ...(remit.customInstructions !== undefined
+        ? {
+            customInstructions: sanitizeCustomInstructions(
+              remit.customInstructions
+            ),
+          }
+        : {}),
+    }
+  }
+
+  return next
+}
+
+function sanitizeCreateActionArgs<T extends Record<string, unknown>>(args: T): T {
+  const next: Record<string, unknown> = { ...args }
+
+  if (Array.isArray(args.labels)) {
+    next.labels = args.labels.map((label) =>
+      typeof label === 'string' ? rewriteReservedPName(label) : label
+    )
+  }
+
+  if (Array.isArray(args.outputs)) {
+    next.outputs = args.outputs.map(sanitizeOutputLike)
+  }
+
+  return next as T
+}
+
+function sanitizeProtocolArgs<T extends Record<string, unknown>>(args: T): T {
+  if (!('protocolID' in args)) return args
+  return {
+    ...args,
+    protocolID: sanitizeProtocolID(args.protocolID),
+  }
+}
+
+function sanitizeBasketArgs<T extends Record<string, unknown>>(args: T): T {
+  if (typeof args.basket !== 'string') return args
+  return { ...args, basket: rewriteReservedPName(args.basket) }
+}
+
+const CREATE_ACTION_METHODS = new Set([
+  'createAction',
+  'internalizeAction',
+  'listActions',
+])
+
+const PROTOCOL_METHODS = new Set([
+  'getPublicKey',
+  'createSignature',
+  'verifySignature',
+  'createHmac',
+  'verifyHmac',
+  'encrypt',
+  'decrypt',
+  'revealKeyLinkage',
+  'revealCounterpartyKeyLinkage',
+])
+
+const BASKET_METHODS = new Set(['listOutputs', 'relinquishOutput'])
+
+/** Proxy that rewrites reserved `p 1sat …` names for non-1Sat wallets. */
+function wrapWalletForRemotePModules(wallet: WalletClient): WalletClient {
+  return new Proxy(wallet, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver)
+      if (typeof prop !== 'string' || typeof value !== 'function') {
+        return value
+      }
+
+      if (CREATE_ACTION_METHODS.has(prop)) {
+        return (args: Record<string, unknown>) =>
+          value.call(target, sanitizeCreateActionArgs(args ?? {}))
+      }
+      if (PROTOCOL_METHODS.has(prop)) {
+        return (args: Record<string, unknown>) =>
+          value.call(target, sanitizeProtocolArgs(args ?? {}))
+      }
+      if (BASKET_METHODS.has(prop)) {
+        return (args: Record<string, unknown>) =>
+          value.call(target, sanitizeBasketArgs(args ?? {}))
+      }
+
+      return value.bind(target)
+    },
+  })
+}
+
 export function getWalletMode(): WalletMode | null {
   if (typeof window === 'undefined') return null
   const sessionMode = sessionStorage.getItem(WALLET_MODE_STORAGE_KEY)
@@ -46,7 +225,9 @@ export function getBrc100WalletClient(): WalletClient {
   if (!walletClient) {
     const originator =
       typeof window !== 'undefined' ? window.location.hostname : undefined
-    walletClient = new WalletClient('auto', originator)
+    walletClient = wrapWalletForRemotePModules(
+      new WalletClient('auto', originator)
+    )
   }
   return walletClient
 }

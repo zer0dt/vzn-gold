@@ -80,6 +80,9 @@ export type Profile = {
   username: string | null
   avatar_url: string | null
   cover_url: string | null
+  bap_id?: string | null
+  owner_address?: string | null
+  payment_address?: string | null
   created_at: string
   updated_at: string
 }
@@ -92,6 +95,7 @@ export type LeaderboardProfile = {
   user_id: string
   username?: string
   avatar_url?: string
+  bap_id?: string | null
   owner_public_key: string
   totalLockedSats: number
   activeLocksCount: number

@@ -1,183 +1,117 @@
-"use client";
+'use client'
 
-import React, { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
-import { createClient } from '@/utils/supabase/client';
-import type { User } from '@supabase/supabase-js';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react'
+import { loginWithBrc100 } from '@/app/lib/brc100/login'
+import { clearBrc100Session } from '@/app/lib/brc100/client'
+
+export type AuthUser = {
+  id: string
+  ownerAddress: string
+  identityPublicKey: string | null
+  bapId: string | null
+}
 
 interface AuthResult {
-  success: boolean;
-  error?: string;
-  needsConfirmation?: boolean;
+  success: boolean
+  error?: string
 }
 
 interface AuthContextType {
-  user: User | null;
-  isLoading: boolean;
-  signInWithEmail: (email: string, password: string) => Promise<AuthResult>;
-  signUpWithEmail: (email: string, password: string, displayName: string) => Promise<AuthResult>;
-  signInWithGoogle: () => Promise<AuthResult>;
-  logout: () => Promise<void>;
+  user: AuthUser | null
+  isLoading: boolean
+  loginWithBrc100Wallet: () => Promise<AuthResult>
+  logout: () => Promise<void>
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
-  const supabase = createClient();
-  const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [user, setUser] = useState<AuthUser | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    let isMounted = true;
+    let isMounted = true
 
     const checkSession = async () => {
       try {
-        const { data, error } = await supabase.auth.getSession();
-        if (!isMounted) {
-          return;
+        const res = await fetch('/api/auth/me', { credentials: 'include' })
+        if (!isMounted) return
+        if (!res.ok) {
+          setUser(null)
+          return
         }
-
-        if (error) {
-          setUser(null);
-        } else {
-          setUser(data.session?.user ?? null);
-        }
+        const data = (await res.json()) as { user: AuthUser | null }
+        setUser(data.user ?? null)
       } catch {
-        if (!isMounted) {
-          return;
-        }
-        setUser(null);
+        if (isMounted) setUser(null)
       } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
+        if (isMounted) setIsLoading(false)
       }
-    };
+    }
 
-    checkSession();
-
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!isMounted) {
-        return;
-      }
-      setUser(session?.user ?? null);
-      setIsLoading(false);
-    });
-
+    void checkSession()
     return () => {
-      isMounted = false;
-      authListener?.subscription.unsubscribe();
-    };
-  }, [supabase]);
-
-  const signInWithEmail = async (email: string, password: string): Promise<AuthResult> => {
-    try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
-
-      if (error) {
-        return { success: false, error: error.message };
-      }
-
-      if (data.user) {
-        setUser(data.user);
-      }
-
-      return { success: true };
-    } catch (e) {
-      return { success: false, error: "An unexpected error occurred" };
+      isMounted = false
     }
-  };
+  }, [])
 
-  const signInWithGoogle = async (): Promise<AuthResult> => {
+  const loginWithBrc100Wallet = useCallback(async (): Promise<AuthResult> => {
     try {
-      const origin = typeof window !== 'undefined' ? window.location.origin : ''
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: `${origin}/api/auth/callback`,
-        },
-      })
-
-      if (error) {
-        return { success: false, error: error.message }
-      }
-
-      if (data.url) {
-        window.location.assign(data.url)
-      }
-
+      const result = await loginWithBrc100()
+      setUser(result.user)
       return { success: true }
-    } catch {
-      return { success: false, error: 'An unexpected error occurred' }
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Wallet login failed'
+      return { success: false, error: message }
     }
-  }
+  }, [])
 
-  const signUpWithEmail = async (email: string, password: string, displayName: string): Promise<AuthResult> => {
+  const logout = useCallback(async () => {
     try {
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/api/auth/callback`,
-          data: {
-            display_name: displayName,
-          },
-        },
-      });
-
-      if (error) {
-        return { success: false, error: error.message };
-      }
-
-      // Check if email confirmation is required
-      if (data.user && !data.session) {
-        return { success: true, needsConfirmation: true };
-      }
-
-      if (data.user && data.session) {
-        setUser(data.user);
-      }
-
-      return { success: true };
-    } catch (e) {
-      return { success: false, error: "An unexpected error occurred" };
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+      })
+    } catch {
+      // still clear local state
     }
-  };
-
-  const logout = async () => {
-    // Clear sessionStorage wallet data first
+    clearBrc100Session()
     if (typeof window !== 'undefined') {
-      sessionStorage.removeItem('walletAddress');
-      sessionStorage.removeItem('ownerAddress');
-      sessionStorage.removeItem('walletKey');
-      sessionStorage.removeItem('ownerKey');
+      sessionStorage.removeItem('walletAddress')
+      sessionStorage.removeItem('ownerAddress')
+      sessionStorage.removeItem('walletKey')
+      sessionStorage.removeItem('ownerKey')
+      sessionStorage.removeItem('ownerPublicKey')
     }
-    
-    const { error } = await supabase.auth.signOut();
-    if (error) {
-      return;
-    }
-    setUser(null);
-  };
+    setUser(null)
+  }, [])
 
-  const value = {
-    user,
-    isLoading,
-    signInWithEmail,
-    signUpWithEmail,
-    signInWithGoogle,
-    logout,
-  };
-
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-};
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        isLoading,
+        loginWithBrc100Wallet,
+        logout,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  )
+}
 
 export const useAuth = () => {
-  const context = useContext(AuthContext);
+  const context = useContext(AuthContext)
   if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider');
+    throw new Error('useAuth must be used within an AuthProvider')
   }
-  return context;
-}; 
+  return context
+}

@@ -18,3 +18,19 @@ export const getProfileByUsername = cache(async (username: string): Promise<Prof
 
   return data
 })
+
+export const getProfileByBapId = cache(async (bapId: string): Promise<Profile | null> => {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('bap_id', bapId)
+    .single<Profile>()
+
+  if (error || !data) {
+    return null
+  }
+
+  return data
+})

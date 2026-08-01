@@ -2,72 +2,335 @@
 
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
-import { ArrowLeft } from 'lucide-react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useEffect, useState } from 'react'
+import { ArrowLeft, Check, Copy, Loader2, Pencil, X } from 'lucide-react'
 import { CoverImageForm } from '@/app/components/CoverImageForm'
 import { ProfileImageForm } from '@/app/components/ProfileImageForm'
 import ProfileFeedClient from '@/app/components/ProfileFeedClient'
+import { Input } from '@/app/components/ui/input'
+import { toast } from '@/app/hooks/use-toast'
+import { useWallet } from '@/app/hooks/use-wallet'
+import {
+  computeOwnBapId,
+  saveBapProfile,
+  toUsernameSlug,
+} from '@/app/lib/brc100/bap-profile'
+import { profilePath } from '@/app/lib/profile-path'
 import type { Profile } from '@/types'
 
 const BackButton = dynamic(() => import('@/app/components/BackButton'), {
   loading: () => <div className="w-9 h-9" />,
 })
 
+const USERNAME_PATTERN = /^[a-zA-Z0-9_-]{3,32}$/
+
 type ProfileClientProps = {
   profile: Profile
   userId: string
-  updateProfileImage: (formData: FormData) => Promise<void>
+  updateCoverImage: (formData: FormData) => Promise<void>
+  uploadAvatarImage: (formData: FormData) => Promise<string>
 }
 
-export default function ProfileClient({ profile, userId, updateProfileImage }: ProfileClientProps) {
+export default function ProfileClient({
+  profile,
+  userId,
+  updateCoverImage,
+  uploadAvatarImage,
+}: ProfileClientProps) {
+  const router = useRouter()
+  const { fetchProfileAddresses } = useWallet()
+  const [isEditingUsername, setIsEditingUsername] = useState(false)
+  const [usernameDraft, setUsernameDraft] = useState(profile.username || '')
+  const [isSavingUsername, setIsSavingUsername] = useState(false)
+  const [isSavingAvatar, setIsSavingAvatar] = useState(false)
+  const [displayUsername, setDisplayUsername] = useState(profile.username)
+  const [displayAvatarUrl, setDisplayAvatarUrl] = useState(profile.avatar_url)
+  const [bapId, setBapId] = useState(profile.bap_id ?? null)
+
+  useEffect(() => {
+    setDisplayUsername(profile.username)
+    setDisplayAvatarUrl(profile.avatar_url)
+    setBapId(profile.bap_id ?? null)
+    if (!isEditingUsername) {
+      setUsernameDraft(profile.username || '')
+    }
+  }, [profile.username, profile.avatar_url, profile.bap_id, isEditingUsername])
+
+  useEffect(() => {
+    if (bapId) return
+    let cancelled = false
+    void computeOwnBapId()
+      .then((id) => {
+        if (!cancelled) setBapId(id)
+      })
+      .catch(() => {
+        /* wallet may not be connected yet */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [bapId])
+
+  const shownUsername =
+    displayUsername || `User ${userId.substring(0, 6)}...`
+  const publicPath = profilePath({
+    bap_id: bapId,
+    username: displayUsername,
+    user_id: userId,
+  })
+
+  const handleCoverUpdate = async (formData: FormData) => {
+    await updateCoverImage(formData)
+    await fetchProfileAddresses()
+    router.refresh()
+  }
+
+  const handleAvatarUpdate = async (formData: FormData) => {
+    const file = formData.get('file')
+    if (!(file instanceof File)) {
+      throw new Error('Avatar file is required')
+    }
+    setIsSavingAvatar(true)
+    try {
+      const result = await saveBapProfile({
+        avatarFile: file,
+        uploadAvatarFallback: async (avatarFile) => {
+          const fd = new FormData()
+          fd.set('file', avatarFile)
+          fd.set('type', 'avatar')
+          return uploadAvatarImage(fd)
+        },
+      })
+      setBapId(result.bapId)
+      if (result.avatar_url) setDisplayAvatarUrl(result.avatar_url)
+      if (result.username) setDisplayUsername(result.username)
+      await fetchProfileAddresses()
+      router.refresh()
+    } finally {
+      setIsSavingAvatar(false)
+    }
+  }
+
+  const startEditingUsername = () => {
+    setUsernameDraft(displayUsername || '')
+    setIsEditingUsername(true)
+  }
+
+  const cancelEditingUsername = () => {
+    setUsernameDraft(displayUsername || '')
+    setIsEditingUsername(false)
+  }
+
+  const saveUsername = async () => {
+    const next = usernameDraft.trim()
+    if (!next) {
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: 'Username is required',
+      })
+      return
+    }
+    if (!USERNAME_PATTERN.test(next)) {
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description:
+          'Username must be 3–32 characters and use only letters, numbers, _ or -',
+      })
+      return
+    }
+    if (next === (displayUsername || '')) {
+      setIsEditingUsername(false)
+      return
+    }
+
+    try {
+      setIsSavingUsername(true)
+      const result = await saveBapProfile({ name: next })
+      const slug = result.username || toUsernameSlug(next) || next
+      setDisplayUsername(slug)
+      setBapId(result.bapId)
+      setIsEditingUsername(false)
+      await fetchProfileAddresses()
+      router.refresh()
+      toast({
+        title: 'Published',
+        description: 'Username updated on-chain via BAP',
+      })
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Failed to update username'
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: message.includes('user-rejected')
+          ? 'Wallet request was rejected'
+          : message.includes('insufficient')
+            ? 'Insufficient BSV for inscription fee'
+            : message,
+      })
+    } finally {
+      setIsSavingUsername(false)
+    }
+  }
+
+  const copyBapId = async () => {
+    if (!bapId) return
+    try {
+      await navigator.clipboard.writeText(bapId)
+      toast({ title: 'Copied', description: 'BAP ID copied to clipboard' })
+    } catch {
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: 'Could not copy BAP ID',
+      })
+    }
+  }
+
   return (
     <div>
-      {/* Header with Back Button and Username */}
       <div className="w-full max-w-2xl lg:mt-8 mt-8 mx-auto px-4">
         <div className="flex items-center gap-3 mb-4">
           <BackButton>
             <ArrowLeft className="h-5 w-5" />
           </BackButton>
           <div className="flex-1 flex justify-between items-center">
-            <h1 className="font-vzn-headings text-2xl font-normal tracking-tight">{profile.username || 'Profile'}</h1>
+            <h1 className="font-vzn-headings text-2xl font-normal tracking-tight">
+              {displayUsername || 'Profile'}
+            </h1>
           </div>
         </div>
       </div>
 
-      {/* Cover Image Form */}
       <div className="max-w-2xl mx-auto px-4">
         <div className="rounded-2xl overflow-hidden border border-border/60 backdrop-blur shadow-[0_0_0_1px_rgba(245,158,11,0.06)]">
-          <CoverImageForm currentUrl={profile.cover_url} action={updateProfileImage} />
+          <CoverImageForm currentUrl={profile.cover_url} action={handleCoverUpdate} />
         </div>
       </div>
 
       <div className="max-w-2xl mx-auto">
         <div className="px-6 sm:px-6">
           <div className="relative -mt-16 pointer-events-none">
-            {/* Avatar Form */}
             <div className="inline-block pointer-events-auto">
               <ProfileImageForm
                 type="avatar"
-                currentUrl={profile.avatar_url}
-                action={updateProfileImage}
+                currentUrl={displayAvatarUrl}
+                action={handleAvatarUpdate}
                 className="h-32 w-32 ring-4 ring-background shadow-[0_12px_32px_-12px_rgba(245,158,11,0.35)]"
               />
+              {isSavingAvatar ? (
+                <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.14em] text-amber-600">
+                  Updating avatar…
+                </p>
+              ) : null}
             </div>
 
-            {/* Username and Join Date */}
             <div className="mt-2 pointer-events-auto">
-              <div className="flex items-center gap-1.5">
-                <div className="font-vzn-headings text-lg font-normal tracking-tight">
-                  {profile.username || `User ${userId.substring(0, 6)}...`}
+              {isEditingUsername ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    value={usernameDraft}
+                    onChange={(e) => setUsernameDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        void saveUsername()
+                      }
+                      if (e.key === 'Escape') {
+                        e.preventDefault()
+                        cancelEditingUsername()
+                      }
+                    }}
+                    maxLength={32}
+                    autoFocus
+                    disabled={isSavingUsername}
+                    placeholder="username"
+                    className="h-9 max-w-[220px] font-vzn-headings text-base"
+                    aria-label="Username"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void saveUsername()}
+                    disabled={isSavingUsername}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-amber-300/60 bg-amber-500 text-black transition-colors hover:bg-amber-400 disabled:opacity-50"
+                    aria-label="Save username"
+                  >
+                    {isSavingUsername ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Check className="h-4 w-4" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cancelEditingUsername}
+                    disabled={isSavingUsername}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border/60 bg-background/80 text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                    aria-label="Cancel username edit"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
                 </div>
-                <Image
-                  src="/icons/orange-verified.svg"
-                  alt="Verified"
-                  title="Verified"
-                  width={16}
-                  height={16}
-                  className="inline-block align-middle"
-                />
-              </div>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <div className="font-vzn-headings text-lg font-normal tracking-tight">
+                    {shownUsername}
+                  </div>
+                  <Image
+                    src="/icons/orange-verified.svg"
+                    alt="Verified"
+                    title="Verified"
+                    width={16}
+                    height={16}
+                    className="inline-block align-middle"
+                  />
+                  <button
+                    type="button"
+                    onClick={startEditingUsername}
+                    className="ml-1 inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    aria-label="Edit username"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {bapId ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/bap/${bapId}`}
+                    className="font-mono text-[11px] text-muted-foreground hover:text-foreground transition-colors"
+                    title={bapId}
+                  >
+                    BAP {bapId.slice(0, 8)}…{bapId.slice(-4)}
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => void copyBapId()}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                    aria-label="Copy BAP ID"
+                  >
+                    <Copy className="h-3 w-3" />
+                  </button>
+                  {publicPath ? (
+                    <Link
+                      href={publicPath}
+                      className="font-mono text-[10px] uppercase tracking-[0.14em] text-amber-600 hover:text-amber-500"
+                    >
+                      Public profile
+                    </Link>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                  Save a username or avatar to publish your BAP identity
+                </p>
+              )}
+
               <div className="mt-1 pb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                 {`Joined ${new Date(profile.created_at).toLocaleDateString('en-US', {
                   month: 'long',
@@ -78,8 +341,14 @@ export default function ProfileClient({ profile, userId, updateProfileImage }: P
           </div>
         </div>
 
-        {/* Client-side feed component - receives fetched profile */}
-        <ProfileFeedClient profile={profile} />
+        <ProfileFeedClient
+          profile={{
+            ...profile,
+            username: displayUsername,
+            avatar_url: displayAvatarUrl,
+            bap_id: bapId,
+          }}
+        />
       </div>
     </div>
   )

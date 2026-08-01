@@ -10,7 +10,6 @@ export default function LoginPage() {
   const { user, isLoading } = useAuth()
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(true)
   const userRef = useRef(user)
-  const openedWhileSignedOutRef = useRef(false)
   const closeRedirectTimeoutRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -18,25 +17,14 @@ export default function LoginPage() {
   }, [user])
 
   useEffect(() => {
-    if (!isLoading && !user) {
-      openedWhileSignedOutRef.current = true
-    }
-  }, [isLoading, user])
-
-  useEffect(() => {
     if (!isLoading && user) {
       if (closeRedirectTimeoutRef.current) {
         window.clearTimeout(closeRedirectTimeoutRef.current)
         closeRedirectTimeoutRef.current = null
       }
-      // If sign-in happened inside the open auth modal, let that flow finish
-      // so the passkey prompt can remain visible until the user chooses.
-      if (openedWhileSignedOutRef.current && isAuthModalOpen) {
-        return
-      }
       router.replace('/basket')
     }
-  }, [isAuthModalOpen, isLoading, router, user])
+  }, [isLoading, router, user])
 
   useEffect(() => {
     return () => {

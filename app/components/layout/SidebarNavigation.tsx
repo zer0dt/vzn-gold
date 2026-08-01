@@ -82,7 +82,7 @@ export default function SidebarNavigation() {
             isFetchingProfile={isFetchingProfile}
             profileUsername={profileUsername}
             profileAvatarUrl={profileAvatarUrl}
-            fallbackUsername={user.email?.split('@')[0] || ''}
+            fallbackUsername={user.ownerAddress}
             onNavigateProfile={() => router.push('/profile')}
           />
         )}

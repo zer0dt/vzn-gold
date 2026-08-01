@@ -1,15 +1,11 @@
-import { createClient } from '@/utils/supabase/server'
+import { getSessionUser } from '@/app/lib/auth/session'
+import { createServiceRoleClient } from '@/utils/supabase/server'
 import { type NextRequest, NextResponse } from 'next/server'
 
 export async function PATCH(request: NextRequest) {
   try {
-    const supabase = await createClient()
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser()
-
-    if (authError || !user) {
+    const session = await getSessionUser()
+    if (!session) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
     }
 
@@ -28,10 +24,11 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'No valid txids provided' }, { status: 400 })
     }
 
+    const supabase = createServiceRoleClient()
     const { data, error } = await supabase
       .from('likes')
       .delete()
-      .eq('user_id', user.id)
+      .eq('user_id', session.id)
       .in('txid', normalizedTxids)
       .select('txid')
 

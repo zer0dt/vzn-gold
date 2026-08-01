@@ -1,6 +1,6 @@
 import { persistBroadcastTransaction } from '@/app/lib/beef-cache'
 import { ensurePostRow } from '@/app/lib/overlay/mirror-post'
-import { createClient, createServiceRoleClient } from '@/utils/supabase/server'
+import { createServiceRoleClient } from '@/utils/supabase/server'
 
 export type SubmitLockLikeRequest = {
   txid?: unknown
@@ -57,17 +57,14 @@ function asNullableInteger(value: unknown, fieldName: string): number | null {
 }
 
 export async function getAuthenticatedUserId(): Promise<string> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser()
+  const { getSessionUser } = await import('@/app/lib/auth/session')
+  const session = await getSessionUser()
 
-  if (error || !user) {
+  if (!session) {
     throw new LockLikeSubmitError('Unauthorized', 401)
   }
 
-  return user.id
+  return session.id
 }
 
 export type PersistLockLikeOptions = {
@@ -117,7 +114,7 @@ export async function persistLockLikeForCurrentUser(
   }
 
   const serviceSupabase = createServiceRoleClient()
-  const selectColumns = `* , liker_profile:profiles!likes_user_id_fkey (username, avatar_url)`
+  const selectColumns = `* , liker_profile:profiles!likes_user_id_fkey (username, avatar_url, bap_id)`
   const insertPayload = {
     txid,
     contract_id: contractId,

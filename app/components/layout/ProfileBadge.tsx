@@ -1,6 +1,7 @@
 "use client"
 
 import Image from "next/image"
+import { shortenAddress } from "@/app/lib/overlay/address"
 
 type ProfileBadgeProps = {
   isAuthLoading: boolean
@@ -9,6 +10,37 @@ type ProfileBadgeProps = {
   profileAvatarUrl: string | null
   fallbackUsername: string
   onNavigateProfile: () => void
+}
+
+/** True when the label is (or looks like) a wallet address / default key, not a chosen username. */
+function isAddressLikeLabel(value: string): boolean {
+  const trimmed = value.trim()
+  if (!trimmed) return false
+  // Full or truncated P2PKH / CashAddr-style identifiers
+  if (/^[13][a-km-zA-HJ-NP-Z1-9]{8,}/.test(trimmed)) return true
+  if (/^1[a-zA-Z0-9]{4,}[.…]+[a-zA-Z0-9]{2,}$/.test(trimmed)) return true
+  return false
+}
+
+function resolveBadgeLabel(
+  profileUsername: string | null,
+  fallbackUsername: string
+): { label: string; isAddress: boolean } {
+  const candidate = (profileUsername || fallbackUsername || "User").trim()
+  if (!candidate) {
+    return { label: "User", isAddress: false }
+  }
+
+  if (isAddressLikeLabel(candidate)) {
+    // Re-shorten from a full address when possible; keep already-short labels tidy.
+    const label =
+      candidate.length > 16 || !/[.…]/.test(candidate)
+        ? shortenAddress(candidate)
+        : candidate.replace(/\.{2,}/g, "…").replace(/…+/g, "…")
+    return { label, isAddress: true }
+  }
+
+  return { label: candidate, isAddress: false }
 }
 
 export default function ProfileBadge({
@@ -20,6 +52,8 @@ export default function ProfileBadge({
   onNavigateProfile,
 }: ProfileBadgeProps) {
   if (isAuthLoading) return null
+
+  const { label, isAddress } = resolveBadgeLabel(profileUsername, fallbackUsername)
 
   return (
     <div className="px-3 py-2 mb-4">
@@ -33,60 +67,55 @@ export default function ProfileBadge({
             </div>
           </div>
         ) : (
-          <div
-            className="inline-flex items-center gap-3 rounded-full border-2 border-amber-400 px-3 py-1.5 cursor-pointer transition-colors"
+          <button
+            type="button"
+            className="inline-flex items-center gap-2.5 rounded-full border-2 border-amber-400 px-3 py-1.5 cursor-pointer transition-colors hover:bg-amber-400/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
             onClick={onNavigateProfile}
+            title={isAddress ? fallbackUsername || profileUsername || label : label}
           >
-            <div className="flex items-center gap-2">
-              <div className="relative w-10 h-10 flex-shrink-0 rounded-full overflow-hidden ring-1 ring-border bg-muted hover:ring-2 hover:ring-primary/50 transition-all">
-                {profileAvatarUrl ? (
-                  <Image
-                    src={profileAvatarUrl}
-                    alt={profileUsername || "User Avatar"}
-                    fill
-                    sizes="40px"
-                    className="object-cover"
-                    loading="lazy"
-                    fetchPriority="low"
-                  />
-                ) : (
-                  <>
-                    <Image
-                      src="/default-avy.png"
-                      alt="Default Avatar"
-                      fill
-                      sizes="40px"
-                      className="object-cover transition-opacity duration-200 dark:opacity-0"
-                      loading="lazy"
-                      fetchPriority="low"
-                    />
-                    <Image
-                      src="/default-avy.png"
-                      alt="Default Avatar"
-                      fill
-                      sizes="40px"
-                      className="object-cover transition-opacity duration-200 opacity-0 dark:opacity-100"
-                      loading="lazy"
-                      fetchPriority="low"
-                    />
-                  </>
-                )}
-              </div>
-              <span className="font-vzn-headings text-base font-normal tracking-tight truncate max-w-[120px]">
-                {profileUsername || fallbackUsername || "User"}
-              </span>
-              <Image
-                src="/icons/orange-verified.svg"
-                alt="Verified"
-                title="Verified"
-                width={16}
-                height={16}
-                className="inline-block align-middle"
-                loading="lazy"
-                fetchPriority="low"
-              />
+            <div className="relative w-10 h-10 flex-shrink-0 rounded-full overflow-hidden ring-1 ring-border bg-muted">
+              {profileAvatarUrl ? (
+                <Image
+                  src={profileAvatarUrl}
+                  alt={label}
+                  fill
+                  sizes="40px"
+                  className="object-cover"
+                  loading="lazy"
+                  fetchPriority="low"
+                />
+              ) : (
+                <Image
+                  src="/default-avy.png"
+                  alt="Default Avatar"
+                  fill
+                  sizes="40px"
+                  className="object-cover"
+                  loading="lazy"
+                  fetchPriority="low"
+                />
+              )}
             </div>
-          </div>
+            <span
+              className={
+                isAddress
+                  ? "font-mono text-[13px] tabular-nums tracking-tight text-foreground/90 whitespace-nowrap"
+                  : "font-vzn-headings text-base font-normal tracking-tight truncate max-w-[140px]"
+              }
+            >
+              {label}
+            </span>
+            <Image
+              src="/icons/orange-verified.svg"
+              alt="Verified"
+              title="Verified"
+              width={16}
+              height={16}
+              className="inline-block align-middle flex-shrink-0"
+              loading="lazy"
+              fetchPriority="low"
+            />
+          </button>
         )}
       </div>
     </div>

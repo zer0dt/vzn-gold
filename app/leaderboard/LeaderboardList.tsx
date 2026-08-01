@@ -6,6 +6,7 @@ import {
   AvatarFallback,
   AvatarImage,
 } from "@/app/components/ui/avatar";
+import { profilePath } from "@/app/lib/profile-path";
 import { formatSatsAbbreviated, formatUSD } from "@/app/lib/utils";
 import type { LeaderboardProfile } from "@/types";
 
@@ -31,7 +32,13 @@ export default function LeaderboardList({
       {rankedProfiles.map((profile, index) => (
         <Link
           key={profile.user_id}
-          href={`/${profile.username || profile.user_id}`}
+          href={
+            profilePath({
+              bap_id: profile.bap_id,
+              username: profile.username,
+              user_id: profile.user_id,
+            }) || `/${profile.user_id}`
+          }
           className="block"
         >
           <div className="group flex items-center gap-4 p-4 rounded-2xl border border-border/60 bg-background/60 backdrop-blur hover:border-amber-400/40 hover:bg-amber-400/[0.04] transition-colors">

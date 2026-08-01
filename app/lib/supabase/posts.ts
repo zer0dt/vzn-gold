@@ -492,9 +492,9 @@ export async function fetchProfileFeedPage(
           *,
           likes!left(
             *,
-            liker_profile:profiles!likes_user_id_fkey!left(user_id, username, avatar_url, cover_url, created_at, updated_at)
+            liker_profile:profiles!likes_user_id_fkey!left(user_id, username, avatar_url, cover_url, bap_id, created_at, updated_at)
           ),
-          profile:profiles!posts_user_id_fkey!left(user_id, username, avatar_url, cover_url, created_at, updated_at),
+          profile:profiles!posts_user_id_fkey!left(user_id, username, avatar_url, cover_url, bap_id, created_at, updated_at),
           replies(count)
         )
       `)
@@ -555,9 +555,9 @@ export async function fetchProfileFeedPage(
       *,
       likes!left(
         *,
-        liker_profile:profiles!likes_user_id_fkey!left(user_id, username, avatar_url, cover_url, created_at, updated_at)
+        liker_profile:profiles!likes_user_id_fkey!left(user_id, username, avatar_url, cover_url, bap_id, created_at, updated_at)
       ),
-      profile:profiles!posts_user_id_fkey!left(user_id, username, avatar_url, cover_url, created_at, updated_at),
+      profile:profiles!posts_user_id_fkey!left(user_id, username, avatar_url, cover_url, bap_id, created_at, updated_at),
       replies(count)
     `)
     .eq('user_id', profileUserId)

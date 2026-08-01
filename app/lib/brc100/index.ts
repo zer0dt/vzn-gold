@@ -10,6 +10,7 @@ export {
   type Brc100Balance,
   type Brc100Connection,
 } from '@/app/lib/brc100/client'
+export { loginWithBrc100, type Brc100LoginResult } from '@/app/lib/brc100/login'
 export { signWithAIPBrc100 } from '@/app/lib/brc100/aip'
 export {
   pkhHexFromAddress,

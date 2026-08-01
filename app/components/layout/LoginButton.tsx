@@ -59,7 +59,7 @@ export default function LoginButton({ onLoginClick }: LoginButtonProps) {
           ? 'Loading...'
           : user
             ? 'Logout'
-            : 'Login'
+            : 'Connect'
         }
       </Button>
 

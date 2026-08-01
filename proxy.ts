@@ -9,8 +9,7 @@ export const config = {
   matcher: [
     /*
      * Match all request paths except for the ones starting with:
-     * - api (route handlers authenticate themselves; running `getUser()` here adds a
-     *   Supabase round trip to every request on latency-critical paths like minting)
+     * - api (route handlers authenticate themselves via wallet session cookies)
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)

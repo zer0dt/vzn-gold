@@ -28,6 +28,7 @@ import AuthModal from '../layout/AuthModal'
 // Utilities
 import { wocAddressUrl } from '@/app/lib/explorer'
 import { appAvatarUrl } from '@/app/lib/overlay/app-avatar'
+import { profilePath } from '@/app/lib/profile-path'
 import { getTotalLockedSats } from '@/app/lib/utils' // Adjust path
 import { getPostMediaUrl } from '@/app/lib/post-image-utils'
 import { Avatar, AvatarImage, AvatarFallback } from "@/app/components/ui/avatar";
@@ -200,8 +201,12 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
           onClick={(e) => {
             e.stopPropagation();
             if (post.user_id) {
-              const userIdentifier = post.profile?.username || post.user_id;
-              router.push(`/${userIdentifier}`);
+              const path = profilePath({
+                bap_id: post.profile?.bap_id,
+                username: post.profile?.username,
+                user_id: post.user_id,
+              })
+              if (path) router.push(path)
               return;
             }
             // Twetch logo → their on-site tx page; other overlay posts → WOC address.
@@ -263,7 +268,7 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
           isOpen={showCommentSheet}
           onClose={() => setShowCommentSheet(false)}
           postTxid={post.txid}
-          ownerUserId={post.user_id}
+          ownerUserId={post.user_id ?? ''}
           onReplyAdded={onReplyAdded}
         />
       )}

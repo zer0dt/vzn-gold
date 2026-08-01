@@ -5,7 +5,11 @@ export type PostProps = {
   post: PostType & {
     likes?: Array<
       Like & {
-        liker_profile?: { username?: string | null; avatar_url?: string | null } | null
+        liker_profile?: {
+          username?: string | null
+          avatar_url?: string | null
+          bap_id?: string | null
+        } | null
       }
     >
     hasImage?: boolean
@@ -13,6 +17,7 @@ export type PostProps = {
       username: string | null
       avatar_url: string | null
       user_id: string
+      bap_id?: string | null
     } | null
   }
   blockHeight: number

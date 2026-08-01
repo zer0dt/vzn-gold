@@ -3,6 +3,7 @@ import React from "react";
 import { Button } from "@/app/components/ui/button";
 import { wocAddressUrl, wocTxUrl } from "@/app/lib/explorer";
 import { shortenAddress } from "@/app/lib/overlay/address";
+import { profilePath } from "@/app/lib/profile-path";
 import { formatShortTxid, formatTimeAgo } from "@/app/lib/utils";
 import type { PostProps } from "./postTypes";
 
@@ -21,13 +22,18 @@ export const PostHeader = React.memo(({ post }: PostHeaderProps) => {
   const authorAddress = post.author_address || post.wallet_address || null;
   // Overlay-only posts have no Supabase user; show the signing address and link to WOC.
   const hasProfilePage = Boolean(post.user_id);
-  const userIdentifier = hasProfilePage ? profile?.username || post.user_id : null;
+  const profileLink = hasProfilePage
+    ? profilePath({
+        bap_id: profile?.bap_id,
+        username: profile?.username,
+        user_id: post.user_id,
+      })
+    : null;
   const displayName =
     profile?.username ||
     (authorAddress ? shortenAddress(authorAddress) : null) ||
     (post.user_id ? `User ${post.user_id.substring(0, 6)}...` : "Anonymous");
-  const profileLink = `/${userIdentifier}`;
-  const isClickable = Boolean(userIdentifier || authorAddress);
+  const isClickable = Boolean(profileLink || authorAddress);
   const xLink = hasProfilePage && profile?.username
     ? `https://x.com/${profile.username}`
     : undefined;
@@ -42,7 +48,7 @@ export const PostHeader = React.memo(({ post }: PostHeaderProps) => {
 
   const handleUsernameClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (userIdentifier) {
+    if (profileLink) {
       router.push(profileLink);
       return;
     }
@@ -74,7 +80,7 @@ export const PostHeader = React.memo(({ post }: PostHeaderProps) => {
             }`}
             onClick={handleUsernameClick}
             title={
-              authorAddress && !userIdentifier
+              authorAddress && !profileLink
                 ? `View ${authorAddress} on Whatsonchain`
                 : displayName
             }

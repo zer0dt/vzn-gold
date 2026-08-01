@@ -33,14 +33,16 @@ type FeedType = "new" | "top" | "liked"
 // Import Profile type from parent or shared types if necessary
 // Assuming ProfileFeedProps correctly receives the updated Profile type
 type ProfileFeedProps = {
-  profile: { // Use the structure expected from UserProfileClient
-    user_id: string;
-    created_at: string;
-    updated_at: string;
-    username: string | null;
-    avatar_url: string | null;
-    cover_url: string | null;
-  };
+  profile: {
+    user_id: string
+    created_at: string
+    updated_at: string
+    username: string | null
+    avatar_url: string | null
+    cover_url: string | null
+    bap_id?: string | null
+    owner_address?: string | null
+  }
 }
 
 export function ProfileFeed({ profile }: ProfileFeedProps) {

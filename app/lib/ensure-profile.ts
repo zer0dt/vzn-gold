@@ -1,43 +1,113 @@
-import type { SupabaseClient, User } from '@supabase/supabase-js'
+import { randomUUID } from 'crypto'
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 type GetOrCreateProfileOptions = {
   select?: string
 }
 
-const getDefaultUsername = (user: User) =>
-  user.user_metadata?.display_name ||
-  user.user_metadata?.full_name ||
-  user.user_metadata?.name ||
-  user.email?.split('@')[0] ||
-  'User'
+export type OwnerProfileInput = {
+  ownerAddress: string
+  paymentAddress?: string | null
+  identityPublicKey?: string | null
+  username?: string | null
+  bapId?: string | null
+}
 
-export async function getOrCreateProfile(
+export type WalletProfile = {
+  user_id: string
+  username: string | null
+  avatar_url: string | null
+  owner_address: string | null
+  payment_address: string | null
+  bap_id?: string | null
+  created_at?: string | null
+  updated_at?: string | null
+}
+
+function defaultUsernameFromAddress(ownerAddress: string): string {
+  const trimmed = ownerAddress.trim()
+  if (trimmed.length <= 12) return trimmed || 'User'
+  return `${trimmed.slice(0, 6)}…${trimmed.slice(-4)}`
+}
+
+/**
+ * Find or create a profile keyed by BAP id (preferred) or owner address.
+ * Uses service-role client — no Supabase Auth user required.
+ */
+export async function getOrCreateProfileByOwnerAddress(
   supabase: SupabaseClient,
-  user: User,
+  input: OwnerProfileInput,
   options: GetOrCreateProfileOptions = {}
-) {
-  const select = options.select ?? '*'
+): Promise<WalletProfile> {
+  const select =
+    options.select ??
+    'user_id, username, avatar_url, owner_address, payment_address, bap_id, created_at, updated_at'
+  const ownerAddress = input.ownerAddress.trim()
+  if (!ownerAddress) {
+    throw new Error('ownerAddress is required')
+  }
+  const bapId = input.bapId?.trim() || null
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select(select)
-    .eq('user_id', user.id)
-    .maybeSingle()
+  let existing: WalletProfile | null = null
 
-  if (profileError) {
-    throw profileError
+  if (bapId) {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select(select)
+      .eq('bap_id', bapId)
+      .maybeSingle()
+    if (error) throw error
+    existing = data as unknown as WalletProfile | null
   }
 
-  if (profile) {
-    return profile
+  if (!existing) {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select(select)
+      .eq('owner_address', ownerAddress)
+      .maybeSingle()
+    if (error) throw error
+    existing = data as unknown as WalletProfile | null
   }
 
   const timestamp = new Date().toISOString()
-  const { data: createdProfile, error: createError } = await supabase
+
+  if (existing) {
+    const patch: Record<string, unknown> = { updated_at: timestamp }
+    if (input.paymentAddress) {
+      patch.payment_address = input.paymentAddress
+    }
+    if (ownerAddress && existing.owner_address !== ownerAddress) {
+      patch.owner_address = ownerAddress
+    }
+    if (bapId && !existing.bap_id) {
+      patch.bap_id = bapId
+    }
+
+    const matchColumn = existing.bap_id ? 'bap_id' : 'owner_address'
+    const matchValue = existing.bap_id || ownerAddress
+
+    const { data: updated, error: updateError } = await supabase
+      .from('profiles')
+      .update(patch)
+      .eq(matchColumn, matchValue)
+      .select(select)
+      .single()
+
+    if (updateError || !updated) {
+      throw updateError ?? new Error('Failed to update profile')
+    }
+    return updated as unknown as WalletProfile
+  }
+
+  const { data: created, error: createError } = await supabase
     .from('profiles')
     .insert({
-      user_id: user.id,
-      username: getDefaultUsername(user),
+      user_id: randomUUID(),
+      username: input.username?.trim() || defaultUsernameFromAddress(ownerAddress),
+      owner_address: ownerAddress,
+      payment_address: input.paymentAddress ?? null,
+      bap_id: bapId,
       avatar_url: null,
       created_at: timestamp,
       updated_at: timestamp,
@@ -45,9 +115,31 @@ export async function getOrCreateProfile(
     .select(select)
     .single()
 
-  if (createError || !createdProfile) {
+  if (createError || !created) {
+    if (createError?.code === '23505') {
+      // Race on bap_id or owner_address unique index
+      if (bapId) {
+        const { data: raced, error: raceError } = await supabase
+          .from('profiles')
+          .select(select)
+          .eq('bap_id', bapId)
+          .maybeSingle()
+        if (!raceError && raced) {
+          return raced as unknown as WalletProfile
+        }
+      }
+      const { data: raced, error: raceError } = await supabase
+        .from('profiles')
+        .select(select)
+        .eq('owner_address', ownerAddress)
+        .single()
+      if (raceError || !raced) {
+        throw raceError ?? createError
+      }
+      return raced as unknown as WalletProfile
+    }
     throw createError ?? new Error('Failed to create profile')
   }
 
-  return createdProfile
+  return created as unknown as WalletProfile
 }

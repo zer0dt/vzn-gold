@@ -1,4 +1,5 @@
-import { createClient } from '@/utils/supabase/server'
+import { getSessionUser } from '@/app/lib/auth/session'
+import { createClient, createServiceRoleClient } from '@/utils/supabase/server'
 import { NextResponse } from 'next/server'
 
 import { fetchHydratedOverlayReplies } from '@/app/lib/overlay/mirror-post'
@@ -22,7 +23,7 @@ export async function GET(request: Request) {
 
     let selectClause = '*'
     if (withProfiles) {
-      selectClause += ', profile:profiles!replies_user_id_fkey(username, avatar_url)'
+      selectClause += ', profile:profiles!replies_user_id_fkey(username, avatar_url, bap_id)'
     }
 
     // Build single query with count and pagination
@@ -130,23 +131,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
     }
 
-    const supabase = await createClient()
-
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-
-    if (authError || !user) {
-      console.error('Authentication failed:', authError)
+    const session = await getSessionUser()
+    if (!session) {
       return NextResponse.json(
         { error: 'Authentication required' },
         { status: 401 }
       )
     }
 
-    // Verify that the authenticated user matches the user_id
-    if (user.id !== user_id) {
-      console.error('Authorization failed: user.id !== user_id:', {
-        userId: user.id,
-        requestUserId: user_id
+    if (session.id !== user_id) {
+      console.error('Authorization failed: session.id !== user_id:', {
+        userId: session.id,
+        requestUserId: user_id,
       })
       return NextResponse.json(
         { error: 'Unauthorized: user_id does not match authenticated user' },
@@ -154,20 +150,21 @@ export async function POST(request: Request) {
       )
     }
 
+    const supabase = createServiceRoleClient()
     const { data, error: replyError } = await supabase
       .from('replies')
       .insert([
         {
           txid,
           post_txid,
-          user_id,
+          user_id: session.id,
           content: finalContent,
           has_image: hasImage
         }
       ])
       .select(`
         *,
-        profile:profiles!replies_user_id_fkey(username, avatar_url)
+        profile:profiles!replies_user_id_fkey(username, avatar_url, bap_id)
       `)
       .single()
 

@@ -22,7 +22,8 @@ const nextConfig = async (phase: string, defaultConfig: NextConfig = {}): Promis
     },
     // Silence workspace-root inference warning by explicitly setting the tracing root
     outputFileTracingRoot: path.resolve(__dirname),
-    
+    transpilePackages: ['@1sat/actions', '@1sat/client', '@1sat/types'],
+
     images: {
       remotePatterns: [
         {
@@ -41,6 +42,12 @@ const nextConfig = async (phase: string, defaultConfig: NextConfig = {}): Promis
               },
             ]
           : []),
+        {
+          hostname: 'api.1sat.app',
+        },
+        {
+          hostname: 'testnet.api.1sat.app',
+        },
       ],
     },
     devIndicators: false,
@@ -51,8 +58,11 @@ const nextConfig = async (phase: string, defaultConfig: NextConfig = {}): Promis
         'scrypt-ts-lib': './app/lib/empty-node-module.ts',
         fs: './app/lib/empty-node-module.ts',
         os: './app/lib/empty-node-module.ts',
-        path: './app/lib/empty-node-module.ts',
+        // Real path polyfill — Next metadata SSR calls path.posix.join; an empty
+        // stub made that throw "Cannot read properties of undefined (reading 'join')".
+        path: 'path-browserify',
         module: './app/lib/empty-node-module.ts',
+        worker_threads: './app/lib/empty-node-module.ts',
       },
     },
   };

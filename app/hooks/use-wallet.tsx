@@ -654,14 +654,38 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
       }
   }, [toast]);
 
+  const applyBrc100Connection = useCallback(
+    (owner: string, payment: string) => {
+      setWalletModeState('brc100');
+      setOwnerAddress(owner);
+      setWalletAddress(payment);
+      setProfileOwnerAddress(owner);
+      setProfilePaymentAddress(payment);
+      setProfileOwnerKeyBip38(null);
+      setProfilePaymentKeyBip38(null);
+      setIsWalletInitialized(true);
+      setActiveCredentialId(null);
+      setWalletBalance(0);
+    },
+    []
+  );
+
   const connectBrc100 = useCallback(async (): Promise<{ success: boolean; error?: string }> => {
     setIsConnectingBrc100(true);
     try {
+      if (!authUser) {
+        return {
+          success: false,
+          error: 'Log in with your BRC-100 wallet first',
+        };
+      }
+
       const connection = await connectBrc100Wallet();
 
       const response = await fetch('/api/profiles/me', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
           owner_address: connection.ownerAddress,
           payment_address: connection.paymentAddress,
@@ -675,17 +699,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
         throw new Error(err.error || 'Failed to save BRC-100 addresses to profile');
       }
 
-      setWalletModeState('brc100');
-      setOwnerAddress(connection.ownerAddress);
-      setWalletAddress(connection.paymentAddress);
-      setProfileOwnerAddress(connection.ownerAddress);
-      setProfilePaymentAddress(connection.paymentAddress);
-      setProfileOwnerKeyBip38(null);
-      setProfilePaymentKeyBip38(null);
-      setIsWalletInitialized(true);
-      setActiveCredentialId(null);
-      setWalletBalance(0);
-
+      applyBrc100Connection(connection.ownerAddress, connection.paymentAddress);
       return { success: true };
     } catch (error) {
       console.error('[brc100] connect failed:', error);
@@ -694,7 +708,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     } finally {
       setIsConnectingBrc100(false);
     }
-  }, []);
+  }, [applyBrc100Connection, authUser]);
 
   const disconnectBrc100 = useCallback(async (): Promise<void> => {
     clearBrc100Session();
@@ -1128,6 +1142,23 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     }
     // Dependencies focus on auth state and fetching status
   }, [authUser, isAuthLoading, isFetchingProfile, profileFetchAttempted, fetchProfileAddresses]);
+
+  // After BRC-100 login, connectBrc100Wallet already wrote sessionStorage — hydrate immediately.
+  useEffect(() => {
+    if (isAuthLoading || !authUser || isWalletInitialized) return;
+    if (typeof window === 'undefined') return;
+
+    const owner = sessionStorage.getItem('ownerAddress');
+    const payment = sessionStorage.getItem('walletAddress');
+    const mode = getWalletMode();
+    if (
+      owner &&
+      payment &&
+      (mode === 'brc100' || (!sessionStorage.getItem('ownerKey') && !sessionStorage.getItem('walletKey')))
+    ) {
+      applyBrc100Connection(owner, payment);
+    }
+  }, [applyBrc100Connection, authUser, isAuthLoading, isWalletInitialized]);
 
   // --- Effect for Automatic Wallet Restoration on Refresh ---
   useEffect(() => {

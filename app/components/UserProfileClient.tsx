@@ -115,6 +115,11 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
                     className="inline-block align-middle"
                   />
                </div>
+               {profile.bap_id ? (
+                 <div className="mt-1 font-mono text-[11px] text-muted-foreground">
+                   BAP {profile.bap_id.slice(0, 8)}…{profile.bap_id.slice(-4)}
+                 </div>
+               ) : null}
                <div className="mt-1 pb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                  {`Joined ${joinDate.toLocaleDateString('en-US', {
                    month: 'long',

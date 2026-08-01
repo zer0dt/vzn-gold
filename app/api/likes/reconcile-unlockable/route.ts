@@ -1,4 +1,5 @@
-import { createClient } from '@/utils/supabase/server'
+import { getSessionUser } from '@/app/lib/auth/session'
+import { createServiceRoleClient } from '@/utils/supabase/server'
 import { type NextRequest, NextResponse } from 'next/server'
 
 type SpentRow = {
@@ -8,13 +9,8 @@ type SpentRow = {
 
 export async function PATCH(request: NextRequest) {
   try {
-    const supabase = await createClient()
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser()
-
-    if (authError || !user) {
+    const session = await getSessionUser()
+    if (!session) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
     }
 
@@ -38,9 +34,16 @@ export async function PATCH(request: NextRequest) {
       : []
 
     if (normalizedSpentRows.length === 0) {
-      return NextResponse.json({ error: 'No valid spent updates (spent_txid must differ from txid)' }, { status: 400 })
+      return NextResponse.json(
+        {
+          error:
+            'No valid spent updates (spent_txid must differ from txid)',
+        },
+        { status: 400 }
+      )
     }
 
+    const supabase = createServiceRoleClient()
     const updatedSpentTxids: string[] = []
 
     const updateResults = await Promise.all(
@@ -51,7 +54,7 @@ export async function PATCH(request: NextRequest) {
             is_spent: true,
             spent_txid: row.spent_txid.trim(),
           })
-          .eq('user_id', user.id)
+          .eq('user_id', session.id)
           .eq('txid', row.txid.trim())
           .select('txid')
 
@@ -72,6 +75,9 @@ export async function PATCH(request: NextRequest) {
     })
   } catch (error) {
     console.error('Reconcile unlockable likes route error:', error)
-    return NextResponse.json({ error: 'Failed to reconcile unlockable likes' }, { status: 500 })
+    return NextResponse.json(
+      { error: 'Failed to reconcile unlockable likes' },
+      { status: 500 }
+    )
   }
 }

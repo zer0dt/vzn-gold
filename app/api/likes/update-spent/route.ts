@@ -1,15 +1,11 @@
-import { createClient } from '@/utils/supabase/server'
+import { getSessionUser } from '@/app/lib/auth/session'
+import { createServiceRoleClient } from '@/utils/supabase/server'
 import { type NextRequest, NextResponse } from 'next/server'
 
 export async function PATCH(request: NextRequest) {
   try {
-    // Check authentication first
-    const supabase = await createClient()
-    
-    // Get the current user
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-    
-    if (authError || !user) {
+    const session = await getSessionUser()
+    if (!session) {
       return NextResponse.json(
         { error: 'Authentication required' },
         { status: 401 }
@@ -33,20 +29,23 @@ export async function PATCH(request: NextRequest) {
       likeTxid.toLowerCase() === spendTxid.toLowerCase()
     ) {
       return NextResponse.json(
-        { error: 'spent_txid must be the transaction that spent the lock output, not the like txid' },
+        {
+          error:
+            'spent_txid must be the transaction that spent the lock output, not the like txid',
+        },
         { status: 400 }
       )
     }
 
-    // Update the like as spent - only for the authenticated user
+    const supabase = createServiceRoleClient()
     const { data, error } = await supabase
       .from('likes')
-      .update({ 
-        is_spent: true, 
-        spent_txid: spendTxid 
+      .update({
+        is_spent: true,
+        spent_txid: spendTxid,
       })
       .eq('txid', likeTxid)
-      .eq('user_id', user.id) // Only update likes belonging to authenticated user
+      .eq('user_id', session.id)
       .select()
 
     if (error) {
@@ -64,11 +63,10 @@ export async function PATCH(request: NextRequest) {
       )
     }
 
-    return NextResponse.json({ 
-      success: true, 
-      data: data[0] 
+    return NextResponse.json({
+      success: true,
+      data: data[0],
     })
-
   } catch (error) {
     console.error('Failed to update spent like:', error)
     return NextResponse.json(
@@ -76,4 +74,4 @@ export async function PATCH(request: NextRequest) {
       { status: 500 }
     )
   }
-} 
+}

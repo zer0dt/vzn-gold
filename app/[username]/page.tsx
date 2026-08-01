@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { HydrationBoundary, QueryClient, dehydrate } from '@tanstack/react-query'
 
-import { UserProfileClient } from '@/app/components/UserProfileClient' // Import the new client component
+import { UserProfileClient } from '@/app/components/UserProfileClient'
 import { profileQueryKeys } from '@/app/lib/query-keys'
 import { getProfileByUsername } from '@/app/lib/server-loaders/profiles'
 import { fetchProfileFeedPage } from '@/app/lib/supabase/posts'
@@ -27,17 +27,22 @@ export async function generateMetadata({
   const profileName = profile?.username || username
   const title = `${profileName}'s Profile | Bitcoin Social Media`
   const description = `View @${profileName}'s profile on VZN.GOLD — Bitcoin Social Media.`
-  const image = profile?.cover_url || profile?.avatar_url || '/images/opengraph.png'
-  const url = `https://vzn.gold/${profileName}`
+  const fallbackImage =
+    'https://fbx-public.s3.us-east-1.amazonaws.com/vzn-opengraph.png'
+  const image = profile?.cover_url || profile?.avatar_url || fallbackImage
+  const canonical = profile?.bap_id
+    ? `https://vzn.gold/bap/${profile.bap_id}`
+    : `https://vzn.gold/${profileName}`
 
   return {
     title,
     description,
+    alternates: { canonical },
     openGraph: {
       title,
       description,
-      url,
-      images: [image],
+      url: canonical,
+      images: [{ url: image }],
     },
     twitter: {
       card: 'summary_large_image',
@@ -48,22 +53,20 @@ export async function generateMetadata({
   }
 }
 
-
 export default async function UserProfilePage({
-  params
+  params,
 }: {
   params: Promise<{ username: string }>
 }) {
-  const { username } = await params;
+  const { username } = await params
   if (!isValidUsernameSegment(username)) {
     notFound()
   }
 
   const profile = await getProfileByUsername(username)
 
-  // Handle potential fetch error
-   if (!profile) {
-    console.error("Error fetching profile:", username);
+  if (!profile) {
+    console.error('Error fetching profile:', username)
     return (
       <div className="flex flex-col items-center justify-center min-h-[50vh] p-4">
         <h2 className="text-lg font-medium text-muted-foreground">
@@ -96,4 +99,4 @@ export default async function UserProfilePage({
       <UserProfileClient profile={profile} />
     </HydrationBoundary>
   )
-} 
+}
