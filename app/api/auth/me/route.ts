@@ -12,7 +12,7 @@ export async function GET() {
   const { data: profile } = await supabase
     .from('profiles')
     .select(
-      'user_id, username, avatar_url, bap_id, owner_address, payment_address, owner_key_bip38, payment_key_bip38, passkey_credential_id'
+      'user_id, username, avatar_url, bap_id, owner_address, payment_address'
     )
     .eq('user_id', session.id)
     .maybeSingle()

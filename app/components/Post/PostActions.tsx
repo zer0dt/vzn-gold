@@ -287,6 +287,7 @@ export const PostActions = React.memo(
                         const profile = entry.profile;
                         const displayName =
                           profile?.username ||
+                          profile?.bap_id ||
                           (entry.userId
                             ? `..${entry.userId.slice(-6)}`
                             : "Anon");

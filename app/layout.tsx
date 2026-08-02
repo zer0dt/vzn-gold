@@ -104,6 +104,8 @@ export const viewport = {
   initialScale: 1,
   maximumScale: 5,
   userScalable: true,
+  // Required for env(safe-area-inset-*) on notched iPhones / Safari bottom chrome
+  viewportFit: 'cover' as const,
 }
 
 export default async function RootLayout({

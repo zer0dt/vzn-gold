@@ -6,6 +6,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 const GORILLA_CONTENT = 'https://ordinals.gorillapool.io/content'
+const ONESAT_CONTENT = 'https://api.1sat.app/content'
 const OUTPOINT_RE = /^([0-9a-f]{64})_([0-9]{1,4})$/i
 
 function parseOutpoint(outpoint: string): { txid: string; vout: number } | null {
@@ -20,11 +21,34 @@ function isMediaContentType(contentType: string | null): boolean {
   return type.startsWith('image/') || type.startsWith('video/') || type.startsWith('audio/')
 }
 
+async function tryUpstream(
+  url: string,
+  source: string
+): Promise<NextResponse | null> {
+  try {
+    const upstream = await fetch(url, { cache: 'force-cache' })
+    const contentType = upstream.headers.get('content-type')
+    if (upstream.ok && isMediaContentType(contentType) && upstream.body) {
+      return new NextResponse(upstream.body, {
+        status: 200,
+        headers: {
+          'content-type': contentType!,
+          'cache-control': 'public, max-age=86400, stale-while-revalidate=604800',
+          'x-media-source': source,
+        },
+      })
+    }
+  } catch {
+    // try next source
+  }
+  return null
+}
+
 /**
- * Serve post attachments (images/videos) for a `{txid}_{vout}` outpoint.
+ * Serve attachments for a `{txid}_{vout}` outpoint (posts + BAP avatar/cover).
  *
- * Prefers GorillaPool (indexed ordinals). Falls back to extracting the Bitcom B
- * payload from the raw transaction so unconfirmed Twetch media still plays.
+ * Prefers indexed CDNs (GorillaPool / 1Sat). Falls back to extracting Bitcom B
+ * or ordinal inscription bytes from the raw tx so unconfirmed media still loads.
  */
 export async function GET(
   _request: Request,
@@ -37,24 +61,16 @@ export async function GET(
   }
 
   const { txid, vout } = parsed
-  const gorillaURL = `${GORILLA_CONTENT}/${txid}_${vout}`
+  const key = `${txid}_${vout}`
 
-  try {
-    const upstream = await fetch(gorillaURL, { cache: 'force-cache' })
-    const contentType = upstream.headers.get('content-type')
-    if (upstream.ok && isMediaContentType(contentType) && upstream.body) {
-      return new NextResponse(upstream.body, {
-        status: 200,
-        headers: {
-          'content-type': contentType!,
-          'cache-control': 'public, max-age=86400, stale-while-revalidate=604800',
-          'x-media-source': 'gorillapool',
-        },
-      })
-    }
-  } catch {
-    // fall through to raw-tx extract
-  }
+  const fromGorilla = await tryUpstream(
+    `${GORILLA_CONTENT}/${key}`,
+    'gorillapool'
+  )
+  if (fromGorilla) return fromGorilla
+
+  const fromOneSat = await tryUpstream(`${ONESAT_CONTENT}/${key}`, '1sat')
+  if (fromOneSat) return fromOneSat
 
   const extracted = await extractBMediaFromNetwork(txid, vout)
   if (!extracted) {
@@ -77,7 +93,8 @@ export async function GET(
     headers: {
       'content-type': extracted.contentType,
       'cache-control': 'public, max-age=86400, stale-while-revalidate=604800',
-      'x-media-source': 'tx-extract',
+      'x-media-source':
+        extracted.source === 'ordinal' ? 'tx-extract-ord' : 'tx-extract',
     },
   })
 }

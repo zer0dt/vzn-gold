@@ -16,6 +16,8 @@ type VerifyBody = {
   challenge?: unknown
   publicKey?: unknown
   signature?: unknown
+  /** Stable identity-0 address; preferred over signing-key address for profiles. */
+  ownerAddress?: unknown
   paymentAddress?: unknown
   identityPublicKey?: unknown
   bapId?: unknown
@@ -39,6 +41,10 @@ export async function POST(request: Request) {
       typeof body.bapId === 'string' && body.bapId.trim()
         ? body.bapId.trim()
         : null
+    const ownerAddressOverride =
+      typeof body.ownerAddress === 'string' && body.ownerAddress.trim()
+        ? body.ownerAddress.trim()
+        : null
 
     if (!challenge || !publicKeyHex || !signatureB64) {
       return NextResponse.json(
@@ -60,7 +66,9 @@ export async function POST(request: Request) {
       )
     }
 
-    const ownerAddress = publicKey.toAddress()
+    // Prefer explicit identity-0 owner when client sends it; otherwise fall
+    // back to the signing key address (pre-publish wallets use identity-0).
+    const ownerAddress = ownerAddressOverride || publicKey.toAddress()
     const supabase = createServiceRoleClient()
     const profile = await getOrCreateProfileByOwnerAddress(supabase, {
       ownerAddress,

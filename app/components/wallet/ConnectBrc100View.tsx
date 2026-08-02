@@ -9,12 +9,10 @@ import { useWallet } from '@/app/hooks/use-wallet'
 
 type ConnectBrc100ViewProps = {
   onConnected?: () => void
-  onChooseBuiltin?: () => void
 }
 
 export default function ConnectBrc100View({
   onConnected,
-  onChooseBuiltin,
 }: ConnectBrc100ViewProps) {
   const { user, loginWithBrc100Wallet } = useAuth()
   const { connectBrc100, isConnectingBrc100 } = useWallet()
@@ -103,16 +101,6 @@ export default function ConnectBrc100View({
             'Connect BRC-100'
           )}
         </Button>
-        {onChooseBuiltin ? (
-          <Button
-            variant="ghost"
-            onClick={onChooseBuiltin}
-            disabled={busy}
-            className="w-full text-muted-foreground"
-          >
-            Use built-in wallet instead
-          </Button>
-        ) : null}
       </div>
     </div>
   )

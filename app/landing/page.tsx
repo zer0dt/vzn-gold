@@ -377,7 +377,7 @@ function HowItWorks() {
     {
       n: '01',
       title: 'Create a wallet',
-      body: 'Keys are generated locally, encrypted with a passphrase via BIP38, and stored only in your profile blob. Nothing leaves your browser in the clear.',
+      body: 'Connect a BRC-100 wallet (BSV Desktop, Metanet, or similar). Keys stay in your wallet — this app never sees them.',
     },
     {
       n: '02',

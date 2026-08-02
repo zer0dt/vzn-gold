@@ -7,6 +7,8 @@ import { ScrollToTop } from "@/app/components/ScrollToTop"
 import Image from 'next/image' // Import Image component
 import { ArrowLeft, X } from "lucide-react"
 import dynamic from "next/dynamic"
+import { useBapMediaSrc } from '@/app/hooks/use-bap-media-src'
+import { formatProfileDisplayName } from '@/app/lib/display-username'
 import type { Profile } from '@/types'
 
 // Import the BackButton as a client component
@@ -22,6 +24,13 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
   // State for modal
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalImageUrl, setModalImageUrl] = useState<string | null>(null);
+  const fullUsername = profile.username || 'Anonymous User'
+  const shownUsername = formatProfileDisplayName(profile.username, {
+    bapId: profile.bap_id,
+    fallback: fullUsername,
+  })
+  const coverUrl = useBapMediaSrc(profile.cover_url)
+  const avatarUrl = useBapMediaSrc(profile.avatar_url)
 
   const openModal = (imageUrl: string | null) => {
     if (imageUrl) {
@@ -61,7 +70,12 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
             <ArrowLeft className="h-5 w-5" />
           </BackButton>
           <div className="flex-1 flex justify-between items-center">
-            <h1 className="font-vzn-headings text-2xl font-normal tracking-tight">{profile.username || 'Profile'}</h1>
+            <h1
+              className="font-vzn-headings text-2xl font-normal tracking-tight"
+              title={fullUsername}
+            >
+              {profile.username ? shownUsername : 'Profile'}
+            </h1>
           </div>
         </div>
       </div>
@@ -69,15 +83,15 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
       {/* Cover Image */}
       <div className="max-w-2xl mx-auto px-4">
         <div
-          className={`relative w-full h-48 rounded-2xl overflow-hidden border border-border/60 backdrop-blur shadow-[0_0_0_1px_rgba(245,158,11,0.06)] ${profile.cover_url ? 'cursor-pointer' : ''}`}
-          style={profile.cover_url ? {
-            backgroundImage: `url(${profile.cover_url})`,
+          className={`relative w-full h-48 rounded-2xl overflow-hidden border border-border/60 backdrop-blur shadow-[0_0_0_1px_rgba(245,158,11,0.06)] ${coverUrl ? 'cursor-pointer' : ''}`}
+          style={coverUrl ? {
+            backgroundImage: `url(${coverUrl})`,
             backgroundSize: 'cover',
             backgroundPosition: 'center'
           } : {
             background: 'linear-gradient(135deg, rgba(245,158,11,0.18) 0%, rgba(245,158,11,0.06) 50%, rgba(245,158,11,0.02) 100%)'
           }}
-          onClick={() => openModal(profile.cover_url)}
+          onClick={() => openModal(coverUrl)}
         />
       </div>
 
@@ -86,10 +100,10 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
         <div className="px-6 sm:px-6">
           <div className="relative -mt-16">
              {/* Wrap Avatar interaction */}
-             <div className="cursor-pointer inline-block group" onClick={() => openModal(profile.avatar_url)}>
+             <div className="cursor-pointer inline-block group" onClick={() => openModal(avatarUrl)}>
                <Avatar className="h-32 w-32 ring-4 ring-background bg-muted shadow-[0_12px_32px_-12px_rgba(245,158,11,0.35)] transition-transform group-hover:scale-[1.02]">
-                 {profile.avatar_url ? (
-                   <AvatarImage src={profile.avatar_url} alt={profile.username || 'User Avatar'} />
+                 {avatarUrl ? (
+                   <AvatarImage src={avatarUrl} alt={profile.username || 'User Avatar'} />
                  ) : (
                    <>
                      <AvatarImage src="/default-avy.png" alt="Default Avatar" className="transition-opacity duration-200 dark:opacity-0" />
@@ -103,8 +117,11 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
              {/* Username, Badge, and Join Date container */}
              <div className="mt-2">
                <div className="flex items-center gap-1.5">
-                  <div className="font-vzn-headings text-lg font-normal tracking-tight">
-                    {profile.username || 'Anonymous User'}
+                  <div
+                    className="font-vzn-headings text-lg font-normal tracking-tight"
+                    title={fullUsername}
+                  >
+                    {shownUsername}
                   </div>
                   <Image
                     src="/icons/orange-verified.svg" 

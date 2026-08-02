@@ -20,6 +20,7 @@ export {
   clearBrc100FundingIdentity,
   getBrc100FundingIdentity,
   signBrc100FundingInputs,
+  signBrc100LockUnlockScript,
   sweepBrc100FundingToDefault,
   topUpBrc100Funding,
   type Brc100FundingIdentity,
@@ -32,8 +33,10 @@ export {
 export {
   findMintOutputIndexes,
   findMintOutputIndexesFromSdkTx,
+  finalizeBrc100Unlock,
   importMintByTxid,
   internalizeBrc100MintResults,
+  type FinalizeBrc100UnlockParams,
   type ImportMintByTxidResult,
   type InternalizeMintParams,
   type InternalizeMintResult,

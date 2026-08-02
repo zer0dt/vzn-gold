@@ -239,6 +239,34 @@ export async function sweepBrc100FundingToDefault(): Promise<{
   }
 }
 
+async function createBrc100FundingSignature(
+  sighash: Buffer
+): Promise<{ derBuffer: Buffer; pubKey: InstanceType<typeof bsv.PublicKey> }> {
+  const wallet = getBrc100WalletClient()
+  await wallet.connectToSubstrate()
+
+  const identity = await getBrc100FundingIdentity()
+  const pubKey = bsv.PublicKey.fromString(identity.publicKeyHex)
+
+  const { signature } = await wallet.createSignature({
+    protocolID: BRC100_FUNDING_PROTOCOL_ID,
+    keyID: BRC100_FUNDING_KEY_ID,
+    counterparty: 'self',
+    hashToDirectlySign: Array.from(sighash),
+  })
+
+  const derBuffer = Buffer.from(signature)
+  const parsedSignature = bsv.crypto.Signature.fromDER(derBuffer)
+  // Catch a derivation mismatch here rather than as an obscure broadcast rejection.
+  if (!bsv.crypto.ECDSA.verify(sighash, parsedSignature, pubKey)) {
+    throw new Error(
+      'Wallet signature does not match the derived mint-funding key'
+    )
+  }
+
+  return { derBuffer, pubKey }
+}
+
 /**
  * Sign P2PKH funding inputs with the wallet-held key.
  *
@@ -251,13 +279,6 @@ export async function signBrc100FundingInputs(
   inputIndexes: number[]
 ): Promise<void> {
   if (inputIndexes.length === 0) return
-
-  const wallet = getBrc100WalletClient()
-  await wallet.connectToSubstrate()
-
-  const identity = await getBrc100FundingIdentity()
-  const pubKey = bsv.PublicKey.fromString(identity.publicKeyHex)
-  const pubKeyBuffer = pubKey.toBuffer()
 
   for (const inputIndex of inputIndexes) {
     const input = tx.inputs[inputIndex]
@@ -275,27 +296,41 @@ export async function signBrc100FundingInputs(
       satoshisBN
     )
     const sighash = bsv.crypto.Hash.sha256sha256(preimage)
-
-    const { signature } = await wallet.createSignature({
-      protocolID: BRC100_FUNDING_PROTOCOL_ID,
-      keyID: BRC100_FUNDING_KEY_ID,
-      counterparty: 'self',
-      hashToDirectlySign: Array.from(sighash),
-    })
-
-    const derBuffer = Buffer.from(signature)
-    const parsedSignature = bsv.crypto.Signature.fromDER(derBuffer)
-    // Catch a derivation mismatch here rather than as an obscure broadcast rejection.
-    if (!bsv.crypto.ECDSA.verify(sighash, parsedSignature, pubKey)) {
-      throw new Error(
-        `Wallet signature for funding input ${inputIndex} does not match the derived funding key`
-      )
-    }
+    const { derBuffer, pubKey } = await createBrc100FundingSignature(sighash)
 
     input.setScript(
       new bsv.Script()
         .add(Buffer.concat([derBuffer, Buffer.from([SIGHASH_TYPE])]))
-        .add(pubKeyBuffer)
+        .add(pubKey.toBuffer())
     )
   }
+}
+
+/**
+ * Build a lockup unlocking script (sig + pubkey + preimage) using the same
+ * mint-funding key that locked the CLTV output at mint time.
+ */
+export async function signBrc100LockUnlockScript(args: {
+  txHex: string
+  inputIndex: number
+  lockScriptHex: string
+  satoshis: number
+}): Promise<string> {
+  const tx = new bsv.Transaction(args.txHex)
+  const scriptCode = bsv.Script.fromHex(args.lockScriptHex)
+  const value = new bsv.crypto.BN(args.satoshis)
+  const preimage = bsv.Transaction.Sighash.sighashPreimage(
+    tx,
+    SIGHASH_TYPE,
+    args.inputIndex,
+    scriptCode,
+    value
+  )
+  const sighash = bsv.crypto.Hash.sha256sha256(preimage)
+  const { derBuffer, pubKey } = await createBrc100FundingSignature(sighash)
+  const sigWithType = Buffer.concat([derBuffer, Buffer.from([SIGHASH_TYPE])])
+
+  return bsv.Script.fromASM(
+    `${sigWithType.toString('hex')} ${pubKey.toHex()} ${preimage.toString('hex')}`
+  ).toHex()
 }

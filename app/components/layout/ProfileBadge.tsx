@@ -1,6 +1,11 @@
 "use client"
 
 import Image from "next/image"
+import {
+  formatProfileDisplayName,
+  isBapIdLikeUsername,
+} from "@/app/lib/display-username"
+import { useBapMediaSrc } from "@/app/hooks/use-bap-media-src"
 import { shortenAddress } from "@/app/lib/overlay/address"
 
 type ProfileBadgeProps = {
@@ -12,12 +17,13 @@ type ProfileBadgeProps = {
   onNavigateProfile: () => void
 }
 
-/** True when the label is (or looks like) a wallet address / default key, not a chosen username. */
+/** True when the label is (or looks like) a wallet address, not a chosen username. */
 function isAddressLikeLabel(value: string): boolean {
   const trimmed = value.trim()
   if (!trimmed) return false
+  if (isBapIdLikeUsername(trimmed)) return false
   // Full or truncated P2PKH / CashAddr-style identifiers
-  if (/^[13][a-km-zA-HJ-NP-Z1-9]{8,}/.test(trimmed)) return true
+  if (/^[13][a-km-zA-HJ-NP-Z1-9]{20,}/.test(trimmed)) return true
   if (/^1[a-zA-Z0-9]{4,}[.…]+[a-zA-Z0-9]{2,}$/.test(trimmed)) return true
   return false
 }
@@ -25,22 +31,28 @@ function isAddressLikeLabel(value: string): boolean {
 function resolveBadgeLabel(
   profileUsername: string | null,
   fallbackUsername: string
-): { label: string; isAddress: boolean } {
+): { label: string; fullLabel: string } {
   const candidate = (profileUsername || fallbackUsername || "User").trim()
   if (!candidate) {
-    return { label: "User", isAddress: false }
+    return { label: "User", fullLabel: "User" }
+  }
+
+  if (isBapIdLikeUsername(candidate)) {
+    return {
+      label: formatProfileDisplayName(candidate),
+      fullLabel: candidate,
+    }
   }
 
   if (isAddressLikeLabel(candidate)) {
-    // Re-shorten from a full address when possible; keep already-short labels tidy.
     const label =
       candidate.length > 16 || !/[.…]/.test(candidate)
         ? shortenAddress(candidate)
         : candidate.replace(/\.{2,}/g, "…").replace(/…+/g, "…")
-    return { label, isAddress: true }
+    return { label, fullLabel: candidate }
   }
 
-  return { label: candidate, isAddress: false }
+  return { label: candidate, fullLabel: candidate }
 }
 
 export default function ProfileBadge({
@@ -53,7 +65,8 @@ export default function ProfileBadge({
 }: ProfileBadgeProps) {
   if (isAuthLoading) return null
 
-  const { label, isAddress } = resolveBadgeLabel(profileUsername, fallbackUsername)
+  const { label, fullLabel } = resolveBadgeLabel(profileUsername, fallbackUsername)
+  const avatarSrc = useBapMediaSrc(profileAvatarUrl)
 
   return (
     <div className="px-3 py-2 mb-4">
@@ -71,18 +84,19 @@ export default function ProfileBadge({
             type="button"
             className="inline-flex items-center gap-2.5 rounded-full border-2 border-amber-400 px-3 py-1.5 cursor-pointer transition-colors hover:bg-amber-400/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
             onClick={onNavigateProfile}
-            title={isAddress ? fallbackUsername || profileUsername || label : label}
+            title={fullLabel}
           >
             <div className="relative w-10 h-10 flex-shrink-0 rounded-full overflow-hidden ring-1 ring-border bg-muted">
-              {profileAvatarUrl ? (
+              {avatarSrc ? (
                 <Image
-                  src={profileAvatarUrl}
+                  src={avatarSrc}
                   alt={label}
                   fill
                   sizes="40px"
                   className="object-cover"
                   loading="lazy"
                   fetchPriority="low"
+                  unoptimized
                 />
               ) : (
                 <Image
@@ -96,13 +110,7 @@ export default function ProfileBadge({
                 />
               )}
             </div>
-            <span
-              className={
-                isAddress
-                  ? "font-mono text-[13px] tabular-nums tracking-tight text-foreground/90 whitespace-nowrap"
-                  : "font-vzn-headings text-base font-normal tracking-tight truncate max-w-[140px]"
-              }
-            >
+            <span className="font-vzn-headings text-sm font-normal tracking-tight whitespace-nowrap">
               {label}
             </span>
             <Image

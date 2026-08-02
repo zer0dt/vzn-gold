@@ -1,5 +1,4 @@
 import { bsv, PubKeyHash, toByteString, TestWallet, type MethodCallOptions } from 'scrypt-ts';
-import { PrivateKey, Hash } from '@bsv/sdk';
 import { LockLikeMintBSV21Parallel } from '@/src/contracts/LockLikeMintBSV21Parallel';
 import type { Post as PostType } from '@/types';
 import { syncLikeAcrossPostCaches, type HydratedPost } from '@/app/lib/supabase/posts';
@@ -286,12 +285,7 @@ export async function handleConfirmLockAction(params: {
     walletAddress: senderWalletAddress,
     ownerAddress: senderOwnerAddress,
     isWalletReady,
-    walletMode,
   } = walletContext || {};
-  const ownerKey = typeof window !== 'undefined' ? window.sessionStorage.getItem('ownerKey') : null;
-  const paymentKey = typeof window !== 'undefined' ? window.sessionStorage.getItem('walletKey') : null;
-  const isBrc100 = walletMode === 'brc100' ||
-    (typeof window !== 'undefined' && window.sessionStorage.getItem('walletMode') === 'brc100');
 
   if (!user) {
     toast({
@@ -303,11 +297,11 @@ export async function handleConfirmLockAction(params: {
     return null;
   }
 
-  if (!senderWalletAddress || (!isBrc100 && !ownerKey) || (isBrc100 && !senderOwnerAddress)) {
+  if (!senderWalletAddress || !senderOwnerAddress) {
     toast({
       variant: 'destructive',
       title: 'Basket Setup Required',
-      description: 'Wallet setup is incomplete. Please set up or connect your wallet first.',
+      description: 'Wallet setup is incomplete. Please connect your BRC-100 wallet first.',
       duration: 3000,
     });
     return null;
@@ -589,33 +583,15 @@ export async function handleConfirmLockAction(params: {
     const nextContractOutputIndex =
       latestContract.supply - latestContract.calculateReward(lockAmount) > BigInt(0) ? 0 : undefined;
 
-    // Both wallet modes build and fund the tx here. Only the funding-input
-    // signature differs: builtin signs with a local WIF, BRC-100 asks the
-    // wallet for a signature over the same sighash.
-    if (!isBrc100 && !paymentKey) {
-      throw new Error('Wallet key not found');
-    }
-
     // scrypt-ts needs a connected signer to build unlocking scripts; the mint
     // method is preimage-based, so a throwaway key is enough for BRC-100.
-    const signerKey = isBrc100
-      ? bsv.PrivateKey.fromRandom()
-      : bsv.PrivateKey.fromWIF(paymentKey!);
+    const signerKey = bsv.PrivateKey.fromRandom();
     await latestContract.connect(new TestWallet(signerKey, new LocalSigningProvider()));
 
-    let payPkhHex: string;
-    let ownerPkhHex: string;
-    if (isBrc100) {
-      const { pkhHexFromAddress } = await import('@/app/lib/brc100/mint');
-      // walletAddress is the derived BRC-100 funding address.
-      payPkhHex = pkhHexFromAddress(senderWalletAddress);
-      ownerPkhHex = pkhHexFromAddress(senderOwnerAddress || senderWalletAddress);
-    } else {
-      const payPub = PrivateKey.fromWif(paymentKey!).toPublicKey();
-      payPkhHex = Buffer.from(Hash.hash160(payPub.toDER())).toString('hex');
-      const ownerPub = PrivateKey.fromWif(ownerKey!).toPublicKey();
-      ownerPkhHex = Buffer.from(Hash.hash160(ownerPub.toDER())).toString('hex');
-    }
+    const { pkhHexFromAddress } = await import('@/app/lib/brc100/mint');
+    // walletAddress is the derived BRC-100 funding address.
+    const payPkhHex = pkhHexFromAddress(senderWalletAddress);
+    const ownerPkhHex = pkhHexFromAddress(senderOwnerAddress || senderWalletAddress);
 
     // lockPkh receives the locked satoshis, rewardPkh the minted VZN.
     const lockPkh = PubKeyHash(toByteString(payPkhHex));
@@ -679,9 +655,7 @@ export async function handleConfirmLockAction(params: {
         toast({
           variant: 'destructive',
           title: 'Insufficient Funds',
-          description: isBrc100
-            ? 'No payment UTXOs found. Open Wallet → Prepare UTXOs, then try again.'
-            : 'No fresh funding UTXOs were found for your wallet. Please wait for confirmation or fund it and try again.',
+          description: 'No payment UTXOs found. Open Wallet → Prepare UTXOs, then try again.',
           duration: 4000,
         });
         return null;
@@ -781,16 +755,12 @@ export async function handleConfirmLockAction(params: {
 
     const tSign0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (fundingAdded) {
-      if (isBrc100) {
-        // Input 0 is the contract; the rest are funding inputs the wallet owns.
-        const { signBrc100FundingInputs } = await import('@/app/lib/brc100/funding');
-        const fundingInputIndexes = builtTx.inputs
-          .map((_: unknown, index: number) => index)
-          .filter((index: number) => index !== 0);
-        await signBrc100FundingInputs(builtTx, fundingInputIndexes);
-      } else {
-        builtTx.sign(bsv.PrivateKey.fromWIF(paymentKey!));
-      }
+      // Input 0 is the contract; the rest are funding inputs the wallet owns.
+      const { signBrc100FundingInputs } = await import('@/app/lib/brc100/funding');
+      const fundingInputIndexes = builtTx.inputs
+        .map((_: unknown, index: number) => index)
+        .filter((index: number) => index !== 0);
+      await signBrc100FundingInputs(builtTx, fundingInputIndexes);
     }
     const tSign1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
@@ -982,7 +952,7 @@ export async function handleConfirmLockAction(params: {
       }
 
       // Track change + lockup in the BRC-100 wallet baskets; drop spent funding outs.
-      if (isBrc100) {
+      {
         try {
           const {
             findMintOutputIndexes,

@@ -1,8 +1,7 @@
 'use client'
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
-import { cleanupOldPasskeyTestData, installTempPasswordLifecycleGuards } from '@/app/lib/passkeys'
+import { useState } from 'react'
 import { BlockHeightProvider } from '@/app/contexts/BlockHeightContext'
 
 // Combined providers component
@@ -26,11 +25,6 @@ export function Providers({
     },
   }))
 
-  useEffect(() => {
-    cleanupOldPasskeyTestData()
-    return installTempPasswordLifecycleGuards()
-  }, [])
-
   return (
     <QueryClientProvider client={queryClient}>
       <BlockHeightProvider initialBlockHeight={initialBlockHeight}>
@@ -38,4 +32,4 @@ export function Providers({
       </BlockHeightProvider>
     </QueryClientProvider>
   )
-} 
+}

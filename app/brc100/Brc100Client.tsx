@@ -282,7 +282,6 @@ export default function Brc100Client() {
   const { blockHeight } = useBlockHeightContext()
   const {
     isWalletInitialized,
-    walletMode,
     isConnectingBrc100,
     isRestoringBrc100,
     connectBrc100,
@@ -296,11 +295,6 @@ export default function Brc100Client() {
   const [error, setError] = useState<string | null>(null)
   const [importTxid, setImportTxid] = useState('')
   const [isImporting, setIsImporting] = useState(false)
-
-  const isBrc100 =
-    walletMode === 'brc100' ||
-    (typeof window !== 'undefined' &&
-      window.sessionStorage.getItem('walletMode') === 'brc100')
 
   const loadBaskets = useCallback(async () => {
     setIsLoading(true)
@@ -331,10 +325,10 @@ export default function Brc100Client() {
   }, [])
 
   useEffect(() => {
-    if (isWalletInitialized && isBrc100) {
+    if (isWalletInitialized) {
       void loadBaskets()
     }
-  }, [isWalletInitialized, isBrc100, loadBaskets])
+  }, [isWalletInitialized, loadBaskets])
 
   const copy = (text: string, label: string) => {
     void navigator.clipboard.writeText(text).then(() => {
@@ -396,7 +390,7 @@ export default function Brc100Client() {
     )
   }
 
-  if (!isWalletInitialized || !isBrc100) {
+  if (!isWalletInitialized) {
     return (
       <Card className="w-full rounded-2xl border-border/60 bg-background/60 backdrop-blur shadow-none">
         <CardContent className="flex flex-col items-center gap-4 py-10 text-center">

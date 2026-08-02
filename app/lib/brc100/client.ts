@@ -204,9 +204,12 @@ function wrapWalletForRemotePModules(wallet: WalletClient): WalletClient {
 export function getWalletMode(): WalletMode | null {
   if (typeof window === 'undefined') return null
   const sessionMode = sessionStorage.getItem(WALLET_MODE_STORAGE_KEY)
-  if (sessionMode === 'builtin' || sessionMode === 'brc100') return sessionMode
+  if (sessionMode === 'brc100') return sessionMode
   const localMode = localStorage.getItem(WALLET_MODE_LOCAL_STORAGE_KEY)
-  if (localMode === 'builtin' || localMode === 'brc100') return localMode
+  if (localMode === 'brc100') return localMode
+  // Drop legacy builtin preference if present.
+  if (sessionMode === 'builtin') sessionStorage.removeItem(WALLET_MODE_STORAGE_KEY)
+  if (localMode === 'builtin') localStorage.removeItem(WALLET_MODE_LOCAL_STORAGE_KEY)
   return null
 }
 
@@ -293,7 +296,7 @@ export async function connectBrc100Wallet(): Promise<Brc100Connection> {
     sessionStorage.setItem(BRC100_IDENTITY_PUBKEY_KEY, identityPublicKey)
     sessionStorage.setItem('ownerAddress', ownerAddress)
     sessionStorage.setItem('walletAddress', paymentAddress)
-    // Clear WIF keys so builtin paths cannot accidentally use stale secrets.
+    // Clear any stale local WIF secrets from older app versions.
     sessionStorage.removeItem('ownerKey')
     sessionStorage.removeItem('walletKey')
     sessionStorage.setItem('ownerPublicKey', bapPublicKey)

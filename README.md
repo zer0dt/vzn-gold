@@ -217,110 +217,50 @@ The app uses `NEXT_PUBLIC_LLM21_ORIGIN_ID` to:
 
 ## Wallet Security Model
 
-The app uses a two-key wallet model:
+`VZN.gold` is a BRC-100 app. Private keys stay in the user’s BRC-100 wallet (BSV Desktop, Metanet, or similar). This app never stores or encrypts WIFs.
 
-- `owner` key: signs posts and receives ownership-oriented outputs
-- `payment` key: funds transactions and is the key used for lock and unlock spending
+The app uses two **derived addresses** from the connected wallet:
 
-The first-time wallet flow is:
+- `owner` address: BAP identity key used for AIP signing and ownership-oriented outputs
+- `payment` / mint-funding address: derived funding key used to prepare LockLikeMint UTXOs and unlock locks
 
-1. The browser generates both private keys locally.
-2. The user chooses one password for both keys.
-3. Both WIFs are encrypted client-side with BIP38.
-4. Only the encrypted strings and derived addresses are saved to the user `profiles` row.
-5. The raw WIFs are restored into browser `sessionStorage` for the active session.
+Connect flow:
 
-`BIP38` encrypts Bitcoin and other cryptocurrency private keys with a passphrase. It makes brute-force attacks more expensive than plain password-wrapped key storage. The encrypted key blobs can stay stored until the user unlocks them locally.
-
-Reference: [BIP-38 specification](https://github.com/bitcoin/bips/blob/master/bip-0038.mediawiki).
+1. User authenticates with a BRC-100 wallet (challenge + BAP signature → httpOnly session cookie).
+2. The app resolves owner and funding addresses via the wallet substrate.
+3. Only those public addresses are saved on the user `profiles` row.
+4. Signing uses BRC-100 `createSignature` / `createAction` — keys never leave the wallet.
 
 The trust boundary is:
 
-- the server stores `owner_key_bip38` and `payment_key_bip38`
-- the server does not decrypt wallet keys
-- decryption happens in the browser after the user enters the wallet password
-- active raw keys exist only in the unlocked browser session
+- the server stores `owner_address` and `payment_address` (public)
+- the server never receives private keys
+- the BRC-100 wallet is the sole key custodian
 
-**CRITICAL:** If the user loses the BIP38 password, there is no recovery path in the app. There is no server-side backdoor. The wallet cannot be decrypted again. In that case, the wallet and any assets controlled by those keys are lost.
+Browser `sessionStorage` may hold addresses and wallet mode for the active tab so UI can reconnect after refresh. Logging out clears that session state.
 
-Today the BIP38 flow uses:
+## App Login And Wallet Connect
 
-- two encrypted profile fields: `profiles.owner_key_bip38` and `profiles.payment_key_bip38`
-- one password that protects both keys
-- client-side BIP38 scrypt parameters `N=16384`, `r=8`, `p=8`
-- local session restore after decryption so later wallet actions can sign and spend
-
-When the wallet is unlocked, the app writes the active wallet material into browser `sessionStorage`. That includes the current addresses and raw WIFs needed for signing and spending. `sessionStorage` is scoped to the browser session:
-
-- it is available only to the current browser tab or session after unlock
-- if that tab or browser session is closed, the unlocked wallet state is gone
-- reopening the app after that means the user must unlock the wallet again
-- it is used by normal wallet actions, post signing, lock creation, and vault unlocks
-- it is not the durable backup of the wallet. The durable copy is the BIP38-encrypted data in the user profile
-- logging out clears the active wallet keys from the session
-
-`sessionStorage` is the temporary hot wallet layer for an unlocked session. BIP38 in the profile is the long-lived encrypted storage layer.
-
-BIP38 is the real wallet protection layer. Supabase stores the encrypted blobs. The browser restores usable WIFs only after a successful unlock.
-
-## App Login And Wallet Unlock
-
-These are two separate systems in `VZN.gold`.
-
-**App login is not wallet unlock.**
-
-- app login proves who the user is to `VZN.gold`
-- wallet unlock gives the browser access to the user keys for the current session
-- a user can be logged in and still have a locked wallet
+Login and wallet connect are the same BRC-100 path in `VZN.gold`.
 
 ### App login
 
-Primary app login is standard Supabase email and password:
+Primary login is BRC-100 wallet auth:
 
-- sign up uses Supabase Auth
-- if email confirmation is enabled, the user completes signup through `/api/auth/callback`
-- authenticated pages then rely on Supabase session cookies and normal Supabase session state
-- app login grants access to the user account, profile row, and authenticated app routes
+- `GET /api/auth/challenge` issues a nonce
+- the wallet signs a BAP identity challenge
+- `POST /api/auth/verify` validates the signature and sets an httpOnly session cookie
+- authenticated pages rely on that session; profiles are keyed by `bap_id` / `owner_address`
 
-### App login passkeys
+### Wallet connect
 
-The app also offers a quick sign-in helper after a successful password login or signup.
+After login (or on `/wallet` / basket), the app reconnects to the BRC-100 substrate to restore addresses and permissions for mint funding, AIP signing, and vault unlocks.
 
-That helper:
+Posts and replies:
 
-- creates a WebAuthn credential in the browser
-- stores the user email plus an AES-encrypted copy of the Supabase password in browser `localStorage`
-- later uses the passkey to recover that stored password
-- then calls normal `supabase.auth.signInWithPassword(...)`
-
-The current app-login passkey flow is not true server-side passwordless authentication. It is a local-device shortcut that replays the normal Supabase password login.
-
-### Wallet unlock
-
-Wallet unlock is a separate step from app login:
-
-- the wallet keys remain protected by BIP38 in `profiles.owner_key_bip38` and `profiles.payment_key_bip38`
-- entering the wallet password does not log in the user. It decrypts the wallet keys locally in the browser
-- once decrypted, the wallet becomes active in `sessionStorage` for signing, posting, lock creation, and vault unlocks
-- if the user closes the tab or session, or logs out, the wallet must be unlocked again
-
-Posts and replies are a hybrid case:
-
-- the user unlocked `owner` key signs posts and replies. That proves authorship
+- the user’s BRC-100 BAP key AIP-signs posts and replies (authorship)
 - the server-side `APP_PAYMENT_KEY` pays to broadcast those post and reply transactions because they are cheap enough for the app to subsidize
-- a user still needs an unlocked wallet to post or reply even when the app covers transaction payment
-
-### Wallet unlock passkeys
-
-Wallet passkeys are separate from app login:
-
-- the wallet passkey stores only the wallet BIP38 password locally on the device
-- that stored password is encrypted locally before it is saved
-- the passkey layer protects an encrypted wallet-unlock secret, not raw private keys
-- later the passkey retrieves that stored password
-- the browser then fetches `owner_key_bip38` and `payment_key_bip38` from the profile and decrypts them locally
-
-Wallet passkeys do not replace BIP38. They are a convenience layer for unlocking the BIP38-protected wallet without typing the password each time on the same device.
+- a connected BRC-100 wallet is required to post or reply even when the app covers transaction payment
 
 ## Lock Storage And Vault
 
@@ -393,10 +333,10 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  profile[profilesRow] --> bip38Keys[BIP38EncryptedWalletKeys]
-  user[User] --> unlock[UnlockWalletWithPasswordOrWalletPasskey]
-  bip38Keys --> unlock
-  unlock --> session[sessionStorageUnlockedWallet]
+  user[User] --> brc100[BRC100Wallet]
+  brc100 --> login[ChallengeVerifySession]
+  login --> profile[profilesRowAddresses]
+  brc100 --> session[sessionStorageAddresses]
   session --> post[PostAndLikeActions]
   post --> mint[LockLikeMintParallelTransaction]
   mint --> overlay[OverlayMinterPool]
@@ -417,9 +357,9 @@ flowchart TD
 
 ### Supabase
 
-- Supabase Auth handles email and password login and session state
+- BRC-100 wallet challenge/verify issues the app session cookie
 - Supabase stores profiles, posts, replies, likes, and cache-related app data
-- profile rows also hold wallet-linked metadata such as addresses and BIP38-encrypted keys
+- profile rows hold wallet-linked public addresses (`owner_address`, `payment_address`)
 
 ### On-chain services
 
@@ -438,7 +378,7 @@ The schema lives in `supabase-schema.sql`.
 
 Main tables:
 
-- `profiles`: user row plus wallet-related metadata such as `owner_address`, `payment_address`, `owner_key_bip38`, and `payment_key_bip38`
+- `profiles`: user row plus wallet-related metadata such as `owner_address` and `payment_address`
 - `posts`: feed posts
 - `likes`: app-level record of successful lock-like transactions and vault state, but not the on-chain source of truth for the lock itself
 - `replies`: replies to posts
@@ -466,15 +406,9 @@ Create a Supabase project and collect:
 
 Run `supabase-schema.sql` in the Supabase SQL editor.
 
-### 4. Enable auth
+### 4. Auth
 
-In Supabase Authentication settings:
-
-1. Enable Email auth.
-
-This repository currently uses Supabase email and password auth. If you enable email confirmation in Supabase, signup completes through `/api/auth/callback`.
-
-**Forgot-password and reset-password flows are still not implemented in the app.**
+App login is BRC-100 wallet challenge/verify (httpOnly session cookie). Supabase is used for profile/data storage, not email/password Auth for end users.
 
 ### 5. Create `.env.local`
 
@@ -516,9 +450,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Security Caveats
 
-- Losing the BIP38 password means the encrypted wallet cannot be decrypted.
-- Raw private keys are intended to exist only in the active browser session after unlock.
-- Current passkeys are local-device helpers, not a full server-side passwordless WebAuthn system.
+- Private keys never leave the user’s BRC-100 wallet; losing wallet access is outside this app’s recovery scope.
 - On-chain unlock success and Supabase mirror updates can temporarily diverge if the transaction broadcasts but a later DB update fails.
 
 ## Mental Model

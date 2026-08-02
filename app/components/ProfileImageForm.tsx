@@ -4,6 +4,7 @@ import { Camera, Loader2, X } from 'lucide-react'
 import { Avatar, AvatarImage, AvatarFallback } from "@/app/components/ui/avatar"
 import { toast } from "@/app/hooks/use-toast"
 import { useState } from 'react'
+import { useBapMediaSrc } from '@/app/hooks/use-bap-media-src'
 import { cn } from '@/app/lib/utils'
 import { useWallet } from '@/app/hooks/use-wallet'
 
@@ -20,6 +21,7 @@ export function ProfileImageForm({ type, currentUrl, action, className }: Profil
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const isAvatar = type === 'avatar'
   const { fetchProfileAddresses } = useWallet()
+  const resolvedCurrentUrl = useBapMediaSrc(currentUrl)
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -99,8 +101,11 @@ export function ProfileImageForm({ type, currentUrl, action, className }: Profil
                   </div>
                 )}
                 <Avatar className={cn("relative ring-1 ring-border/60 bg-muted transition-[box-shadow,ring] group-hover:ring-amber-400/50", className)}>
-                  {previewUrl || currentUrl ? (
-                    <AvatarImage src={(previewUrl || currentUrl) ?? undefined} alt="Profile" />
+                  {previewUrl || resolvedCurrentUrl ? (
+                    <AvatarImage
+                      src={(previewUrl || resolvedCurrentUrl) ?? undefined}
+                      alt="Profile"
+                    />
                   ) : (
                     <>
                       <AvatarImage src="/default-avy.png" alt="Default Avatar" className="transition-opacity duration-200 dark:opacity-0" />

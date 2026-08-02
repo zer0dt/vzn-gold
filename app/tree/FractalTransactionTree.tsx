@@ -8,8 +8,7 @@ import {
   zoomIdentity,
   type ZoomBehavior,
 } from 'd3'
-import { ExternalLink, Heart, Maximize2, Minus, MousePointer2, Plus } from 'lucide-react'
-import Link from 'next/link'
+import { ExternalLink, Maximize2, Minus, MousePointer2, Plus } from 'lucide-react'
 import {
   type CSSProperties,
   useCallback,
@@ -21,7 +20,7 @@ import {
 } from 'react'
 
 import { wocTxUrl } from '@/app/lib/explorer'
-import type { BranchLike, MintTreeResponse, MinterOutput } from './types'
+import type { MintTreeResponse, MinterOutput } from './types'
 
 type Branch = {
   id: string
@@ -61,11 +60,9 @@ function branchStroke(branch: Branch, highlighted: boolean, realtime: boolean): 
 
 function BranchDetailCard({
   branch,
-  likes,
   pinned = false,
 }: {
   branch: Branch
-  likes: BranchLike[]
   pinned?: boolean
 }) {
   return (
@@ -91,39 +88,10 @@ function BranchDetailCard({
             {shortTxid(branch.txid)}:{branch.outputIndex}
           </span>
         )}
-        {(branch.genesis || branch.live) && (
-          <span className="ml-auto text-muted-foreground">
-            {branch.genesis ? 'Genesis' : 'Live'}
-          </span>
-        )}
+        <span className="ml-auto text-muted-foreground">
+          {branch.genesis ? 'Genesis' : branch.live ? 'Live' : 'Spent'}
+        </span>
       </div>
-
-      {likes.length > 0 ? (
-        <div className="mt-2 space-y-2 border-t border-border pt-2">
-          {likes.map((like) => (
-            <div
-              key={like.likeTxid}
-              className="flex items-center gap-2 text-xs"
-            >
-              <Heart className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-              <span className="shrink-0 text-muted-foreground">Spent to like</span>
-              {pinned ? (
-                <Link
-                  href={`/tx/${like.postTxid}`}
-                  className="min-w-0 font-mono hover:underline"
-                  title={like.postTxid}
-                >
-                  {shortTxid(like.postTxid)}
-                </Link>
-              ) : (
-                <span className="min-w-0 font-mono" title={like.postTxid}>
-                  {shortTxid(like.postTxid)}
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
-      ) : null}
     </div>
   )
 }
@@ -225,8 +193,6 @@ export default function FractalTransactionTree({
     pinned: boolean
   } | null>(null)
   const layout = useMemo(() => buildFractal(tree), [tree])
-  const likesByBranchId = tree.likesByBranchId ?? {}
-
   const fitTree = useCallback(() => {
     const svg = svgRef.current
     const behavior = zoomRef.current
@@ -402,8 +368,9 @@ export default function FractalTransactionTree({
           {layout.branches.map((branch) => {
             const isSelected = card?.pinned === true && card.branch.id === branch.id
             const highlighted = card?.branch.id === branch.id
-            const realtime = realtimeTxids?.has(branch.txid) === true
-            const likes = likesByBranchId[branch.id] ?? []
+            const realtime =
+              realtimeTxids?.has(branch.txid) === true ||
+              realtimeTxids?.has(branch.txid.toLowerCase()) === true
             const stroke = branchStroke(branch, highlighted, realtime)
 
             return (
@@ -412,7 +379,7 @@ export default function FractalTransactionTree({
                 className="cursor-pointer"
                 role="button"
                 tabIndex={0}
-                aria-label={`${branch.genesis ? 'Genesis' : branch.live ? 'Live minter' : 'Spent minter'} output ${branch.txid}:${branch.outputIndex}${likes.length ? `, ${likes.length} linked post(s)` : ''}`}
+                aria-label={`${branch.genesis ? 'Genesis' : branch.live ? 'Live minter' : 'Spent minter'} output ${branch.txid}:${branch.outputIndex}`}
                 aria-pressed={isSelected}
                 onClick={(event) => {
                   event.stopPropagation()
@@ -492,11 +459,7 @@ export default function FractalTransactionTree({
           role={card.pinned ? 'dialog' : undefined}
           aria-label={card.pinned ? 'Branch details' : undefined}
         >
-          <BranchDetailCard
-            branch={card.branch}
-            likes={likesByBranchId[card.branch.id] ?? []}
-            pinned={card.pinned}
-          />
+          <BranchDetailCard branch={card.branch} pinned={card.pinned} />
         </div>
       )}
 

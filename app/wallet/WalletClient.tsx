@@ -14,21 +14,11 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle
 } from "@/app/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs";
 import dynamic from 'next/dynamic';
-import { Fingerprint } from 'lucide-react';
-import {
-  isPasskeyAvailable,
-  hasWalletPasskey,
-  createWalletPasskey,
-  hasTempPassword,
-  retrieveTempPassword,
-  clearTempPassword
-} from '@/app/lib/passkeys';
 import { useVznContractConfig } from '@/app/hooks/use-vzn-contract-config';
 import {
   MAX_MINT_FUNDING_SPLIT_COUNT,
@@ -40,18 +30,6 @@ import {
 const BackButton = dynamic(() => import('@/app/components/BackButton'), { 
   loading: () => <div className="w-9 h-9"></div>
 });
-const CreateEncryptedKeysView = dynamic(
-  () => import('@/app/components/wallet/CreateEncryptedKeysView'),
-  { loading: () => <div className="py-6" /> }
-);
-const UnlockEncryptedKeysView = dynamic(
-  () => import('@/app/components/wallet/UnlockEncryptedKeysView'),
-  { loading: () => <div className="py-6" /> }
-);
-const WalletChooserView = dynamic(
-  () => import('@/app/components/wallet/WalletChooserView'),
-  { loading: () => <div className="py-6" /> }
-);
 const ConnectBrc100View = dynamic(
   () => import('@/app/components/wallet/ConnectBrc100View'),
   { loading: () => <div className="py-6" /> }
@@ -74,13 +52,10 @@ export default function WalletPage() {
 
   const {
     isWalletInitialized,
-    walletMode,
     ownerAddress,
     walletAddress,
     profileOwnerAddress,
     profilePaymentAddress,
-    profileOwnerKeyBip38,
-    profilePaymentKeyBip38,
     walletBalance,
     confirmedBalance,
     unconfirmedTxs,
@@ -90,7 +65,6 @@ export default function WalletPage() {
     fetchProfileAddresses,
     copyToClipboard,
     calculateUSDValue,
-    backupWallet,
     fetchDetailedBalance,
     isFetchingBalance,
     sendTransaction,
@@ -98,9 +72,6 @@ export default function WalletPage() {
     sweepMintFundingToDefault,
     isSending,
   } = useWallet();
-
-  // Default to BRC-100 — app login is wallet-native now.
-  const [setupPath, setSetupPath] = useState<'chooser' | 'builtin' | 'brc100'>('brc100');
 
   // --- State for Send BSV Dialog ---
   const [isSendDialogOpen, setIsSendDialogOpen] = useState(false);
@@ -140,7 +111,7 @@ export default function WalletPage() {
   } = useVznContractConfig(isPrepareMintDialogOpen);
 
   useEffect(() => {
-    if (!isPrepareMintDialogOpen || walletMode !== 'brc100') {
+    if (!isPrepareMintDialogOpen) {
       return;
     }
     let cancelled = false;
@@ -160,14 +131,13 @@ export default function WalletPage() {
     return () => {
       cancelled = true;
     };
-  }, [isPrepareMintDialogOpen, walletMode]);
+  }, [isPrepareMintDialogOpen]);
 
   const mintOutputSatoshis =
     typeof contractSats === 'number' && contractSats > 0
       ? mintFundingOutputSatoshis(contractSats)
       : null;
-  const prepareSourceBalance =
-    walletMode === 'brc100' ? brc100SourceBalance : walletBalance;
+  const prepareSourceBalance = brc100SourceBalance;
   const maxMintSplits =
     mintOutputSatoshis !== null
       ? Math.min(
@@ -195,11 +165,6 @@ export default function WalletPage() {
   // --- State for VZN token balance ---
   const [vznBalance, setVznBalance] = useState<number>(0);
   const [isFetchingVznBalance, setIsFetchingVznBalance] = useState(false);
-
-  // --- State for Wallet Passkey Save Prompt ---
-  const [showWalletPasskeyPrompt, setShowWalletPasskeyPrompt] = useState(false);
-  const [isSavingWalletPasskey, setIsSavingWalletPasskey] = useState(false);
-  const [walletPasskeyChecked, setWalletPasskeyChecked] = useState(false);
 
   // --- Function to fetch VZN balance ---
   const fetchVznBalance = useCallback(async () => {
@@ -262,116 +227,12 @@ export default function WalletPage() {
 
 
 
-  // Check if we should show wallet passkey save prompt after unlock
-  useEffect(() => {
-    // Only check once when wallet becomes initialized
-    if (isWalletInitialized && profileOwnerAddress && !walletPasskeyChecked) {
-      setWalletPasskeyChecked(true);
-      
-      // Check if:
-      // 1. There's a stored password (confirms this is a fresh unlock, not page reload)
-      // 2. Passkeys are supported
-      // 3. No passkey exists for this wallet
-      const hasStoredPassword = hasTempPassword();
-      
-      if (hasStoredPassword && isPasskeyAvailable() && !hasWalletPasskey(profileOwnerAddress)) {
-        // Small delay to let the page settle after unlock
-        setTimeout(() => {
-          setShowWalletPasskeyPrompt(true);
-        }, 500);
-      } else if (hasStoredPassword) {
-        // Clean up stored password if we're not showing the prompt
-        clearTempPassword();
-      }
-    }
-  }, [isWalletInitialized, profileOwnerAddress, walletPasskeyChecked]);
-
-  // Reset passkey checked state when wallet is locked
-  useEffect(() => {
-    if (!isWalletInitialized) {
-      setWalletPasskeyChecked(false);
-    }
-  }, [isWalletInitialized]);
-
-  useEffect(() => {
-    return () => {
-      clearTempPassword();
-    };
-  }, []);
-
   // Fetch VZN balance when owner address changes or tokens view is active
   useEffect(() => {
     if (ownerAddress && (activeWalletView === 'tokens' || activeWalletView === 'details')) {
       fetchVznBalance();
     }
   }, [ownerAddress, activeWalletView, fetchVznBalance]);
-
-  // Handler for saving wallet passkey
-  const handleSaveWalletPasskey = async () => {
-    if (!profileOwnerAddress) return;
-    const walletPasskeyName = `wallet-${profileOwnerAddress.slice(0, 8)}`;
-    
-    // Get securely stored temporary password
-    const password = await retrieveTempPassword();
-    if (!password) {
-      toast({
-        variant: 'destructive',
-        description: 'Session expired. Please unlock again to save passkey.',
-        duration: 3000,
-      });
-      setShowWalletPasskeyPrompt(false);
-      return;
-    }
-    
-    setIsSavingWalletPasskey(true);
-    try {
-      await createWalletPasskey({
-        ownerAddress: profileOwnerAddress,
-        password: password,
-        name: walletPasskeyName
-      });
-      toast({
-        description: 'Passkey saved!',
-        duration: 3000,
-      });
-      setShowWalletPasskeyPrompt(false);
-      router.push('/');
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to save passkey';
-      if (!message.toLowerCase().includes('cancel') && !message.toLowerCase().includes('abort')) {
-        toast({
-          variant: 'destructive',
-          description: message,
-          duration: 3000,
-        });
-      }
-    } finally {
-      setIsSavingWalletPasskey(false);
-      // Always clear the temporary password
-      clearTempPassword();
-    }
-  };
-
-  // Redirect to the index page after the wallet is unlocked. If a passkey-save
-  // prompt is about to be shown, defer the redirect until it is resolved.
-  const handleWalletUnlocked = useCallback(() => {
-    const willPromptPasskey =
-      hasTempPassword() &&
-      isPasskeyAvailable() &&
-      Boolean(profileOwnerAddress) &&
-      !hasWalletPasskey(profileOwnerAddress as string);
-
-    if (!willPromptPasskey) {
-      router.push('/');
-    }
-  }, [profileOwnerAddress, router]);
-
-  // Handler for skipping passkey save
-  const handleSkipWalletPasskey = () => {
-    clearTempPassword();
-    setShowWalletPasskeyPrompt(false);
-    router.push('/');
-  };
 
   const handleSweepFundingToDefault = async () => {
     try {
@@ -574,9 +435,8 @@ export default function WalletPage() {
     );
   }
 
-  // Wallet not initialized: chooser / BRC-100 / builtin create / builtin unlock
+  // Wallet not initialized: reconnect or connect BRC-100
   if (!isWalletInitialized) {
-    // Silent BRC-100 re-attach after tab close (no BIP38 secrets to unlock)
     if (isRestoringBrc100) {
       return (
         <div className="flex flex-col items-center justify-center min-h-screen p-4">
@@ -588,59 +448,11 @@ export default function WalletPage() {
       );
     }
 
-    // Profile already has BIP38 keys → unlock built-in (unless user explicitly chose BRC-100)
-    if (
-      setupPath !== 'brc100' &&
-      profileOwnerKeyBip38 &&
-      profilePaymentKeyBip38
-    ) {
-      return <UnlockEncryptedKeysView onUnlocked={handleWalletUnlocked} />;
-    }
-
-    // Profile has addresses but no BIP38 (BRC-100 profile) → connect only if auto-restore failed
-    if (
-      setupPath !== 'builtin' &&
-      profileOwnerAddress &&
-      profilePaymentAddress &&
-      !profileOwnerKeyBip38 &&
-      !profilePaymentKeyBip38
-    ) {
-      return (
-        <ConnectBrc100View
-          onConnected={() => {
-            void fetchProfileAddresses();
-            void fetchDetailedBalance();
-          }}
-          onChooseBuiltin={() => setSetupPath('builtin')}
-        />
-      );
-    }
-
-    if (setupPath === 'chooser') {
-      return (
-        <WalletChooserView
-          onChooseBuiltin={() => setSetupPath('builtin')}
-          onChooseBrc100={() => setSetupPath('brc100')}
-        />
-      );
-    }
-
-    if (setupPath === 'brc100') {
-      return (
-        <ConnectBrc100View
-          onConnected={() => {
-            void fetchProfileAddresses();
-            void fetchDetailedBalance();
-          }}
-          onChooseBuiltin={() => setSetupPath('builtin')}
-        />
-      );
-    }
-
     return (
-      <CreateEncryptedKeysView
-        onSaved={() => {
-          fetchProfileAddresses();
+      <ConnectBrc100View
+        onConnected={() => {
+          void fetchProfileAddresses();
+          void fetchDetailedBalance();
         }}
       />
     );
@@ -670,25 +482,6 @@ export default function WalletPage() {
     );
     // --- End Debugging Logs ---
 
-    // If no local wallet is initialized and profile is missing either encrypted key, guide user to create them
-    if (!isWalletInitialized && (!profileOwnerKeyBip38 || !profilePaymentKeyBip38)) {
-      return (
-        <CreateEncryptedKeysView
-          onSaved={() => {
-            // Refresh profile so the new encrypted keys are detected
-            fetchProfileAddresses();
-          }}
-        />
-      )
-    }
-
-    // If no local wallet is initialized but profile has both encrypted keys, show unlock view
-    if (!isWalletInitialized && (profileOwnerKeyBip38 && profilePaymentKeyBip38)) {
-      return (
-        <UnlockEncryptedKeysView onUnlocked={handleWalletUnlocked} />
-      )
-    }
-
     return (
       <div className="flex flex-col items-center min-h-screen md:justify-start">
         {/* Only show tabs when there's a local wallet initialized AND no wallet mismatch */}
@@ -702,11 +495,9 @@ export default function WalletPage() {
               <div className="flex-1 flex justify-between items-center">
                 <div className="flex items-center gap-3">
                   <h1 className="font-vzn-headings text-2xl font-normal tracking-tight">Basket</h1>
-                  {walletMode === 'brc100' ? (
-                    <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-amber-700 dark:text-amber-300">
-                      BRC-100
-                    </span>
-                  ) : null}
+                  <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-amber-700 dark:text-amber-300">
+                    BRC-100
+                  </span>
                 </div>
                 <Button
                   variant="outline"
@@ -757,9 +548,6 @@ export default function WalletPage() {
 
               {activeWalletView === 'details' && (
                 <WalletDetailsTab
-                  copyToClipboard={copyToClipboard}
-                  profileOwnerAddress={profileOwnerAddress}
-                  profilePaymentAddress={profilePaymentAddress}
                   isFetchingBalance={isFetchingBalance}
                   fetchDetailedBalance={fetchDetailedBalance}
                   walletBalance={walletBalance}
@@ -771,8 +559,6 @@ export default function WalletPage() {
                   setIsSendDialogOpen={setIsSendDialogOpen}
                   setIsPrepareMintDialogOpen={setIsPrepareMintDialogOpen}
                   setIsSweepDialogOpen={setIsSweepDialogOpen}
-                  backupWallet={backupWallet}
-                  walletMode={walletMode}
                 />
               )}
 
@@ -807,7 +593,7 @@ export default function WalletPage() {
               <div className="space-y-3">
                 <div className="rounded-xl border border-border/60 bg-background/70 px-3 py-2.5 backdrop-blur">
                   <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                    Payment address balance
+                    Mint funding balance
                   </p>
                   <p className="mt-1 font-mono text-sm font-semibold tabular-nums">
                     {walletBalance.toLocaleString()}
@@ -902,9 +688,7 @@ export default function WalletPage() {
                   UTXOs
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground">
-                  {walletMode === 'brc100'
-                    ? 'Move BSV from your BRC-100 wallet to this basket.'
-                    : 'Split your balance into funding UTXOs for LockLikeMints.'}
+                  Move BSV from your BRC-100 wallet to this basket.
                 </DialogDescription>
               </DialogHeader>
 
@@ -929,11 +713,10 @@ export default function WalletPage() {
                   </div>
                   <div className="rounded-xl border border-border/60 bg-background/70 px-3 py-2.5 backdrop-blur">
                     <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                      {walletMode === 'brc100' ? 'BRC-100 spendable' : 'Available'}
+                      BRC-100 spendable
                     </p>
                     <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
-                      {walletMode === 'brc100' ? (
-                        isFetchingBrc100SourceBalance ? (
+                      {isFetchingBrc100SourceBalance ? (
                           '…'
                         ) : (
                           <>
@@ -942,14 +725,6 @@ export default function WalletPage() {
                               sats
                             </span>
                           </>
-                        )
-                      ) : (
-                        <>
-                          {walletBalance.toLocaleString()}
-                          <span className="ml-1 text-[11px] font-sans font-medium text-muted-foreground">
-                            sats
-                          </span>
-                        </>
                       )}
                     </p>
                   </div>
@@ -1302,68 +1077,6 @@ export default function WalletPage() {
                 )}
               </div>
             </div>
-          </DialogContent>
-        </Dialog>
-
-        {/* Wallet Passkey Save Prompt Dialog */}
-        <Dialog open={showWalletPasskeyPrompt} onOpenChange={(open) => {
-          if (!open) handleSkipWalletPasskey();
-        }}>
-          <DialogContent className="max-w-[400px] rounded-2xl z-[200] border border-border/60 bg-background/95 backdrop-blur-xl shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)]">
-            <DialogHeader className="text-center pb-2">
-              <DialogTitle className="font-vzn-headings text-2xl font-normal tracking-tight">
-                Quick <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">unlock</span>
-              </DialogTitle>
-              <DialogDescription className="text-center text-sm text-muted-foreground">
-                Save a passkey to unlock your wallet faster next time
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="flex flex-col items-center gap-4 py-4">
-              <div className="relative rounded-2xl bg-gradient-to-br from-amber-400/20 via-amber-400/10 to-transparent p-4 ring-1 ring-amber-400/30 shadow-[0_10px_30px_-10px_rgba(245,158,11,0.35)]">
-                <Fingerprint className="h-10 w-10 text-amber-500 dark:text-amber-400" />
-              </div>
-
-              <p className="text-sm text-muted-foreground text-center max-w-[280px]">
-                Use Face ID, Touch ID, or your device PIN to unlock instantly without typing your password.
-              </p>
-
-              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground/70 text-center">
-                Stored locally on your device only
-              </p>
-            </div>
-
-            <DialogFooter className="flex flex-col gap-2 sm:flex-col">
-              <button
-                type="button"
-                onClick={handleSaveWalletPasskey}
-                className="group relative inline-flex w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-gradient-to-r from-amber-400 via-amber-500 to-amber-400 px-6 py-3 text-sm font-semibold text-black shadow-[0_10px_30px_-10px_rgba(245,158,11,0.55)] transition-all hover:scale-[1.01] hover:shadow-[0_14px_40px_-10px_rgba(245,158,11,0.75)] disabled:pointer-events-none disabled:opacity-60"
-                disabled={isSavingWalletPasskey}
-              >
-                <span className="absolute inset-0 bg-gradient-to-r from-amber-300 via-amber-200 to-amber-300 opacity-0 transition-opacity group-hover:opacity-100" />
-                <span className="relative flex items-center justify-center gap-2">
-                  {isSavingWalletPasskey ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Setting up...
-                    </>
-                  ) : (
-                    <>
-                      <Fingerprint className="h-4 w-4" />
-                      Save Passkey
-                    </>
-                  )}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={handleSkipWalletPasskey}
-                className="inline-flex w-full items-center justify-center rounded-full border border-border/70 bg-background/60 px-4 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted/60 disabled:pointer-events-none disabled:opacity-60"
-                disabled={isSavingWalletPasskey}
-              >
-                Skip for now
-              </button>
-            </DialogFooter>
           </DialogContent>
         </Dialog>
 

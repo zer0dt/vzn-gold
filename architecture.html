@@ -513,7 +513,7 @@
               <div class="nodes">
                 <div class="node client span-3"><strong>Next.js App Router UI</strong><small>Feed, post, profiles, vault, wallet, trade, leaderboard, minter tree</small></div>
                 <div class="node client span-3"><strong>React client state</strong><small>AuthContext, WalletProvider, React Query, BlockHeightContext</small></div>
-                <div class="node client span-3"><strong>Local security layer</strong><small>BIP38 + WebAuthn helpers + sessionStorage hot wallet</small></div>
+                <div class="node client span-3"><strong>Local security layer</strong><small>BRC-100 wallet substrate + sessionStorage addresses</small></div>
                 <div class="node client span-3"><strong>Transaction builders</strong><small>AIP signing, lock/mint, wallet funding, trade, batch unlock</small></div>
               </div>
             </div>
@@ -568,10 +568,10 @@
           <article class="route"><code>/trade</code><h3>$VZN market</h3><p>Price history, token balance, listings, completed sales, user orders, list/buy/cancel actions.</p><div class="mode">Client-heavy · app shell</div></article>
           <article class="route"><code>/leaderboard</code><h3>Lock rankings</h3><p>Ranks profiles by active locked sats and translates total value locked using current BSV/USD.</p><div class="mode">Server data · 60s external cache</div></article>
           <article class="route"><code>/vault</code><h3>Lock vault</h3><p>Active, unlockable, and spent lock records; batch unlock and mirror-state reconciliation.</p><div class="mode">Protected · unlocked wallet required</div></article>
-          <article class="route"><code>/wallet</code><h3>Wallet</h3><p>Create, encrypt, unlock, fund, send, inspect BSV-21 assets, and manage encrypted wallet backup.</p><div class="mode">Protected · client cryptography</div></article>
+          <article class="route"><code>/wallet</code><h3>Wallet</h3><p>Connect BRC-100, prepare mint UTXOs, inspect BSV-21 assets, and manage the funding basket.</p><div class="mode">Protected · BRC-100 wallet</div></article>
           <article class="route"><code>/profile</code><h3>Account profile</h3><p>Ensures a profile row, edits identity, and uploads avatar or cover images to Supabase Storage.</p><div class="mode">Protected · server action</div></article>
           <article class="route"><code>/tree</code><h3>Minter tree</h3><p>Standalone visualization of the parallel minter output lineage for the configured token origin.</p><div class="mode">Standalone · overlay-backed</div></article>
-          <article class="route"><code>/login</code><h3>Authentication</h3><p>Email/password, Google OAuth, signup confirmation, and local passkey-assisted sign-in.</p><div class="mode">Public · redirects protected users</div></article>
+          <article class="route"><code>/login</code><h3>Authentication</h3><p>BRC-100 wallet challenge/verify login and session cookie.</p><div class="mode">Public · redirects protected users</div></article>
           <article class="route"><code>/landing</code><h3>Landing</h3><p>Edge-to-edge product introduction outside the authenticated application chrome.</p><div class="mode">Standalone · public</div></article>
           <article class="route"><code>/terms</code><h3>Terms</h3><p>Static policy surface rendered inside the standard app shell.</p><div class="mode">Public · static</div></article>
           <article class="route"><code>/privacy</code><h3>Privacy</h3><p>Static privacy surface rendered inside the standard app shell.</p><div class="mode">Public · static</div></article>
@@ -622,9 +622,9 @@
           <div class="steps">
             <div class="step"><div><h3>Authenticate the account</h3><p>Supabase email/password or Google OAuth establishes cookie-backed identity. <code>proxy.ts</code> refreshes sessions and protects wallet, profile, and vault pages.</p></div></div>
             <div class="step"><div><h3>Create two keys locally</h3><p>The wallet generates an owner key for authorship/token ownership and a payment key for funding and lock spending.</p></div></div>
-            <div class="step"><div><h3>Encrypt before persistence</h3><p>Both WIFs are BIP38-encrypted in the browser with the same password. Supabase profiles store encrypted blobs and public addresses.</p></div></div>
-            <div class="step"><div><h3>Unlock into session scope</h3><p>The browser decrypts BIP38 and writes active WIFs/addresses to <code>sessionStorage</code>. Closing the session or logout removes the hot-wallet state.</p></div></div>
-            <div class="step"><div><h3>Optional passkey convenience</h3><p>WebAuthn helpers protect locally encrypted login or wallet secrets. They are device conveniences—not server-side passwordless identity and not a replacement for BIP38.</p></div></div>
+            <div class="step"><div><h3>Connect BRC-100 wallet</h3><p>Keys stay in the wallet substrate. Supabase profiles store only public owner and funding addresses.</p></div></div>
+            <div class="step"><div><h3>Restore session addresses</h3><p>The browser stores owner/funding addresses in <code>sessionStorage</code> for the active tab. Closing the session or logout clears them.</p></div></div>
+            <div class="step"><div><h3>Wallet signs on demand</h3><p>AIP, mint funding, and vault unlocks ask the BRC-100 wallet for signatures via createSignature / createAction.</p></div></div>
           </div>
         </div>
 
@@ -702,7 +702,7 @@
           <div class="api-row" data-group="app"><span class="method patch">PATCH</span><code class="api-path">/api/likes/delete-stale</code><span class="api-desc">Remove stale lock mirror rows.</span><span class="api-group">App data</span></div>
           <div class="api-row" data-group="app"><span class="method patch">PATCH</span><code class="api-path">/api/likes/reconcile-unlockable</code><span class="api-desc">Reconcile unlockable rows against chain spend state.</span><span class="api-group">App data</span></div>
           <div class="api-row" data-group="app"><span class="method">GET</span><code class="api-path">/api/profiles/me</code><span class="api-desc">Return the authenticated user’s profile and wallet metadata.</span><span class="api-group">App data</span></div>
-          <div class="api-row" data-group="app"><span class="method patch">PATCH</span><code class="api-path">/api/profiles/me</code><span class="api-desc">Update authenticated profile fields and encrypted wallet data.</span><span class="api-group">App data</span></div>
+          <div class="api-row" data-group="app"><span class="method patch">PATCH</span><code class="api-path">/api/profiles/me</code><span class="api-desc">Update authenticated profile fields and wallet addresses.</span><span class="api-group">App data</span></div>
 
           <div class="api-row" data-group="chain"><span class="method post">POST</span><code class="api-path">/api/sign-and-pay</code><span class="api-desc">Fund AIP-signed posts/replies with the server payment wallet.</span><span class="api-group">Chain</span></div>
           <div class="api-row" data-group="chain"><span class="method post">POST</span><code class="api-path">/api/arc-broadcast</code><span class="api-desc">Broadcast BEEF through TAAL ARC.</span><span class="api-group">Chain</span></div>
@@ -747,7 +747,7 @@
         </div>
         <div class="data-layout">
           <div class="tables">
-            <article class="table"><div><h3>profiles</h3><p>Identity, public wallet addresses, encrypted private-key material, and media URLs.</p></div><div class="fields"><code>user_id</code><code>username</code><code>avatar_url</code><code>cover_url</code><code>owner_address</code><code>payment_address</code><code>owner_key_bip38</code><code>payment_key_bip38</code></div></article>
+            <article class="table"><div><h3>profiles</h3><p>Identity, public wallet addresses, and media URLs.</p></div><div class="fields"><code>user_id</code><code>username</code><code>avatar_url</code><code>cover_url</code><code>bap_id</code><code>owner_address</code><code>payment_address</code></div></article>
             <article class="table"><div><h3>posts</h3><p>Application index of BSocial post transactions.</p></div><div class="fields"><code>txid</code><code>user_id</code><code>content</code><code>has_image</code><code>created_at</code></div></article>
             <article class="table"><div><h3>replies</h3><p>Application index of reply transactions connected to parent posts.</p></div><div class="fields"><code>txid</code><code>post_txid</code><code>user_id</code><code>content</code><code>has_image</code><code>created_at</code></div></article>
             <article class="table"><div><h3>likes</h3><p>Mirror of lock-like-mint transactions plus vault lifecycle state.</p></div><div class="fields"><code>txid</code><code>contract_id</code><code>contract_input_txid</code><code>contract_input_vout</code><code>contract_output_vout</code><code>post_txid</code><code>sats_amount</code><code>blocks_locked</code><code>unlock_height</code><code>reward_amount</code><code>is_spent</code><code>spent_txid</code></div></article>
@@ -774,7 +774,7 @@
         <div class="module-grid">
           <div class="module-group"><span class="label">Application frame</span><ul><li><code>app/layout.tsx</code> — provider composition</li><li><code>app/providers.tsx</code> — Query + height state</li><li><code>SharedLayout.tsx</code> — responsive chrome</li><li><code>proxy.ts</code> — session refresh / route guard</li></ul></div>
           <div class="module-group"><span class="label">Feed + social</span><ul><li><code>Feed.tsx</code> — NEW/TOP orchestration</li><li><code>Post/index.tsx</code> — post composition</li><li><code>PostActions.tsx</code> — social actions</li><li><code>supabase/posts.ts</code> — feed queries</li><li><code>useRealtimeUpdates.ts</code> — inserts</li></ul></div>
-          <div class="module-group"><span class="label">Wallet + identity</span><ul><li><code>use-wallet.tsx</code> — wallet state/actions</li><li><code>AuthContext.tsx</code> — Supabase identity</li><li><code>passkeys.ts</code> — WebAuthn helpers</li><li><code>passkey-storage.ts</code> — local secrets</li><li><code>wallet-payment.ts</code> — UTXO funding</li></ul></div>
+          <div class="module-group"><span class="label">Wallet + identity</span><ul><li><code>use-wallet.tsx</code> — wallet state/actions</li><li><code>AuthContext.tsx</code> — BRC-100 session identity</li><li><code>brc100/</code> — connect, AIP, funding, baskets</li><li><code>wallet-payment.ts</code> — UTXO selection helpers</li></ul></div>
           <div class="module-group"><span class="label">Contract + mint</span><ul><li><code>LockLikeMintBSV21Parallel.ts</code> — on-chain rules</li><li><code>Post/lockActions.ts</code> — browser mint flow</li><li><code>lock-like-submit.ts</code> — submission</li><li><code>overlay-submit.ts</code> — overlay client</li><li><code>bsv21-minter-pool.ts</code> — candidate rules</li></ul></div>
           <div class="module-group"><span class="label">BEEF + chain</span><ul><li><code>beef-cache.ts</code> — ancestry retrieval</li><li><code>transaction-progress.ts</code> — status model</li><li><code>woc-retry-fetch.ts</code> — resilient WOC reads</li><li><code>block-height-poll.ts</code> — shared tip polling</li><li><code>unlockCoins.ts</code> — vault spends</li></ul></div>
           <div class="module-group"><span class="label">Publishing</span><ul><li><code>bsocial-payload.ts</code> — OP_RETURN payloads</li><li><code>aip-signer.ts</code> — owner signatures</li><li><code>post-image-utils.ts</code> — image constraints</li><li><code>/api/sign-and-pay</code> — app-funded tx</li></ul></div>
@@ -792,7 +792,7 @@
           </div>
         </div>
         <div class="boundary-grid">
-          <article class="boundary"><span class="zone">Browser trust zone</span><h3>User wallet authority</h3><ul><li>Owner and payment private keys are generated and decrypted client-side.</li><li>Raw WIFs live in <code>sessionStorage</code> only while unlocked.</li><li>BIP38-encrypted WIFs are durable profile fields.</li><li class="warning">Lost BIP38 password means no recovery.</li></ul></article>
+          <article class="boundary"><span class="zone">Browser trust zone</span><h3>User wallet authority</h3><ul><li>Private keys stay in the BRC-100 wallet substrate.</li><li>Only public addresses are stored in <code>sessionStorage</code> and profiles.</li><li>Signing happens via wallet createSignature / createAction.</li><li class="warning">Wallet custody is outside this app — lost wallet access is not recoverable here.</li></ul></article>
           <article class="boundary"><span class="zone">Application trust zone</span><h3>Identity and subsidy</h3><ul><li>Supabase cookies identify the app user.</li><li><code>APP_PAYMENT_KEY</code> subsidizes signed posts/replies.</li><li><code>SUPABASE_SERVICE_ROLE_KEY</code> and <code>ARC_API_KEY</code> are server-only.</li><li>API routes validate payloads and mediate external services.</li></ul></article>
           <article class="boundary"><span class="zone">Consensus trust zone</span><h3>Economic truth</h3><ul><li>Contract code enforces reward, lock, fee, and successor outputs.</li><li>Blockchain determines UTXO existence and spendability.</li><li>Overlay is an index, not consensus.</li><li>Supabase may temporarily diverge and must be reconciled.</li></ul></article>
         </div>

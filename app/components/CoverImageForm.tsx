@@ -3,6 +3,7 @@
 import { Camera, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from "@/app/hooks/use-toast"
+import { useBapMediaSrc } from '@/app/hooks/use-bap-media-src'
 
 type CoverImageFormProps = {
   currentUrl?: string | null
@@ -13,6 +14,7 @@ export function CoverImageForm({ currentUrl, action }: CoverImageFormProps) {
   const [isUploading, setIsUploading] = useState(false)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const resolvedCurrentUrl = useBapMediaSrc(currentUrl)
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -68,8 +70,8 @@ export function CoverImageForm({ currentUrl, action }: CoverImageFormProps) {
   return (
     <div 
       className="relative w-full h-48 group"
-      style={previewUrl || currentUrl ? { 
-        backgroundImage: `url(${previewUrl || currentUrl})`, 
+      style={previewUrl || resolvedCurrentUrl ? { 
+        backgroundImage: `url(${previewUrl || resolvedCurrentUrl})`, 
         backgroundSize: 'cover', 
         backgroundPosition: 'center' 
       } : {

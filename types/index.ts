@@ -112,6 +112,9 @@ export type LikeRealtimeSnapshot = Pick<
   Like,
   | 'txid'
   | 'contract_id'
+  | 'contract_input_txid'
+  | 'contract_input_vout'
+  | 'contract_output_vout'
   | 'post_txid'
   | 'user_id'
   | 'sats_amount'

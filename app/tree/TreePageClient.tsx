@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, GitFork, Loader2, RefreshCw } from 'lucide-react'
 import Link from 'next/link'
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import { Button } from '@/app/components/ui/button'
 import { ModeToggle } from '@/app/components/ui/mode-toggle'
@@ -12,10 +12,33 @@ import FractalTransactionTree from '@/app/tree/FractalTransactionTree'
 import type { LikeRealtimeSnapshot } from '@/types'
 import type { MintTreeResponse } from './types'
 
-async function fetchMintTree(): Promise<MintTreeResponse> {
-  const response = await fetch('/api/overlay/minters/tree', { cache: 'no-store' })
+async function fetchMintTree(options?: {
+  refresh?: boolean
+}): Promise<MintTreeResponse> {
+  const qs = options?.refresh ? '?refresh=1' : ''
+  const response = await fetch(`/api/overlay/minters/tree${qs}`, {
+    cache: 'no-store',
+  })
   const payload = (await response.json()) as MintTreeResponse & { error?: string }
   if (!response.ok) throw new Error(payload.error || 'Unable to load mint tree')
+  return payload
+}
+
+async function appendMintToTree(options: {
+  mintTxid: string
+  parentOutputId?: string | null
+}): Promise<MintTreeResponse> {
+  const response = await fetch('/api/overlay/minters/tree/append', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    cache: 'no-store',
+    body: JSON.stringify({
+      mintTxid: options.mintTxid,
+      parentOutputId: options.parentOutputId ?? undefined,
+    }),
+  })
+  const payload = (await response.json()) as MintTreeResponse & { error?: string }
+  if (!response.ok) throw new Error(payload.error || 'Unable to append mint to tree')
   return payload
 }
 
@@ -28,25 +51,54 @@ function shortOrigin(originId: string): string {
 export default function TreePageClient({ originId }: { originId: string }) {
   const queryClient = useQueryClient()
   const [realtimeTxids, setRealtimeTxids] = useState<Set<string>>(() => new Set())
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const isRefreshingRef = useRef(false)
   const query = useQuery({
     queryKey: ['mint-fractal-tree', originId],
-    queryFn: fetchMintTree,
+    queryFn: () => fetchMintTree(),
     enabled: Boolean(originId),
-    staleTime: 30_000,
-    refetchOnWindowFocus: true,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
   })
+
+  const refreshTree = useCallback(async () => {
+    if (isRefreshingRef.current) return
+    isRefreshingRef.current = true
+    setIsRefreshing(true)
+    try {
+      // Force a network rebuild — default staleTime would return the cache and skip ?refresh=1.
+      const tree = await fetchMintTree({ refresh: true })
+      queryClient.setQueryData(['mint-fractal-tree', originId], tree)
+    } finally {
+      isRefreshingRef.current = false
+      setIsRefreshing(false)
+    }
+  }, [originId, queryClient])
 
   const handleNewLike = useCallback(
     (like: LikeRealtimeSnapshot) => {
       if (like.contract_id !== originId) return
-      setRealtimeTxids((current) => new Set(current).add(like.txid))
+      // New child minter outs live on the mint txid; highlight those branches.
+      setRealtimeTxids((current) => new Set(current).add(like.txid.toLowerCase()))
 
-      void queryClient.invalidateQueries({
-        queryKey: ['mint-fractal-tree', originId],
-        exact: true,
+      const parentOutputId =
+        like.contract_input_txid && Number.isInteger(like.contract_input_vout)
+          ? `${like.contract_input_txid}_${like.contract_input_vout}`
+          : null
+
+      void appendMintToTree({
+        mintTxid: like.txid,
+        parentOutputId,
       })
+        .then((tree) => {
+          queryClient.setQueryData(['mint-fractal-tree', originId], tree)
+        })
+        .catch((error) => {
+          console.warn('[tree] incremental append failed; full refresh', error)
+          void refreshTree()
+        })
     },
-    [originId, queryClient]
+    [originId, queryClient, refreshTree]
   )
 
   useRealtimeUpdates<LikeRealtimeSnapshot>('likes', handleNewLike)
@@ -100,6 +152,25 @@ export default function TreePageClient({ originId }: { originId: string }) {
                 </span>
               </div>
             )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-11 w-11 rounded-full transition-transform active:scale-95 sm:h-9 sm:w-9"
+              onClick={() => void refreshTree()}
+              disabled={isRefreshing}
+              aria-busy={isRefreshing}
+              aria-label="Refresh tree from overlay"
+              title="Rebuild tree from overlay"
+            >
+              <RefreshCw
+                className={`h-4 w-4 transition-colors ${
+                  isRefreshing
+                    ? 'animate-spin text-amber-600 motion-reduce:animate-none dark:text-amber-400'
+                    : ''
+                }`}
+              />
+            </Button>
             <ModeToggle className="h-11 w-11 rounded-full sm:h-9 sm:w-9" />
           </div>
 
@@ -147,7 +218,7 @@ export default function TreePageClient({ originId }: { originId: string }) {
               variant="outline"
               size="sm"
               className="mt-5"
-              onClick={() => query.refetch()}
+              onClick={() => void refreshTree()}
             >
               <RefreshCw className="mr-2 h-3.5 w-3.5" />
               Try again

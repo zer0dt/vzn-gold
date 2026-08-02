@@ -1,4 +1,5 @@
 import { persistBroadcastTransaction } from '@/app/lib/beef-cache'
+import { appendMintToCachedTree } from '@/app/lib/overlay/append-mint-to-tree'
 import { ensurePostRow } from '@/app/lib/overlay/mirror-post'
 import { createServiceRoleClient } from '@/utils/supabase/server'
 
@@ -137,6 +138,14 @@ export async function persistLockLikeForCurrentUser(
     .single()
 
   if (!error && data) {
+    // Keep fractal tree cache current without a full overlay rebuild.
+    void appendMintToCachedTree({
+      originId: contractId,
+      mintTxid: txid,
+      parentOutputId: `${contractInputTxid}_${contractInputVout}`,
+    }).catch((cacheError) => {
+      console.warn('[lock-like-submit] tree cache append failed', cacheError)
+    })
     return { like: data, status: 201 }
   }
 

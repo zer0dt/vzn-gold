@@ -7,11 +7,9 @@ import {
   Signature,
 } from '@bsv/sdk'
 import type { AIPSignatureData } from '@/app/lib/aip-signer'
-import {
-  BRC100_BAP_KEY_ID,
-  BRC100_BAP_PROTOCOL_ID,
-} from '@/app/lib/brc100/constants'
+import { BRC100_BAP_PROTOCOL_ID } from '@/app/lib/brc100/constants'
 import { getBrc100WalletClient } from '@/app/lib/brc100/client'
+import { resolveBapSigningKeyId } from '@/app/lib/brc100/onesat-context'
 import {
   buildAIPMessageBytes,
   buildUnsignedBSocialOutputs,
@@ -24,8 +22,7 @@ const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || DEFAULT_APP_NAME
 
 /**
  * Sign BSocial content with a BRC-100 wallet using BIP137/BSM-compatible AIP.
- * Computes BSM.magicHash locally, asks the wallet to sign that hash, then
- * packs a compact recoverable signature for BITCOIN_ECDSA AIP fields.
+ * Uses the current BAP signing key (identity-{N}), matching @1sat/actions.
  */
 export async function signWithAIPBrc100(
   content: string,
@@ -50,17 +47,18 @@ export async function signWithAIPBrc100(
 
     const message = buildAIPMessageBytes(outputs)
     const hashBuf = BSM.magicHash(message)
+    const keyID = await resolveBapSigningKeyId()
 
     const [{ signature: derSig }, { publicKey: pubKeyHex }] = await Promise.all([
       wallet.createSignature({
         hashToDirectlySign: hashBuf,
         protocolID: BRC100_BAP_PROTOCOL_ID,
-        keyID: BRC100_BAP_KEY_ID,
+        keyID,
         counterparty: 'self',
       }),
       wallet.getPublicKey({
         protocolID: BRC100_BAP_PROTOCOL_ID,
-        keyID: BRC100_BAP_KEY_ID,
+        keyID,
         counterparty: 'self',
         forSelf: true,
       }),

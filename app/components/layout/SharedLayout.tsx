@@ -10,6 +10,7 @@ import NetworkStatsPanel from "./NetworkStatsPanel";
 import SidebarNavigation from "./SidebarNavigation";
 import HeaderActions from "./HeaderActions";
 import FloatingProfileButton from "./FloatingProfileButton";
+import MovableFabShell from "./MovableFabShell";
 import { vznGoldTitleGradientClassName } from "@/app/lib/vznGoldTitleGradient";
 
 // Routes that render edge-to-edge without the app chrome (sidebars / FAB).
@@ -64,10 +65,10 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
         </div>
       </div>
 
-      {/* Add Mobile Floating Action Button */}
-      <div className="fixed bottom-6 right-6 z-[100] lg:hidden">
-          <FloatingProfileButton />
-      </div>
+      {/* Mobile FAB — safe-area lift + small drag radius for thumb placement */}
+      <MovableFabShell>
+        <FloatingProfileButton />
+      </MovableFabShell>
     </>
   );
 };

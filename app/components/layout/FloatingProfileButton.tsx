@@ -25,6 +25,7 @@ import { formatCompactSupply } from "@/app/lib/formatCompactSupply"
 import { formatTokenTicker } from "@/app/lib/formatTokenTicker"
 import { vznGoldTitleGradientClassName } from "@/app/lib/vznGoldTitleGradient"
 import { useNetworkStats } from "@/app/hooks/use-network-stats"
+import { shouldSuppressFabMenuOpen } from '@/app/components/layout/fab-drag-gate'
 
 export default function FloatingProfileButton() {
   const { user, logout, isLoading: isAuthLoading } = useAuth();
@@ -118,13 +119,32 @@ export default function FloatingProfileButton() {
   return (
     <>
       {!isAnyAuthModalOpen && (
-        <DropdownMenu open={isMenuOpen} onOpenChange={setIsMenuOpen}>
+        <DropdownMenu
+          open={isMenuOpen}
+          onOpenChange={(open) => {
+            // Dragging the FAB must not open the menu — only a still tap/click.
+            if (open && shouldSuppressFabMenuOpen()) return
+            setIsMenuOpen(open)
+          }}
+        >
           <DropdownMenuTrigger asChild>
             <Button
               ref={triggerRef}
               variant="ghost"
               size="icon"
               className="h-14 w-14 rounded-full border border-amber-400/40 bg-background/70 backdrop-blur shadow-[0_0_0_1px_rgba(245,158,11,0.15),0_14px_30px_-12px_rgba(245,158,11,0.45)] hover:border-amber-400/70 hover:shadow-[0_0_0_1px_rgba(245,158,11,0.3),0_18px_40px_-12px_rgba(245,158,11,0.65)] transition-all z-[100] relative"
+              // Radix opens on pointerdown by default — that fires before a drag
+              // can start. Block it; open only on a still click below.
+              onPointerDown={(event) => {
+                event.preventDefault()
+              }}
+              onClick={(event) => {
+                // Fully own open/close so Radix cannot toggle after a drag.
+                event.preventDefault()
+                event.stopPropagation()
+                if (shouldSuppressFabMenuOpen()) return
+                setIsMenuOpen((open) => !open)
+              }}
             >
               <Avatar
                 className="h-full w-full ring-1 ring-border/60 bg-muted"

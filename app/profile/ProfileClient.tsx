@@ -17,6 +17,8 @@ import {
   saveBapProfile,
   toUsernameSlug,
 } from '@/app/lib/brc100/bap-profile'
+import { useBapMediaSrc } from '@/app/hooks/use-bap-media-src'
+import { formatProfileDisplayName } from '@/app/lib/display-username'
 import { profilePath } from '@/app/lib/profile-path'
 import type { Profile } from '@/types'
 
@@ -29,14 +31,14 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9_-]{3,32}$/
 type ProfileClientProps = {
   profile: Profile
   userId: string
-  updateCoverImage: (formData: FormData) => Promise<void>
+  uploadCoverImage: (formData: FormData) => Promise<string>
   uploadAvatarImage: (formData: FormData) => Promise<string>
 }
 
 export default function ProfileClient({
   profile,
   userId,
-  updateCoverImage,
+  uploadCoverImage,
   uploadAvatarImage,
 }: ProfileClientProps) {
   const router = useRouter()
@@ -45,18 +47,29 @@ export default function ProfileClient({
   const [usernameDraft, setUsernameDraft] = useState(profile.username || '')
   const [isSavingUsername, setIsSavingUsername] = useState(false)
   const [isSavingAvatar, setIsSavingAvatar] = useState(false)
+  const [isSavingCover, setIsSavingCover] = useState(false)
   const [displayUsername, setDisplayUsername] = useState(profile.username)
-  const [displayAvatarUrl, setDisplayAvatarUrl] = useState(profile.avatar_url)
+  const [storedAvatarUrl, setStoredAvatarUrl] = useState(profile.avatar_url)
+  const [storedCoverUrl, setStoredCoverUrl] = useState(profile.cover_url)
+  const displayAvatarUrl = useBapMediaSrc(storedAvatarUrl)
+  const displayCoverUrl = useBapMediaSrc(storedCoverUrl)
   const [bapId, setBapId] = useState(profile.bap_id ?? null)
 
   useEffect(() => {
     setDisplayUsername(profile.username)
-    setDisplayAvatarUrl(profile.avatar_url)
+    setStoredAvatarUrl(profile.avatar_url)
+    setStoredCoverUrl(profile.cover_url)
     setBapId(profile.bap_id ?? null)
     if (!isEditingUsername) {
       setUsernameDraft(profile.username || '')
     }
-  }, [profile.username, profile.avatar_url, profile.bap_id, isEditingUsername])
+  }, [
+    profile.username,
+    profile.avatar_url,
+    profile.cover_url,
+    profile.bap_id,
+    isEditingUsername,
+  ])
 
   useEffect(() => {
     if (bapId) return
@@ -73,8 +86,12 @@ export default function ProfileClient({
     }
   }, [bapId])
 
-  const shownUsername =
+  const fullUsername =
     displayUsername || `User ${userId.substring(0, 6)}...`
+  const shownUsername = formatProfileDisplayName(displayUsername, {
+    bapId,
+    fallback: fullUsername,
+  })
   const publicPath = profilePath({
     bap_id: bapId,
     username: displayUsername,
@@ -82,9 +99,30 @@ export default function ProfileClient({
   })
 
   const handleCoverUpdate = async (formData: FormData) => {
-    await updateCoverImage(formData)
-    await fetchProfileAddresses()
-    router.refresh()
+    const file = formData.get('file')
+    if (!(file instanceof File)) {
+      throw new Error('Cover file is required')
+    }
+    setIsSavingCover(true)
+    try {
+      const result = await saveBapProfile({
+        coverFile: file,
+        uploadCoverFallback: async (coverFile) => {
+          const fd = new FormData()
+          fd.set('file', coverFile)
+          fd.set('type', 'cover')
+          return uploadCoverImage(fd)
+        },
+      })
+      setBapId(result.bapId)
+      if (result.cover_url) setStoredCoverUrl(result.cover_url)
+      if (result.avatar_url) setStoredAvatarUrl(result.avatar_url)
+      if (result.username) setDisplayUsername(result.username)
+      await fetchProfileAddresses()
+      router.refresh()
+    } finally {
+      setIsSavingCover(false)
+    }
   }
 
   const handleAvatarUpdate = async (formData: FormData) => {
@@ -104,7 +142,7 @@ export default function ProfileClient({
         },
       })
       setBapId(result.bapId)
-      if (result.avatar_url) setDisplayAvatarUrl(result.avatar_url)
+      if (result.avatar_url) setStoredAvatarUrl(result.avatar_url)
       if (result.username) setDisplayUsername(result.username)
       await fetchProfileAddresses()
       router.refresh()
@@ -199,8 +237,11 @@ export default function ProfileClient({
             <ArrowLeft className="h-5 w-5" />
           </BackButton>
           <div className="flex-1 flex justify-between items-center">
-            <h1 className="font-vzn-headings text-2xl font-normal tracking-tight">
-              {displayUsername || 'Profile'}
+            <h1
+              className="font-vzn-headings text-2xl font-normal tracking-tight"
+              title={fullUsername}
+            >
+              {shownUsername}
             </h1>
           </div>
         </div>
@@ -208,7 +249,12 @@ export default function ProfileClient({
 
       <div className="max-w-2xl mx-auto px-4">
         <div className="rounded-2xl overflow-hidden border border-border/60 backdrop-blur shadow-[0_0_0_1px_rgba(245,158,11,0.06)]">
-          <CoverImageForm currentUrl={profile.cover_url} action={handleCoverUpdate} />
+          <CoverImageForm currentUrl={storedCoverUrl} action={handleCoverUpdate} />
+          {isSavingCover ? (
+            <p className="px-4 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-amber-600">
+              Updating cover…
+            </p>
+          ) : null}
         </div>
       </div>
 
@@ -218,7 +264,7 @@ export default function ProfileClient({
             <div className="inline-block pointer-events-auto">
               <ProfileImageForm
                 type="avatar"
-                currentUrl={displayAvatarUrl}
+                currentUrl={storedAvatarUrl}
                 action={handleAvatarUpdate}
                 className="h-32 w-32 ring-4 ring-background shadow-[0_12px_32px_-12px_rgba(245,158,11,0.35)]"
               />
@@ -277,7 +323,10 @@ export default function ProfileClient({
                 </div>
               ) : (
                 <div className="flex items-center gap-1.5">
-                  <div className="font-vzn-headings text-lg font-normal tracking-tight">
+                  <div
+                    className="font-vzn-headings text-lg font-normal tracking-tight"
+                    title={fullUsername}
+                  >
                     {shownUsername}
                   </div>
                   <Image
@@ -346,6 +395,7 @@ export default function ProfileClient({
             ...profile,
             username: displayUsername,
             avatar_url: displayAvatarUrl,
+            cover_url: displayCoverUrl,
             bap_id: bapId,
           }}
         />

@@ -31,6 +31,7 @@ export const PostHeader = React.memo(({ post }: PostHeaderProps) => {
     : null;
   const displayName =
     profile?.username ||
+    profile?.bap_id ||
     (authorAddress ? shortenAddress(authorAddress) : null) ||
     (post.user_id ? `User ${post.user_id.substring(0, 6)}...` : "Anonymous");
   const isClickable = Boolean(profileLink || authorAddress);

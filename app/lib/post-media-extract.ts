@@ -1,3 +1,4 @@
+import { Inscription } from '@1sat/templates'
 import { Transaction } from '@bsv/sdk'
 
 /** Bitcom B protocol address — data / content-type / encoding / filename. */
@@ -7,6 +8,7 @@ export type ExtractedBMedia = {
   data: Uint8Array
   contentType: string
   encoding: string
+  source?: 'b-protocol' | 'ordinal'
 }
 
 function parsePushData(buf: Uint8Array): Uint8Array[] {
@@ -80,7 +82,38 @@ export function extractBMediaFromTxBinary(
   const encoding = utf8(pushes[protocolIndex + 3])
   if (!data || data.length === 0) return null
 
-  return { data, contentType, encoding }
+  return { data, contentType, encoding, source: 'b-protocol' }
+}
+
+/**
+ * Extract a 1Sat / ordinals inscription (`OP_0 OP_IF "ord" …`) from a locking
+ * script. Used for BAP avatar/cover inscriptions that are not Bitcom B.
+ */
+export function extractOrdMediaFromTxBinary(
+  txBinary: number[] | Uint8Array,
+  vout: number
+): ExtractedBMedia | null {
+  const tx = Transaction.fromBinary(Array.from(txBinary))
+  const output = tx.outputs[vout]
+  if (!output?.lockingScript) return null
+
+  try {
+    const decoded = Inscription.decode(output.lockingScript)
+    const content = decoded?.file?.content
+    if (!content || content.length === 0) return null
+    const contentType =
+      typeof decoded.file.type === 'string' && decoded.file.type.trim()
+        ? decoded.file.type.trim()
+        : 'application/octet-stream'
+    return {
+      data: content instanceof Uint8Array ? content : new Uint8Array(content),
+      contentType,
+      encoding: 'binary',
+      source: 'ordinal',
+    }
+  } catch {
+    return null
+  }
 }
 
 async function fetchRawTxBinary(txid: string): Promise<Uint8Array | null> {
@@ -121,7 +154,10 @@ export async function extractBMediaFromNetwork(
   const raw = await fetchRawTxBinary(txid)
   if (!raw) return null
   try {
-    return extractBMediaFromTxBinary(raw, vout)
+    return (
+      extractBMediaFromTxBinary(raw, vout) ??
+      extractOrdMediaFromTxBinary(raw, vout)
+    )
   } catch {
     return null
   }

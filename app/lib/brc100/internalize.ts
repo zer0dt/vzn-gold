@@ -221,6 +221,87 @@ export async function internalizeBrc100MintResults(
   return { internalized, relinquished, errors }
 }
 
+export type FinalizeBrc100UnlockParams = {
+  rawtx: string
+  /** Lock outpoints spent in the unlock (`txid.vout`). */
+  spentLockOutpoints: string[]
+  /** P2PKH receive output index (usually 0 for vault batch unlock). */
+  receiveOutputIndex?: number
+}
+
+/**
+ * After a vault unlock: put unlocked sats back in `vzn mint funding` and drop
+ * spent lockups from `vzn locks` so later Prepare / Sweep stay accurate.
+ */
+export async function finalizeBrc100Unlock(
+  params: FinalizeBrc100UnlockParams
+): Promise<InternalizeMintResult> {
+  const errors: string[] = []
+  const relinquished: string[] = []
+  const wallet = getBrc100WalletClient()
+  await wallet.connectToSubstrate()
+
+  const sdkTx = Transaction.fromHex(params.rawtx)
+  const receiveOutputIndex =
+    typeof params.receiveOutputIndex === 'number' ? params.receiveOutputIndex : 0
+
+  let internalized = false
+  if (
+    receiveOutputIndex >= 0 &&
+    receiveOutputIndex < sdkTx.outputs.length
+  ) {
+    try {
+      const atomicBeef = await buildVerifiedAtomicBeef(
+        params.rawtx,
+        sdkTx.id('hex')
+      )
+      await wallet.internalizeAction({
+        description: 'VZN vault unlock',
+        tx: atomicBeef,
+        labels: ['vzn', 'unlock'],
+        outputs: [
+          {
+            outputIndex: receiveOutputIndex,
+            protocol: 'basket insertion',
+            insertionRemittance: {
+              basket: BRC100_FUNDING_BASKET,
+              customInstructions: fundingCustomInstructions(),
+              tags: ['unlock'],
+            },
+          },
+        ],
+        seekPermission: true,
+      })
+      internalized = true
+      console.log('[brc100] internalized unlock receive', {
+        receiveOutputIndex,
+        atomicBeefBytes: atomicBeef.length,
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      errors.push(`internalizeAction: ${message}`)
+      console.warn('[brc100] unlock internalizeAction failed:', error)
+    }
+  } else {
+    errors.push(`Invalid receive output index ${receiveOutputIndex}`)
+  }
+
+  for (const rawOutpoint of params.spentLockOutpoints) {
+    const outpoint = toOutpointDot(rawOutpoint)
+    try {
+      await wallet.relinquishOutput({
+        basket: BRC100_LOCKS_BASKET,
+        output: outpoint,
+      })
+      relinquished.push(outpoint)
+    } catch (error) {
+      console.warn('[brc100] relinquish lock skipped:', outpoint, error)
+    }
+  }
+
+  return { internalized, relinquished, errors }
+}
+
 /**
  * Locate lock + change indexes on a bitcore-style mint tx.
  * Lock = large non-P2PKH script with lockAmount sats.

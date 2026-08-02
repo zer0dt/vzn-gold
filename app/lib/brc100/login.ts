@@ -15,6 +15,7 @@ import {
   connectBrc100Wallet,
   type Brc100Connection,
 } from '@/app/lib/brc100/client'
+import { resolveBapSigningKeyId } from '@/app/lib/brc100/onesat-context'
 
 export type Brc100LoginResult = {
   connection: Brc100Connection
@@ -64,21 +65,32 @@ export async function loginWithBrc100(): Promise<Brc100LoginResult> {
   const wallet = connection.wallet
   const message = Utils.toArray(`VZN.gold login\n${challenge}`, 'utf8')
   const hashBuf = BSM.magicHash(message)
+  // Prove control of the current BAP signing key (identity-{N} after publish).
+  const keyID = await resolveBapSigningKeyId()
 
-  const [{ signature: derSig }, { publicKey: pubKeyHex }] = await Promise.all([
-    wallet.createSignature({
-      hashToDirectlySign: hashBuf,
-      protocolID: BRC100_BAP_PROTOCOL_ID,
-      keyID: BRC100_BAP_KEY_ID,
-      counterparty: 'self',
-    }),
-    wallet.getPublicKey({
-      protocolID: BRC100_BAP_PROTOCOL_ID,
-      keyID: BRC100_BAP_KEY_ID,
-      counterparty: 'self',
-      forSelf: true,
-    }),
-  ])
+  const [{ signature: derSig }, { publicKey: pubKeyHex }, { publicKey: rootPubKeyHex }] =
+    await Promise.all([
+      wallet.createSignature({
+        hashToDirectlySign: hashBuf,
+        protocolID: BRC100_BAP_PROTOCOL_ID,
+        keyID,
+        counterparty: 'self',
+      }),
+      wallet.getPublicKey({
+        protocolID: BRC100_BAP_PROTOCOL_ID,
+        keyID,
+        counterparty: 'self',
+        forSelf: true,
+      }),
+      // Profile owner stays identity-0 (BAP ID root) so login key rotation
+      // does not create a new profile / diverge from connectBrc100Wallet.
+      wallet.getPublicKey({
+        protocolID: BRC100_BAP_PROTOCOL_ID,
+        keyID: BRC100_BAP_KEY_ID,
+        counterparty: 'self',
+        forSelf: true,
+      }),
+    ])
 
   const publicKey = PublicKey.fromString(pubKeyHex)
   const signature = Signature.fromDER(derSig)
@@ -87,6 +99,7 @@ export async function loginWithBrc100(): Promise<Brc100LoginResult> {
     new BigNumber(hashBuf)
   )
   const compactBase64 = signature.toCompact(recovery, true, 'base64') as string
+  const ownerAddress = PublicKey.fromString(rootPubKeyHex).toAddress()
 
   const verifyRes = await fetch('/api/auth/verify', {
     method: 'POST',
@@ -95,6 +108,7 @@ export async function loginWithBrc100(): Promise<Brc100LoginResult> {
       challenge,
       publicKey: pubKeyHex,
       signature: compactBase64,
+      ownerAddress,
       paymentAddress: connection.paymentAddress,
       identityPublicKey: connection.identityPublicKey,
       bapId,

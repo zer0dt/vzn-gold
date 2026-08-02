@@ -32,104 +32,10 @@ const getUTXO = (rawtx: string, oIdx: number = 0) => {
     };
 };
 
-const unlockLockScript = (
-    txHex: string, 
-    inputIndex: number, 
-    lockTokenScript: string, 
-    satoshis: number, 
-    privkey: InstanceType<typeof bsv.PrivateKey>
-): string => {
-    const tx = new bsv.Transaction(txHex);
-    const sighashType = bsv.crypto.Signature.SIGHASH_ALL | bsv.crypto.Signature.SIGHASH_FORKID;
-    const scriptCode = bsv.Script.fromHex(lockTokenScript);
-    const value = new bsv.crypto.BN(satoshis);
-    const preimg = bsv.Transaction.Sighash.sighashPreimage(
-        tx, 
-        sighashType, 
-        inputIndex, 
-        scriptCode, 
-        value
-    ).toString('hex');
-    const signature = bsv.Transaction.Sighash.sign(
-        tx, 
-        privkey, 
-        sighashType, 
-        inputIndex, 
-        scriptCode, 
-        value
-    ).toTxFormat();
-    return bsv.Script.fromASM(
-        `${signature.toString('hex')} ${privkey.toPublicKey().toHex()} ${preimg}`
-    ).toHex();
-};
-
 const getRawtx = async (txid: string): Promise<string> => {
     const r = await fetch(`https://api.whatsonchain.com/v1/bsv/main/tx/${txid}/hex`);
     return await r.text();
 };
-
-export const unlockCoins = async (
-    pkWIF: string, 
-    receiveAddress: string, 
-    txid: string, 
-    oIdx: number = LOCK_LIKE_MINT_LOCK_VOUT
-): Promise<string> => {
-    try {
-        const rawtx = await getRawtx(txid);
-        const lockedUTXO = getUTXO(rawtx, oIdx);
-        const lockedScript = new bsv.Script(lockedUTXO.script);
-
-        const lockedBlockHex = lockedScript.chunks[6].buf.toString('hex');
-        const lockedBlock = hex2Int(lockedBlockHex);
-        const privKey = bsv.PrivateKey.fromWIF(pkWIF);
-
-        const estimatedBytes = 48 + 420 + 45;
-        let fee = unlockFeeSatoshis(estimatedBytes);
-
-        for (let attempt = 0; attempt < 4; attempt++) {
-            if (fee >= lockedUTXO.satoshis) {
-                throw new Error('Locked amount is too small to cover the network fee');
-            }
-            const sendValue = lockedUTXO.satoshis - fee;
-            if (sendValue < 1) {
-                throw new Error('Output would be below 1 satoshi after fee');
-            }
-
-            const bsvtx = new bsv.Transaction();
-            bsvtx.addInput(
-                new bsv.Transaction.Input({
-                    prevTxId: txid,
-                    outputIndex: oIdx,
-                    script: bsv.Script.fromASM(''),
-                }),
-                lockedScript,
-                lockedUTXO.satoshis
-            );
-            bsvtx.lockUntilBlockHeight(lockedBlock);
-            bsvtx.to(receiveAddress, sendValue);
-
-            const solution = unlockLockScript(
-                bsvtx.toString(),
-                0,
-                lockedUTXO.script,
-                lockedUTXO.satoshis,
-                privKey
-            );
-            bsvtx.inputs[0].setScript(bsv.Script.fromHex(solution));
-            const rawHex = bsvtx.toString();
-            const required = unlockFeeSatoshis(rawHex.length / 2);
-            if (fee >= required) {
-                return rawHex;
-            }
-            fee = required;
-        }
-
-        throw new Error('Could not determine a sufficient fee for this unlock transaction');
-    } catch (e) {
-        console.error(e);
-        throw e;
-    }
-}; 
 
 export type BatchUnlockBuildDetails = {
     requestedTxids: number;
@@ -474,124 +380,209 @@ const getSpentOutpointsBulk = async (
     return { spentRows, spentTxids, unknownOutpointTxids };
 };
 
-export const unlockCoinsBatch = async (
-    pkWIF: string,
+export type UnlockScriptSigner = (args: {
+    txHex: string;
+    inputIndex: number;
+    lockScriptHex: string;
+    satoshis: number;
+}) => string | Promise<string>;
+
+async function unlockCoinsBatchWithSigner(
     receiveAddress: string,
     txids: Array<string | BatchUnlockCandidate>,
+    signUnlockInput: UnlockScriptSigner,
     onProgress?: (event: BatchUnlockProgressEvent) => void
-): Promise<BatchUnlockBuildResult> => {
-    try {
-        if (!txids || txids.length === 0) {
-            throw new Error('No txids provided');
-        }
-        const candidates = normalizeUnlockCandidates(txids);
-        if (candidates.length === 0) {
-            throw new Error('No valid txids provided');
-        }
-        const uniqueTxids = Array.from(new Set(candidates.map((candidate) => candidate.txid)));
-        const txDetails = await getTxsDetailsBulk(uniqueTxids, onProgress);
-        const { spentRows, spentTxids, unknownOutpointTxids } =
-            await getSpentOutpointsBulk(
-                uniqueTxids,
-                LOCK_LIKE_MINT_LOCK_VOUT,
-                onProgress
-            );
-        // Index details by txid for quick lookup
-        const txidToDetail = new Map<string, WocTxDetailRow>();
-        for (const d of txDetails) {
-            if (d?.txid) txidToDetail.set(normalizeTxid(d.txid), d);
-        }
+): Promise<BatchUnlockBuildResult> {
+    if (!txids || txids.length === 0) {
+        throw new Error('No txids provided');
+    }
+    const candidates = normalizeUnlockCandidates(txids);
+    if (candidates.length === 0) {
+        throw new Error('No valid txids provided');
+    }
+    const uniqueTxids = Array.from(new Set(candidates.map((candidate) => candidate.txid)));
+    const txDetails = await getTxsDetailsBulk(uniqueTxids, onProgress);
+    const { spentRows, spentTxids, unknownOutpointTxids } =
+        await getSpentOutpointsBulk(
+            uniqueTxids,
+            LOCK_LIKE_MINT_LOCK_VOUT,
+            onProgress
+        );
+    // Index details by txid for quick lookup
+    const txidToDetail = new Map<string, WocTxDetailRow>();
+    for (const d of txDetails) {
+        if (d?.txid) txidToDetail.set(normalizeTxid(d.txid), d);
+    }
 
-        type InputData = { txid: string; vout: number; satoshis: number; scriptHex: string; script: bsv.Script; };
-        const inputsData: InputData[] = [];
-        const includedTxids: string[] = [];
-        const skippedTxids: string[] = [];
-        const missingTxids: string[] = [];
-        const unconfirmedTxids: string[] = [];
-        const spentTxidList: string[] = [];
-        const unknownOutpointTxidList: string[] = [];
-        let totalSatoshis = 0;
-        let maxLockedBlockHeight = 0;
+    type InputData = { txid: string; vout: number; satoshis: number; scriptHex: string; script: bsv.Script; };
+    const inputsData: InputData[] = [];
+    const includedTxids: string[] = [];
+    const skippedTxids: string[] = [];
+    const missingTxids: string[] = [];
+    const unconfirmedTxids: string[] = [];
+    const spentTxidList: string[] = [];
+    const unknownOutpointTxidList: string[] = [];
+    let totalSatoshis = 0;
+    let maxLockedBlockHeight = 0;
 
-        for (const candidate of candidates) {
-            const { txid } = candidate;
-            const targetVout = candidate.vout;
-            const detail = txidToDetail.get(txid);
-            if (!detail) {
-                skippedTxids.push(txid);
-                missingTxids.push(txid);
-                continue;
-            }
-            if (!isConfirmedTxDetail(detail)) {
-                skippedTxids.push(txid);
-                unconfirmedTxids.push(txid);
-                continue;
-            }
-            if (spentTxids.has(normalizeTxid(txid))) {
-                skippedTxids.push(txid);
-                spentTxidList.push(txid);
-                continue;
-            }
-            if (unknownOutpointTxids.has(normalizeTxid(txid))) {
-                skippedTxids.push(txid);
-                unknownOutpointTxidList.push(txid);
-                continue;
-            }
-            const vouts = Array.isArray(detail.vout) ? detail.vout : [];
-            const target = vouts.find(v => v?.n === targetVout);
-            if (!target || !target.scriptPubKey?.hex) {
-                skippedTxids.push(txid);
-                continue;
-            }
-            // WOC returns value in BSV; convert to satoshis
-            const valueBSV = typeof target.value === 'number' ? target.value : Number(target.value || 0);
-            const satoshis = Math.round(valueBSV * 100_000_000);
-            if (satoshis <= 0) {
-                skippedTxids.push(txid);
-                continue;
-            }
-            const scriptHex = String(target.scriptPubKey.hex);
-            const script = new bsv.Script(scriptHex);
-            // Extract lock height from script (same approach as single unlock)
-            const lockedBlockHex = script.chunks[6]?.buf?.toString('hex');
-            if (!lockedBlockHex) {
-                skippedTxids.push(txid);
-                continue;
-            }
-            const lockedBlock = hex2Int(lockedBlockHex);
-            if (lockedBlock > maxLockedBlockHeight) {
-                maxLockedBlockHeight = lockedBlock;
-            }
-            inputsData.push({ txid, vout: targetVout, satoshis, scriptHex, script });
-            includedTxids.push(txid);
-            totalSatoshis += satoshis;
+    for (const candidate of candidates) {
+        const { txid } = candidate;
+        const targetVout = candidate.vout;
+        const detail = txidToDetail.get(txid);
+        if (!detail) {
+            skippedTxids.push(txid);
+            missingTxids.push(txid);
+            continue;
         }
+        if (!isConfirmedTxDetail(detail)) {
+            skippedTxids.push(txid);
+            unconfirmedTxids.push(txid);
+            continue;
+        }
+        if (spentTxids.has(normalizeTxid(txid))) {
+            skippedTxids.push(txid);
+            spentTxidList.push(txid);
+            continue;
+        }
+        if (unknownOutpointTxids.has(normalizeTxid(txid))) {
+            skippedTxids.push(txid);
+            unknownOutpointTxidList.push(txid);
+            continue;
+        }
+        const vouts = Array.isArray(detail.vout) ? detail.vout : [];
+        const target = vouts.find(v => v?.n === targetVout);
+        if (!target || !target.scriptPubKey?.hex) {
+            skippedTxids.push(txid);
+            continue;
+        }
+        // WOC returns value in BSV; convert to satoshis
+        const valueBSV = typeof target.value === 'number' ? target.value : Number(target.value || 0);
+        const satoshis = Math.round(valueBSV * 100_000_000);
+        if (satoshis <= 0) {
+            skippedTxids.push(txid);
+            continue;
+        }
+        const scriptHex = String(target.scriptPubKey.hex);
+        const script = new bsv.Script(scriptHex);
+        // Extract lock height from script (same approach as single unlock)
+        const lockedBlockHex = script.chunks[6]?.buf?.toString('hex');
+        if (!lockedBlockHex) {
+            skippedTxids.push(txid);
+            continue;
+        }
+        const lockedBlock = hex2Int(lockedBlockHex);
+        if (lockedBlock > maxLockedBlockHeight) {
+            maxLockedBlockHeight = lockedBlock;
+        }
+        inputsData.push({ txid, vout: targetVout, satoshis, scriptHex, script });
+        includedTxids.push(txid);
+        totalSatoshis += satoshis;
+    }
 
-        onProgress?.({
-            phase: 'inputs_ready',
-            validInputs: inputsData.length,
-            skippedCount: skippedTxids.length,
+    onProgress?.({
+        phase: 'inputs_ready',
+        validInputs: inputsData.length,
+        skippedCount: skippedTxids.length,
+    });
+
+    if (skippedTxids.length > 0) {
+        console.warn('[vault-unlock] skipped txids', {
+            skippedTxids,
+            missingTxids,
+            unconfirmedTxids,
+            spentRows,
+            spentTxids: spentTxidList,
+            unknownOutpointTxids: unknownOutpointTxidList,
         });
+    }
 
-        if (skippedTxids.length > 0) {
-            console.warn('[vault-unlock] skipped txids', {
+    if (inputsData.length === 0) {
+        return {
+            rawtx: null,
+            details: {
+                requestedTxids: txids.length,
+                fetchedTxDetails: txDetails.length,
+                inputCount: 0,
+                outputCount: 0,
+                includedTxids,
                 skippedTxids,
                 missingTxids,
                 unconfirmedTxids,
                 spentRows,
                 spentTxids: spentTxidList,
                 unknownOutpointTxids: unknownOutpointTxidList,
-            });
-        }
+                totalInputSatoshis: 0,
+                outputSatoshis: 0,
+                feeSatoshis: 0,
+                byteLength: 0,
+                maxLockHeight: 0,
+                txid: '',
+            },
+        };
+    }
 
-        if (inputsData.length === 0) {
+    const buildAndSign = async (feeSats: number): Promise<string> => {
+        if (feeSats >= totalSatoshis) {
+            throw new Error('Locked amount is too small to cover the network fee');
+        }
+        const sendValue = totalSatoshis - feeSats;
+        if (sendValue < 1) {
+            throw new Error('Output would be below 1 satoshi after fee');
+        }
+        const bsvtx = new bsv.Transaction();
+        for (const inp of inputsData) {
+            bsvtx.addInput(
+                new bsv.Transaction.Input({
+                    prevTxId: inp.txid,
+                    outputIndex: inp.vout,
+                    script: bsv.Script.fromASM(''),
+                }),
+                inp.script,
+                inp.satoshis
+            );
+        }
+        if (maxLockedBlockHeight > 0) {
+            bsvtx.lockUntilBlockHeight(maxLockedBlockHeight);
+        }
+        bsvtx.to(receiveAddress, sendValue);
+        for (let i = 0; i < inputsData.length; i++) {
+            const inp = inputsData[i];
+            const solution = await signUnlockInput({
+                txHex: bsvtx.toString(),
+                inputIndex: i,
+                lockScriptHex: inp.scriptHex,
+                satoshis: inp.satoshis,
+            });
+            bsvtx.inputs[i].setScript(bsv.Script.fromHex(solution));
+            const signedInputs = i + 1;
+            if (signedInputs === 1 || signedInputs === inputsData.length || signedInputs % 5 === 0) {
+                onProgress?.({
+                    phase: 'signing_progress',
+                    signedInputs,
+                    inputCount: inputsData.length,
+                });
+            }
+        }
+        return bsvtx.toString();
+    };
+
+    const guessedBytes = 48 + inputsData.length * 420 + 45;
+    let fee = unlockFeeSatoshis(guessedBytes);
+
+    for (let attempt = 0; attempt < 4; attempt++) {
+        const rawHex = await buildAndSign(fee);
+        const byteLength = rawHex.length / 2;
+        const required = unlockFeeSatoshis(byteLength);
+        if (fee >= required) {
+            const finalTx = new bsv.Transaction(rawHex);
+            const outputSatoshis = finalTx.outputs.reduce((sum, output) => sum + output.satoshis, 0);
             return {
-                rawtx: null,
+                rawtx: rawHex,
                 details: {
                     requestedTxids: txids.length,
                     fetchedTxDetails: txDetails.length,
-                    inputCount: 0,
-                    outputCount: 0,
+                    inputCount: finalTx.inputs.length,
+                    outputCount: finalTx.outputs.length,
                     includedTxids,
                     skippedTxids,
                     missingTxids,
@@ -599,101 +590,40 @@ export const unlockCoinsBatch = async (
                     spentRows,
                     spentTxids: spentTxidList,
                     unknownOutpointTxids: unknownOutpointTxidList,
-                    totalInputSatoshis: 0,
-                    outputSatoshis: 0,
-                    feeSatoshis: 0,
-                    byteLength: 0,
-                    maxLockHeight: 0,
-                    txid: '',
+                    totalInputSatoshis: totalSatoshis,
+                    outputSatoshis,
+                    feeSatoshis: totalSatoshis - outputSatoshis,
+                    byteLength,
+                    maxLockHeight: maxLockedBlockHeight,
+                    txid: finalTx.hash,
                 },
             };
         }
+        fee = required;
+    }
 
-        const privKey = bsv.PrivateKey.fromWIF(pkWIF);
+    throw new Error('Could not determine a sufficient fee for this unlock transaction');
+}
 
-        const buildAndSign = (feeSats: number): string => {
-            if (feeSats >= totalSatoshis) {
-                throw new Error('Locked amount is too small to cover the network fee');
-            }
-            const sendValue = totalSatoshis - feeSats;
-            if (sendValue < 1) {
-                throw new Error('Output would be below 1 satoshi after fee');
-            }
-            const bsvtx = new bsv.Transaction();
-            for (const inp of inputsData) {
-                bsvtx.addInput(
-                    new bsv.Transaction.Input({
-                        prevTxId: inp.txid,
-                        outputIndex: inp.vout,
-                        script: bsv.Script.fromASM(''),
-                    }),
-                    inp.script,
-                    inp.satoshis
-                );
-            }
-            if (maxLockedBlockHeight > 0) {
-                bsvtx.lockUntilBlockHeight(maxLockedBlockHeight);
-            }
-            bsvtx.to(receiveAddress, sendValue);
-            for (let i = 0; i < inputsData.length; i++) {
-                const inp = inputsData[i];
-                const solution = unlockLockScript(
-                    bsvtx.toString(),
-                    i,
-                    inp.scriptHex,
-                    inp.satoshis,
-                    privKey
-                );
-                bsvtx.inputs[i].setScript(bsv.Script.fromHex(solution));
-                const signedInputs = i + 1;
-                if (signedInputs === 1 || signedInputs === inputsData.length || signedInputs % 5 === 0) {
-                    onProgress?.({
-                        phase: 'signing_progress',
-                        signedInputs,
-                        inputCount: inputsData.length,
-                    });
-                }
-            }
-            return bsvtx.toString();
-        };
-
-        const guessedBytes = 48 + inputsData.length * 420 + 45;
-        let fee = unlockFeeSatoshis(guessedBytes);
-
-        for (let attempt = 0; attempt < 4; attempt++) {
-            const rawHex = buildAndSign(fee);
-            const byteLength = rawHex.length / 2;
-            const required = unlockFeeSatoshis(byteLength);
-            if (fee >= required) {
-                const finalTx = new bsv.Transaction(rawHex);
-                const outputSatoshis = finalTx.outputs.reduce((sum, output) => sum + output.satoshis, 0);
-                return {
-                    rawtx: rawHex,
-                    details: {
-                        requestedTxids: txids.length,
-                        fetchedTxDetails: txDetails.length,
-                        inputCount: finalTx.inputs.length,
-                        outputCount: finalTx.outputs.length,
-                        includedTxids,
-                        skippedTxids,
-                        missingTxids,
-                        unconfirmedTxids,
-                        spentRows,
-                        spentTxids: spentTxidList,
-                        unknownOutpointTxids: unknownOutpointTxidList,
-                        totalInputSatoshis: totalSatoshis,
-                        outputSatoshis,
-                        feeSatoshis: totalSatoshis - outputSatoshis,
-                        byteLength,
-                        maxLockHeight: maxLockedBlockHeight,
-                        txid: finalTx.hash,
-                    },
-                };
-            }
-            fee = required;
-        }
-
-        throw new Error('Could not determine a sufficient fee for this unlock transaction');
+/**
+ * Unlock lockups via BRC-100: receive to the derived mint-funding address and
+ * sign each lockup with the wallet-held funding key (same key used at mint time).
+ */
+export const unlockCoinsBatchBrc100 = async (
+    txids: Array<string | BatchUnlockCandidate>,
+    onProgress?: (event: BatchUnlockProgressEvent) => void
+): Promise<BatchUnlockBuildResult> => {
+    try {
+        const { getBrc100FundingIdentity, signBrc100LockUnlockScript } = await import(
+            '@/app/lib/brc100/funding'
+        );
+        const identity = await getBrc100FundingIdentity();
+        return await unlockCoinsBatchWithSigner(
+            identity.address,
+            txids,
+            (args) => signBrc100LockUnlockScript(args),
+            onProgress
+        );
     } catch (e) {
         console.error(e);
         throw e;

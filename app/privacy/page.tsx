@@ -1,6 +1,6 @@
 import Link from 'next/link'
 
-const LAST_UPDATED = 'April 25, 2026'
+const LAST_UPDATED = 'August 2, 2026'
 
 export default function PrivacyPage() {
   return (
@@ -16,10 +16,9 @@ export default function PrivacyPage() {
           <h2 className="text-lg font-semibold text-foreground">1. Data we collect</h2>
           <p>Depending on how you use VZN.gold, we may process:</p>
           <ul className="list-disc space-y-1 pl-5">
-            <li>Account data from Supabase Auth (such as email and user ID).</li>
+            <li>Session identity from BRC-100 wallet login (BAP ID, owner address, session cookie).</li>
             <li>Profile data (username, avatar URL, cover image URL).</li>
-            <li>Wallet profile fields (owner address, payment address, passkey credential ID).</li>
-            <li>Encrypted wallet key material (BIP38-encrypted owner and payment keys).</li>
+            <li>Wallet profile fields (owner address, payment/funding address).</li>
             <li>Post, reply, and like-related activity you create in the app.</li>
           </ul>
         </section>
@@ -27,9 +26,9 @@ export default function PrivacyPage() {
         <section className="space-y-2">
           <h2 className="text-lg font-semibold text-foreground">2. Data stored on your device</h2>
           <p>
-            The app uses browser storage for wallet/session behavior and passkey-assisted flows.
-            Encrypted passkey records are stored in local browser storage and wallet session values
-            may be stored in session storage and cleared on logout.
+            The app uses browser storage for wallet/session behavior (addresses and BRC-100 mode
+            preference). Private keys stay in your BRC-100 wallet and are never stored by this app.
+            Session values are cleared on logout.
           </p>
         </section>
 
@@ -48,8 +47,8 @@ export default function PrivacyPage() {
           <h2 className="text-lg font-semibold text-foreground">4. Third-party services</h2>
           <p>VZN.gold integrates external services that may process related request data:</p>
           <ul className="list-disc space-y-1 pl-5">
-            <li>Supabase (authentication, database, and related backend services).</li>
-            <li>Google OAuth when you choose Google sign-in.</li>
+            <li>Supabase (database and related backend services).</li>
+            <li>BRC-100 wallet substrates you choose to connect (e.g. BSV Desktop / Metanet).</li>
             <li>Blockchain infrastructure providers for UTXO lookup and broadcasting.</li>
           </ul>
         </section>
@@ -66,7 +65,7 @@ export default function PrivacyPage() {
           <h2 className="text-lg font-semibold text-foreground">6. Security</h2>
           <p>
             We use reasonable safeguards, but no method of transmission or storage is completely
-            secure. You are responsible for protecting your credentials, passkeys, and device.
+            secure. You are responsible for protecting your BRC-100 wallet and device.
           </p>
         </section>
 
@@ -79,10 +78,9 @@ export default function PrivacyPage() {
         </section>
       </div>
 
-      <div className="mt-10 border-t border-border/60 pt-5 text-xs text-muted-foreground">
-        <span>See also: </span>
-        <Link href="/terms" className="underline-offset-4 hover:underline">
-          Terms and Conditions
+      <div className="mt-10">
+        <Link href="/" className="text-sm text-muted-foreground underline-offset-4 hover:underline">
+          Back to home
         </Link>
       </div>
     </main>

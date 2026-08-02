@@ -5,12 +5,31 @@ import { createServiceRoleClient } from '@/utils/supabase/server'
 type ProfileResponse = {
   username: string | null
   avatar_url: string | null
+  cover_url: string | null
   bap_id: string | null
   owner_address: string | null
   payment_address: string | null
-  passkey_credential_id: string | null
-  owner_key_bip38: string | null
-  payment_key_bip38: string | null
+}
+
+function validateHttpOrRelativeUrl(
+  value: string,
+  field: string
+): string | NextResponse {
+  const trimmed = value.trim()
+  if (!trimmed) {
+    return NextResponse.json({ error: `Invalid ${field}` }, { status: 400 })
+  }
+  if (
+    !trimmed.startsWith('https://') &&
+    !trimmed.startsWith('http://') &&
+    !trimmed.startsWith('/')
+  ) {
+    return NextResponse.json(
+      { error: `${field} must be an http(s) URL` },
+      { status: 400 }
+    )
+  }
+  return trimmed
 }
 
 export async function GET() {
@@ -24,7 +43,7 @@ export async function GET() {
     const { data: profile, error } = await supabase
       .from('profiles')
       .select(
-        'username, avatar_url, bap_id, owner_address, payment_address, passkey_credential_id, owner_key_bip38, payment_key_bip38'
+        'username, avatar_url, cover_url, bap_id, owner_address, payment_address'
       )
       .eq('user_id', session.id)
       .maybeSingle()
@@ -37,12 +56,10 @@ export async function GET() {
       {
         username: profile?.username ?? null,
         avatar_url: profile?.avatar_url ?? null,
+        cover_url: profile?.cover_url ?? null,
         bap_id: profile?.bap_id ?? session.bapId ?? null,
         owner_address: profile?.owner_address ?? session.ownerAddress,
         payment_address: profile?.payment_address ?? null,
-        passkey_credential_id: profile?.passkey_credential_id ?? null,
-        owner_key_bip38: profile?.owner_key_bip38 ?? null,
-        payment_key_bip38: profile?.payment_key_bip38 ?? null,
       } satisfies ProfileResponse,
       { status: 200 }
     )
@@ -65,22 +82,18 @@ export async function PATCH(request: Request) {
 
   let owner_address: string | null | undefined
   let payment_address: string | null | undefined
-  let passkey_credential_id: string | null | undefined
-  let owner_key_bip38: string | null | undefined
-  let payment_key_bip38: string | null | undefined
   let username: string | null | undefined
   let avatar_url: string | null | undefined
+  let cover_url: string | null | undefined
   let bap_id: string | null | undefined
 
   try {
     const body = await request.json()
     owner_address = body.owner_address
     payment_address = body.payment_address
-    passkey_credential_id = body.passkey_credential_id
-    owner_key_bip38 = body.owner_key_bip38
-    payment_key_bip38 = body.payment_key_bip38
     username = body.username
     avatar_url = body.avatar_url
+    cover_url = body.cover_url
     bap_id = body.bap_id
 
     if (
@@ -103,36 +116,6 @@ export async function PATCH(request: Request) {
         { status: 400 }
       )
     }
-    if (
-      passkey_credential_id !== undefined &&
-      passkey_credential_id !== null &&
-      typeof passkey_credential_id !== 'string'
-    ) {
-      return NextResponse.json(
-        { error: 'Invalid passkey credential ID format' },
-        { status: 400 }
-      )
-    }
-    if (
-      owner_key_bip38 !== undefined &&
-      owner_key_bip38 !== null &&
-      typeof owner_key_bip38 !== 'string'
-    ) {
-      return NextResponse.json(
-        { error: 'Invalid owner_key_bip38 format' },
-        { status: 400 }
-      )
-    }
-    if (
-      payment_key_bip38 !== undefined &&
-      payment_key_bip38 !== null &&
-      typeof payment_key_bip38 !== 'string'
-    ) {
-      return NextResponse.json(
-        { error: 'Invalid payment_key_bip38 format' },
-        { status: 400 }
-      )
-    }
     if (username !== undefined && username !== null) {
       if (typeof username !== 'string') {
         return NextResponse.json({ error: 'Invalid username' }, { status: 400 })
@@ -150,24 +133,26 @@ export async function PATCH(request: Request) {
       username = trimmed || null
     }
     if (avatar_url !== undefined && avatar_url !== null) {
-      if (typeof avatar_url !== 'string' || !avatar_url.trim()) {
+      if (typeof avatar_url !== 'string') {
         return NextResponse.json(
           { error: 'Invalid avatar_url' },
           { status: 400 }
         )
       }
-      const trimmed = avatar_url.trim()
-      if (
-        !trimmed.startsWith('https://') &&
-        !trimmed.startsWith('http://') &&
-        !trimmed.startsWith('/')
-      ) {
+      const validated = validateHttpOrRelativeUrl(avatar_url, 'avatar_url')
+      if (validated instanceof NextResponse) return validated
+      avatar_url = validated
+    }
+    if (cover_url !== undefined && cover_url !== null) {
+      if (typeof cover_url !== 'string') {
         return NextResponse.json(
-          { error: 'avatar_url must be an http(s) URL' },
+          { error: 'Invalid cover_url' },
           { status: 400 }
         )
       }
-      avatar_url = trimmed
+      const validated = validateHttpOrRelativeUrl(cover_url, 'cover_url')
+      if (validated instanceof NextResponse) return validated
+      cover_url = validated
     }
     if (bap_id !== undefined && bap_id !== null) {
       if (typeof bap_id !== 'string' || !bap_id.trim()) {
@@ -241,13 +226,9 @@ export async function PATCH(request: Request) {
   }
   if (owner_address !== undefined) patch.owner_address = owner_address
   if (payment_address !== undefined) patch.payment_address = payment_address
-  if (passkey_credential_id !== undefined) {
-    patch.passkey_credential_id = passkey_credential_id
-  }
-  if (owner_key_bip38 !== undefined) patch.owner_key_bip38 = owner_key_bip38
-  if (payment_key_bip38 !== undefined) patch.payment_key_bip38 = payment_key_bip38
   if (username !== undefined) patch.username = username
   if (avatar_url !== undefined) patch.avatar_url = avatar_url
+  if (cover_url !== undefined) patch.cover_url = cover_url
   if (bap_id !== undefined) patch.bap_id = bap_id
 
   if (typeof username === 'string' && username) {
@@ -277,7 +258,7 @@ export async function PATCH(request: Request) {
     .update(patch)
     .eq('user_id', session.id)
     .select(
-      'user_id, bap_id, owner_address, payment_address, passkey_credential_id, owner_key_bip38, payment_key_bip38, username, avatar_url'
+      'user_id, bap_id, owner_address, payment_address, username, avatar_url, cover_url'
     )
     .single()
 

@@ -1,14 +1,18 @@
-/** BAP identity derivation used for AIP signing + owner address (matches @1sat/actions). */
+/**
+ * BAP root key (matches @1sat/actions: protocolID=[1,"sigma"], keyID=identity-{N}).
+ * identity-0 = BAP ID source + owner address. Day-to-day AIP/login signing uses
+ * resolveBapSigningKeyId() → identity-{N} after publish, with identity-0 fallback.
+ */
 export const BRC100_BAP_PROTOCOL_ID: [1, string] = [1, 'sigma']
 export const BRC100_BAP_KEY_ID = 'identity-0'
 
 /** Per-tab runtime mode (also mirrored to localStorage for tab-reopen restore). */
 export const WALLET_MODE_STORAGE_KEY = 'walletMode'
-/** Survives tab close — remembers BRC-100 vs builtin preference. */
+/** Survives tab close — remembers BRC-100 wallet preference. */
 export const WALLET_MODE_LOCAL_STORAGE_KEY = 'vznWalletMode'
 export const BRC100_IDENTITY_PUBKEY_KEY = 'brc100IdentityPublicKey'
 
-export type WalletMode = 'builtin' | 'brc100'
+export type WalletMode = 'brc100'
 
 /** Upper bound for LockLikeMint unlock script size (preimage + args). Used for fee estimation. */
 export const LOCK_LIKE_MINT_UNLOCK_SCRIPT_LENGTH = 4096

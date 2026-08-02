@@ -26,7 +26,7 @@ import type {
 } from "@/app/lib/unlockCoins";
 import {
   LOCK_LIKE_MINT_LOCK_VOUT,
-  unlockCoinsBatch,
+  unlockCoinsBatchBrc100,
 } from "@/app/lib/unlockCoins";
 import { cn, formatSatsAbbreviated, formatShortTxid } from "@/app/lib/utils";
 import type { Like } from "@/types";
@@ -292,11 +292,10 @@ export default function VaultContent({
       setUnlockLogs((prev) => [...prev, msg]);
     };
 
-    const pkWIF = window.sessionStorage.getItem("walletKey");
     const receiveAddress = window.sessionStorage.getItem("walletAddress");
-    if (!pkWIF || !receiveAddress) {
+    if (!receiveAddress) {
       setUnlockError(
-        "Wallet information not found. Please ensure your wallet is connected.",
+        "BRC-100 funding address missing. Reconnect your wallet and try again.",
       );
       return;
     }
@@ -333,7 +332,7 @@ export default function VaultContent({
       addLog(
         `Starting: ${n} row(s), parallel lock vout ${LOCK_LIKE_MINT_LOCK_VOUT} (spent checked on-chain, then Supabase).`,
       );
-      addLog(`Receive address ${receiveAddress}`);
+      addLog(`Signing via BRC-100 mint-funding key; receive → funding basket`);
       const allTxids = unlockCandidates.map((candidate) => candidate.txid);
       addLog(
         `Fetching ${allTxids.length} source transaction${allTxids.length === 1 ? "" : "s"}…`,
@@ -403,9 +402,7 @@ export default function VaultContent({
         }
       };
 
-      const { rawtx, details } = await unlockCoinsBatch(
-        pkWIF,
-        receiveAddress,
+      const { rawtx, details } = await unlockCoinsBatchBrc100(
         unlockCandidates,
         handleBuildProgress,
       );
@@ -594,6 +591,35 @@ export default function VaultContent({
         addLog(`Broadcast ok — ${formatShortTxid(unlockTxid, VAULT_SHORT_TXID)}`);
       }
       setUnlockBroadcastTxid(unlockTxid);
+
+      if (rawtx) {
+        try {
+          const { finalizeBrc100Unlock } = await import(
+            "@/app/lib/brc100/internalize"
+          );
+          const spentLockOutpoints = details.includedTxids.map(
+            (txid) => `${txid}.${LOCK_LIKE_MINT_LOCK_VOUT}`,
+          );
+          const basketResult = await finalizeBrc100Unlock({
+            rawtx,
+            spentLockOutpoints,
+            receiveOutputIndex: 0,
+          });
+          addLog(
+            basketResult.internalized
+              ? `BRC-100 baskets updated (${basketResult.relinquished.length} lock${basketResult.relinquished.length === 1 ? "" : "s"} dropped).`
+              : "Unlock on-chain; BRC-100 basket update skipped — check /brc100.",
+          );
+          if (basketResult.errors.length > 0) {
+            console.warn("[VAULT] BRC-100 unlock basket errors", basketResult);
+          }
+        } catch (basketError) {
+          console.warn("[VAULT] BRC-100 unlock basket finalize failed:", basketError);
+          addLog(
+            "Unlock on-chain; could not update BRC-100 baskets — try /brc100 import later.",
+          );
+        }
+      }
 
       const syncTotal = syncedLikes.length;
       if (syncTotal === 0) {
