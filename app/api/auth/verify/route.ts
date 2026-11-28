@@ -9,8 +9,7 @@ import {
   createSessionToken,
   sessionCookieOptions,
 } from '@/app/lib/auth/session'
-import { getOrCreateProfileByOwnerAddress } from '@/app/lib/ensure-profile'
-import { createServiceRoleClient } from '@/utils/supabase/server'
+import { resolveSessionDisplayProfile } from '@/app/lib/auth/session-profile'
 
 type VerifyBody = {
   challenge?: unknown
@@ -69,31 +68,24 @@ export async function POST(request: Request) {
     // Prefer explicit identity-0 owner when client sends it; otherwise fall
     // back to the signing key address (pre-publish wallets use identity-0).
     const ownerAddress = ownerAddressOverride || publicKey.toAddress()
-    const supabase = createServiceRoleClient()
-    const profile = await getOrCreateProfileByOwnerAddress(supabase, {
+    const display = await resolveSessionDisplayProfile({
       ownerAddress,
-      paymentAddress,
-      identityPublicKey,
       bapId,
+      paymentAddress,
     })
 
     const user = {
-      id: profile.user_id,
+      id: ownerAddress,
       ownerAddress,
       identityPublicKey,
-      bapId: profile.bap_id ?? bapId,
+      bapId: display.bap_id ?? bapId,
+      paymentAddress,
     }
 
     const token = createSessionToken(user)
     const response = NextResponse.json({
       user,
-      profile: {
-        username: profile.username ?? null,
-        avatar_url: profile.avatar_url ?? null,
-        owner_address: profile.owner_address ?? ownerAddress,
-        payment_address: profile.payment_address ?? paymentAddress,
-        bap_id: profile.bap_id ?? bapId,
-      },
+      profile: display,
     })
     response.cookies.set(AUTH_COOKIE_NAME, token, sessionCookieOptions())
     return response

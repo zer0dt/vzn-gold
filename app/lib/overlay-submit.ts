@@ -1,8 +1,6 @@
 import { Transaction as SdkTransaction } from '@bsv/sdk'
 
-import { normalizeOverlayBaseUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
-
-const OVERLAY_URL = process.env.OVERLAY_URL ?? 'http://localhost:3001'
+import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
 export function normalizeOverlayTopics(topics: unknown, fallbackTopic: string): string[] {
   if (typeof topics === 'string' && topics.trim().length > 0) {
@@ -45,10 +43,11 @@ export async function submitBeefToOverlay(
     typeof beef === 'string'
       ? { txid: SdkTransaction.fromHexBEEF(beef).id('hex'), body: Buffer.from(beef, 'hex') }
       : { txid: beef.txid, body: Buffer.from(beef.bytes) }
+  const stackUrl = getOneSatStackUrl()
   const overlayTopics = normalizeOverlayTopics(topics, `tm_${txid}_0`)
-  const upstream = await fetch(`${normalizeOverlayBaseUrl(OVERLAY_URL)}/api/v1/submit`, {
+  const upstream = await fetch(`${stackUrl}/1sat/bsv21/overlay/submit`, {
     method: 'POST',
-    headers: overlayUpstreamHeaders(OVERLAY_URL, {
+    headers: overlayUpstreamHeaders(stackUrl, {
       'Content-Type': 'application/octet-stream',
       'x-topics': overlayTopics.join(','),
     }),

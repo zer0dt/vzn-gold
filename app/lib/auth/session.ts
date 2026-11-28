@@ -6,10 +6,12 @@ export const AUTH_COOKIE_NAME = 'vzn_session'
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30 // 30 days
 
 export type SessionUser = {
+  /** Owner address — same as ownerAddress. */
   id: string
   ownerAddress: string
   identityPublicKey: string | null
   bapId: string | null
+  paymentAddress: string | null
 }
 
 type SessionPayload = SessionUser & {
@@ -18,10 +20,7 @@ type SessionPayload = SessionUser & {
 }
 
 function getSessionSecret(): string {
-  const secret =
-    process.env.AUTH_SESSION_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.APP_PAYMENT_KEY
+  const secret = process.env.AUTH_SESSION_SECRET || process.env.APP_PAYMENT_KEY
   if (!secret) {
     throw new Error('AUTH_SESSION_SECRET is not configured')
   }
@@ -91,6 +90,8 @@ export function verifySessionToken(token: string): SessionUser | null {
           ? payload.identityPublicKey
           : null,
       bapId: typeof payload.bapId === 'string' ? payload.bapId : null,
+      paymentAddress:
+        typeof payload.paymentAddress === 'string' ? payload.paymentAddress : null,
     }
   } catch {
     return null

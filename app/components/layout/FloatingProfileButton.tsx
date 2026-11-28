@@ -22,6 +22,7 @@ import {
   DropdownMenuSeparator
 } from "@/app/components/ui/dropdown-menu"
 import { formatCompactSupply } from "@/app/lib/formatCompactSupply"
+import { profilePath } from "@/app/lib/profile-path"
 import { formatTokenTicker } from "@/app/lib/formatTokenTicker"
 import { vznGoldTitleGradientClassName } from "@/app/lib/vznGoldTitleGradient"
 import { useNetworkStats } from "@/app/hooks/use-network-stats"
@@ -192,7 +193,7 @@ export default function FloatingProfileButton() {
                 aria-label="Go to landing page"
               >
                 <span
-                  className={`text-xl font-normal font-vzn-headings ${vznGoldTitleGradientClassName}`}
+                  className={`text-xl font-bold font-yeezy ${vznGoldTitleGradientClassName}`}
                 >
                   VZN.gold
                 </span>
@@ -271,7 +272,9 @@ export default function FloatingProfileButton() {
 
             {user && (
               <DropdownMenuItem
-                onClick={() => router.push('/profile')}
+                onClick={() =>
+                  router.push(profilePath({ bap_id: user.bapId }) ?? '/profile')
+                }
                 className="rounded-lg py-2 group hover:bg-amber-400/10 hover:text-amber-600 focus:bg-amber-400/10 focus:text-amber-600 dark:hover:text-amber-300 dark:focus:text-amber-300 transition-colors"
               >
                 <Camera className="mr-2 h-4 w-4" />

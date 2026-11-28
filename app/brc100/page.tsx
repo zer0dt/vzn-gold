@@ -10,7 +10,7 @@ export default function Brc100Page() {
           <ArrowLeft className="h-5 w-5" />
         </BackButton>
         <div className="flex-1 flex justify-between items-center">
-          <h1 className="font-vzn-headings text-2xl font-normal tracking-tight">
+          <h1 className="font-nordwand text-2xl font-bold tracking-tight">
             BRC-100
           </h1>
         </div>

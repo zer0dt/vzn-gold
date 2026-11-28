@@ -3,42 +3,22 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, GitFork, Loader2, RefreshCw } from 'lucide-react'
 import Link from 'next/link'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/app/components/ui/button'
 import { ModeToggle } from '@/app/components/ui/mode-toggle'
-import { useRealtimeUpdates } from '@/app/hooks/useRealtimeUpdates'
 import FractalTransactionTree from '@/app/tree/FractalTransactionTree'
-import type { LikeRealtimeSnapshot } from '@/types'
 import type { MintTreeResponse } from './types'
 
-async function fetchMintTree(options?: {
-  refresh?: boolean
-}): Promise<MintTreeResponse> {
-  const qs = options?.refresh ? '?refresh=1' : ''
-  const response = await fetch(`/api/overlay/minters/tree${qs}`, {
+/** Overlay admits a mint's outputs as separate events; wait for the burst before rebuilding. */
+const STREAM_REBUILD_DEBOUNCE_MS = 1_500
+
+async function fetchMintTree(): Promise<MintTreeResponse> {
+  const response = await fetch('/api/overlay/minters/tree', {
     cache: 'no-store',
   })
   const payload = (await response.json()) as MintTreeResponse & { error?: string }
   if (!response.ok) throw new Error(payload.error || 'Unable to load mint tree')
-  return payload
-}
-
-async function appendMintToTree(options: {
-  mintTxid: string
-  parentOutputId?: string | null
-}): Promise<MintTreeResponse> {
-  const response = await fetch('/api/overlay/minters/tree/append', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    cache: 'no-store',
-    body: JSON.stringify({
-      mintTxid: options.mintTxid,
-      parentOutputId: options.parentOutputId ?? undefined,
-    }),
-  })
-  const payload = (await response.json()) as MintTreeResponse & { error?: string }
-  if (!response.ok) throw new Error(payload.error || 'Unable to append mint to tree')
   return payload
 }
 
@@ -66,8 +46,8 @@ export default function TreePageClient({ originId }: { originId: string }) {
     isRefreshingRef.current = true
     setIsRefreshing(true)
     try {
-      // Force a network rebuild — default staleTime would return the cache and skip ?refresh=1.
-      const tree = await fetchMintTree({ refresh: true })
+      // Bypass staleTime so the click always rebuilds from overlay history.
+      const tree = await fetchMintTree()
       queryClient.setQueryData(['mint-fractal-tree', originId], tree)
     } finally {
       isRefreshingRef.current = false
@@ -75,33 +55,34 @@ export default function TreePageClient({ originId }: { originId: string }) {
     }
   }, [originId, queryClient])
 
-  const handleNewLike = useCallback(
-    (like: LikeRealtimeSnapshot) => {
-      if (like.contract_id !== originId) return
-      // New child minter outs live on the mint txid; highlight those branches.
-      setRealtimeTxids((current) => new Set(current).add(like.txid.toLowerCase()))
+  const knownOutputIdsRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    knownOutputIdsRef.current = new Set(query.data?.outputs.map((output) => output.id.toLowerCase()))
+  }, [query.data])
 
-      const parentOutputId =
-        like.contract_input_txid && Number.isInteger(like.contract_input_vout)
-          ? `${like.contract_input_txid}_${like.contract_input_vout}`
-          : null
+  useEffect(() => {
+    if (!originId) return
+    const source = new EventSource('/api/overlay/minters/stream')
+    let rebuildTimer: ReturnType<typeof setTimeout> | null = null
 
-      void appendMintToTree({
-        mintTxid: like.txid,
-        parentOutputId,
-      })
-        .then((tree) => {
-          queryClient.setQueryData(['mint-fractal-tree', originId], tree)
-        })
-        .catch((error) => {
-          console.warn('[tree] incremental append failed; full refresh', error)
-          void refreshTree()
-        })
-    },
-    [originId, queryClient, refreshTree]
-  )
+    const handleOutpoint = (event: MessageEvent<string>) => {
+      const [txid, vout] = event.data.trim().toLowerCase().split('.')
+      if (!txid || !/^[0-9a-f]{64}$/.test(txid) || vout === undefined) return
+      // The overlay replays recent events on connect; only outputs the tree lacks are news.
+      if (knownOutputIdsRef.current.has(`${txid}_${vout}`)) return
 
-  useRealtimeUpdates<LikeRealtimeSnapshot>('likes', handleNewLike)
+      setRealtimeTxids((current) => new Set(current).add(txid))
+      if (rebuildTimer) clearTimeout(rebuildTimer)
+      rebuildTimer = setTimeout(() => void refreshTree(), STREAM_REBUILD_DEBOUNCE_MS)
+    }
+
+    source.addEventListener(`id:${originId}`, handleOutpoint)
+    return () => {
+      if (rebuildTimer) clearTimeout(rebuildTimer)
+      source.removeEventListener(`id:${originId}`, handleOutpoint)
+      source.close()
+    }
+  }, [originId, refreshTree])
 
   return (
     <div className="min-h-dvh">
@@ -121,7 +102,7 @@ export default function TreePageClient({ originId }: { originId: string }) {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <GitFork className="h-4 w-4 shrink-0 text-primary" />
-                <h1 className="truncate font-vzn-headings text-base font-normal tracking-tight sm:text-lg">
+                <h1 className="truncate font-nordwand text-base font-bold tracking-tight sm:text-lg">
                   LockLikeMintBSV21Parallel (LLM21)
                 </h1>
               </div>
@@ -200,7 +181,7 @@ export default function TreePageClient({ originId }: { originId: string }) {
       <main className="mx-auto max-w-[1800px] py-2 sm:py-5 lg:px-6">
         {!originId ? (
           <div className="mx-4 mt-20 max-w-xl border border-border bg-background p-6 lg:mx-auto">
-            <h2 className="font-vzn-headings text-xl">Origin ID is not configured</h2>
+            <h2 className="font-nordwand font-bold text-xl">Origin ID is not configured</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               Set NEXT_PUBLIC_LLM21_ORIGIN_ID and restart the application.
             </p>
@@ -212,7 +193,7 @@ export default function TreePageClient({ originId }: { originId: string }) {
           </div>
         ) : query.isError ? (
           <div className="mx-4 mt-20 max-w-xl border border-border bg-background p-6 lg:mx-auto">
-            <h2 className="font-vzn-headings text-xl">The tree could not be reconstructed</h2>
+            <h2 className="font-nordwand font-bold text-xl">The tree could not be reconstructed</h2>
             <p className="mt-2 text-sm text-muted-foreground">{query.error.message}</p>
             <Button
               variant="outline"

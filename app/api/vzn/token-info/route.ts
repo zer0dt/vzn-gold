@@ -1,6 +1,10 @@
+import { Transaction } from '@bsv/sdk'
 import { NextResponse } from 'next/server'
 
-import { getLatestContractTip } from '@/app/lib/beef-cache'
+import { getLatestContractTip, getRawTransactionHexForTxid } from '@/app/lib/beef-cache'
+import { decodeBrc162, isBrc162Script } from '@/app/lib/brc162'
+import artifact from '@/artifacts/LockLikeMintBRC162Parallel.json'
+import { LockLikeMintBRC162Parallel } from '@/src/contracts/LockLikeMintBRC162Parallel'
 import type { TokenMeta } from '@/types'
 
 export const dynamic = 'force-dynamic'
@@ -86,6 +90,58 @@ async function fetchLatestContractTipMeta(originId: string): Promise<{ txid: str
   }
 }
 
+let brc162ArtifactLoaded = false
+
+type Brc162TokenState = {
+  config: ContractConfig
+  remainingAmt: string
+  totalRaw?: string
+}
+
+/**
+ * A BRC-162 origin has no JSON genesis to read the mint terms from; they are
+ * the live minter's contract state, and the supply is the deploy's amount.
+ */
+async function readBrc162TokenState(
+  originTxid: string,
+  tip: { txid: string; outputIndex: number }
+): Promise<Brc162TokenState | null> {
+  const tipTx = Transaction.fromHex(await getRawTransactionHexForTxid(tip.txid))
+  const output = tipTx.outputs[tip.outputIndex]
+  const script = output?.lockingScript.toHex() ?? ''
+  if (!isBrc162Script(script)) return null
+
+  if (!brc162ArtifactLoaded) {
+    LockLikeMintBRC162Parallel.loadArtifact(artifact as never)
+    brc162ArtifactLoaded = true
+  }
+  const minter = LockLikeMintBRC162Parallel.fromMinterUtxo({
+    txId: tip.txid,
+    outputIndex: tip.outputIndex,
+    script,
+    satoshis: Number(output.satoshis ?? 0),
+  })
+
+  let totalRaw: string | undefined
+  try {
+    const deployTx = Transaction.fromHex(await getRawTransactionHexForTxid(originTxid))
+    totalRaw = decodeBrc162(deployTx.outputs[0]?.lockingScript.toHex() ?? '')?.amt
+  } catch {
+    totalRaw = undefined
+  }
+
+  return {
+    config: {
+      sats: Number(minter.sats),
+      blocks: Number(minter.blocks),
+      lim: minter.lim.toString(),
+      lastHeight: minter.lastHeight.toString(),
+    },
+    remainingAmt: minter.supply.toString(),
+    totalRaw,
+  }
+}
+
 async function fetchBsv21Data(originId: string, txid: string): Promise<Bsv21Data | null> {
   try {
     const url = `https://bsv21.1sat.app/api/1sat/bsv21/${originId}/tx/${txid}?beef=false`
@@ -114,26 +170,39 @@ export async function GET() {
     ])
 
     const tokenMeta = (tokenInfo?.data?.insc?.json ?? {}) as TokenMeta
-    const contractConfig = extractContractConfig(tokenMeta)
+    let contractConfig = extractContractConfig(tokenMeta)
 
     let remainingAmt: string | undefined
     let remainingSym = tokenInfo?.sym || '$VZN'
     let latestOutpointStr = ''
     let latestOutpointTxid = ''
+    let brc162Total: string | undefined
 
     if (latestContractTip) {
       latestOutpointTxid = latestContractTip.txid
       latestOutpointStr = `${latestContractTip.txid}_${latestContractTip.outputIndex}`
 
-      const bsv21Data = await fetchBsv21Data(originId, latestContractTip.txid)
-      if (bsv21Data) {
-        remainingAmt = bsv21Data.amt
-        remainingSym = bsv21Data.sym || '$VZN'
+      const brc162 = contractConfig
+        ? null
+        : await readBrc162TokenState(originTxid.trim(), latestContractTip).catch((error) => {
+            console.warn('vzn-token-info: BRC-162 minter decode failed', error)
+            return null
+          })
+      if (brc162) {
+        contractConfig = brc162.config
+        remainingAmt = brc162.remainingAmt
+        brc162Total = brc162.totalRaw
+      } else {
+        const bsv21Data = await fetchBsv21Data(originId, latestContractTip.txid)
+        if (bsv21Data) {
+          remainingAmt = bsv21Data.amt
+          remainingSym = bsv21Data.sym || '$VZN'
+        }
       }
     }
 
-    const totalCandidate = tokenInfo?.amt ?? tokenMeta?.total ?? tokenMeta?.total_supply ?? tokenMeta?.max_supply ??
-      tokenMeta?.max ?? tokenMeta?.supply ?? tokenMeta?.cap ?? tokenMeta?.amount ?? tokenMeta?.amt
+    const totalCandidate = tokenInfo?.amt ?? brc162Total ?? tokenMeta?.total ?? tokenMeta?.total_supply ??
+      tokenMeta?.max_supply ?? tokenMeta?.max ?? tokenMeta?.supply ?? tokenMeta?.cap ?? tokenMeta?.amount ?? tokenMeta?.amt
     const totalRaw = totalCandidate ? (typeof totalCandidate === 'number' ? String(totalCandidate) : totalCandidate) : undefined
 
     const enrichedTokenMeta = contractConfig

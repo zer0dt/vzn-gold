@@ -11,7 +11,7 @@ export default function ProfileTokenMarketplace() {
           <ArrowLeft className="h-5 w-5" />
         </BackButton>
         <div className="flex-1 flex justify-between items-center">
-          <h1 className="font-vzn-headings text-2xl font-normal tracking-tight">Trade</h1>
+          <h1 className="font-nordwand text-2xl font-bold tracking-tight">Trade</h1>
         </div>
       </div>
 

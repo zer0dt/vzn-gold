@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getSessionUser } from '@/app/lib/auth/session'
-import { createServiceRoleClient } from '@/utils/supabase/server'
+import { resolveSessionDisplayProfile } from '@/app/lib/auth/session-profile'
 
 export async function GET() {
   const session = await getSessionUser()
@@ -8,17 +8,17 @@ export async function GET() {
     return NextResponse.json({ user: null }, { status: 200 })
   }
 
-  const supabase = createServiceRoleClient()
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select(
-      'user_id, username, avatar_url, bap_id, owner_address, payment_address'
-    )
-    .eq('user_id', session.id)
-    .maybeSingle()
+  const profile = await resolveSessionDisplayProfile({
+    ownerAddress: session.ownerAddress,
+    bapId: session.bapId,
+    paymentAddress: session.paymentAddress,
+  })
 
   return NextResponse.json({
-    user: session,
-    profile: profile ?? null,
+    user: {
+      ...session,
+      bapId: profile.bap_id ?? session.bapId,
+    },
+    profile,
   })
 }

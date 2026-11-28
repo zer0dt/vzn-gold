@@ -1,6 +1,6 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Check, Lock, Loader2, LogIn } from 'lucide-react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/app/components/ui/sheet";
 import { ThinkingOrb } from "thinking-orbs";
 import { useToast } from "@/app/hooks/use-toast";
@@ -68,11 +68,13 @@ export const LockSheet = ({
   } = useVznContractConfig(isOpen);
   const { data: networkStats, isLoading: isNetworkStatsLoading } = useNetworkStats({ enabled: isOpen });
   const mintTokenAmount = networkStats?.mintLimit ?? 1000;
-  const [isConfirming, setIsConfirming] = useState(false);
+  const mintInFlight = useRef(false);
+  const broadcastStartedAt = useRef<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [mintDurationMs, setMintDurationMs] = useState<number | null>(null);
   const [view, setView] = useState<LockView>('form');
   const [successTxid, setSuccessTxid] = useState<string | null>(null);
+  const reduceMotion = useReducedMotion();
   const { toast } = useToast();
   const { user } = useAuth();
   const { isWalletReady, walletAddress } = useWallet();
@@ -106,24 +108,22 @@ export const LockSheet = ({
   }, [bsvPrice, isPriceError, toast, user, isWalletReady, isContractConfigLoading, contractSats, contractBlocks, isContractConfigError]);
 
   const handleConfirmClick = async () => {
-    if (!isConfirming) {
-      if (validateInput()) {
-        setIsConfirming(true);
-      }
-    } else {
-      setElapsedSeconds(0);
-      setMintDurationMs(null);
-      setView('processing');
-      const mintStartedAt = Date.now();
+    if (mintInFlight.current || !validateInput()) return;
+    mintInFlight.current = true;
+    broadcastStartedAt.current = null;
+    setElapsedSeconds(0);
+    setMintDurationMs(null);
+    setView('processing');
+    try {
       const txid = await onConfirmLock(contractSats as number, contractBlocks as number);
-      setIsConfirming(false);
       if (txid) {
-        setMintDurationMs(Date.now() - mintStartedAt);
         setSuccessTxid(txid);
         setView('success');
       } else {
         setView('form');
       }
+    } finally {
+      mintInFlight.current = false;
     }
   };
 
@@ -131,18 +131,28 @@ export const LockSheet = ({
      handleOpenChange(false);
   }
 
+  const isBroadcasting = isLocking && progress >= 80 && progress < 95;
+
   useEffect(() => {
-    let interval: number | undefined;
-    if (isLocking) {
-      setElapsedSeconds(0);
-      interval = window.setInterval(() => {
-        setElapsedSeconds((s) => s + 1);
-      }, 1000);
-    }
-    return () => {
-      if (interval) window.clearInterval(interval);
-    };
-  }, [isLocking]);
+    if (!isBroadcasting || broadcastStartedAt.current != null) return;
+    broadcastStartedAt.current = Date.now();
+    setElapsedSeconds(0);
+  }, [isBroadcasting]);
+
+  useEffect(() => {
+    if (!isBroadcasting || broadcastStartedAt.current == null) return;
+    const startedAt = broadcastStartedAt.current;
+    const interval = window.setInterval(() => {
+      setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [isBroadcasting]);
+
+  useEffect(() => {
+    if (progress < 95 || broadcastStartedAt.current == null) return;
+    setMintDurationMs(Date.now() - broadcastStartedAt.current);
+    broadcastStartedAt.current = null;
+  }, [progress]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -195,7 +205,7 @@ export const LockSheet = ({
         />
 
         <SheetHeader className="relative">
-          <SheetTitle className="font-vzn-headings text-2xl font-normal tracking-tight sm:text-3xl">
+          <SheetTitle className="font-nordwand text-2xl font-bold tracking-tight sm:text-3xl">
             Lock, like, <span className={GOLD_TEXT}>mint</span>
           </SheetTitle>
         </SheetHeader>
@@ -211,7 +221,7 @@ export const LockSheet = ({
                 <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-400/40 bg-gradient-to-b from-amber-400/20 to-amber-400/[0.04] text-amber-500 dark:text-amber-300">
                   <Lock className="h-7 w-7" />
                 </div>
-                <h3 className="font-vzn-headings text-xl font-normal tracking-tight">
+                <h3 className="font-nordwand text-xl font-bold tracking-tight">
                   Authentication required
                 </h3>
                 <p className="max-w-xs text-sm text-muted-foreground">
@@ -232,59 +242,78 @@ export const LockSheet = ({
             </div>
           </div>
         ) : (
-          <div className="relative mt-6 space-y-4 font-post-sans">
-            <div className="overflow-hidden rounded-2xl border border-border/60 bg-background/60 p-4 backdrop-blur">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                    Amount
-                  </div>
-                  <div className="text-right font-post-mono text-xl font-semibold tabular-nums">
-                    {contractSats !== null ? (
-                      <>
-                        {contractSats.toLocaleString()}
-                        <span className="md:block"> sats</span>
-                      </>
-                    ) : (
-                      <ContractValueSpinner label="Loading" />
-                    )}
-                  </div>
-                  {!isPriceError && bsvPrice && contractSats !== null && (
-                    <div className="h-4 text-right text-xs text-muted-foreground">
-                      {formatUSD(contractSats, bsvPrice)}
+          <div className="relative mt-6 font-post-sans">
+            <AnimatePresence initial={false}>
+              {view !== 'success' ? (
+                <motion.div
+                  key="lock-terms"
+                  initial={false}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={
+                    reduceMotion
+                      ? { duration: 0 }
+                      : { duration: 0.38, ease: [0.22, 1, 0.36, 1] }
+                  }
+                  className="overflow-hidden"
+                >
+                  <div className="space-y-4 pb-4">
+                    <div className="overflow-hidden rounded-2xl border border-border/60 bg-background/60 p-4 backdrop-blur">
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-1">
+                          <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                            Amount
+                          </div>
+                          <div className="text-right font-post-mono text-xl font-semibold tabular-nums">
+                            {contractSats !== null ? (
+                              <>
+                                {contractSats.toLocaleString()}
+                                <span className="md:block"> sats</span>
+                              </>
+                            ) : (
+                              <ContractValueSpinner label="Loading" />
+                            )}
+                          </div>
+                          {!isPriceError && bsvPrice && contractSats !== null && (
+                            <div className="h-4 text-right text-xs text-muted-foreground">
+                              {formatUSD(contractSats, bsvPrice)}
+                            </div>
+                          )}
+                          {isPriceError && <div className="h-4 text-right text-xs text-destructive">Price Error</div>}
+                          {!isPriceError && (!bsvPrice || contractSats === null) && <div className="h-4" />}
+                        </div>
+                        <div className="space-y-1 border-l border-border/60 pl-4">
+                          <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                            Duration
+                          </div>
+                          <div className="text-right font-post-mono text-xl font-semibold tabular-nums">
+                            {contractBlocks !== null ? (
+                              <>
+                                {contractBlocks.toLocaleString()}
+                                <span className="md:block"> blocks</span>
+                              </>
+                            ) : (
+                              <ContractValueSpinner label="Loading" />
+                            )}
+                          </div>
+                          <div className="h-4 text-right text-xs text-muted-foreground">
+                            {contractBlocks !== null
+                              ? formatBlocksToTime(contractBlocks).replace('≈', '').replace('d', ' days').replace('w', ' weeks')
+                              : isContractConfigLoading ? 'Fetching from contract…' : ''}
+                          </div>
+                        </div>
+                      </div>
                     </div>
-                  )}
-                  {isPriceError && <div className="h-4 text-right text-xs text-destructive">Price Error</div>}
-                  {!isPriceError && (!bsvPrice || contractSats === null) && <div className="h-4" />}
-                </div>
-                <div className="space-y-1 border-l border-border/60 pl-4">
-                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                    Duration
-                  </div>
-                  <div className="text-right font-post-mono text-xl font-semibold tabular-nums">
-                    {contractBlocks !== null ? (
-                      <>
-                        {contractBlocks.toLocaleString()}
-                        <span className="md:block"> blocks</span>
-                      </>
-                    ) : (
-                      <ContractValueSpinner label="Loading" />
-                    )}
-                  </div>
-                  <div className="h-4 text-right text-xs text-muted-foreground">
-                    {contractBlocks !== null
-                      ? formatBlocksToTime(contractBlocks).replace('≈', '').replace('d', ' days').replace('w', ' weeks')
-                      : isContractConfigLoading ? 'Fetching from contract…' : ''}
-                  </div>
-                </div>
-              </div>
-            </div>
 
-            <p className="px-1 text-xs text-muted-foreground">
-              {contractSats !== null && contractBlocks !== null
-                ? `You are about to lock ${contractSats.toLocaleString()} satoshis for ${contractBlocks.toLocaleString()} blocks. This action is irreversible. Miner and dev fee apply.`
-                : 'Loading the live contract lock amount and duration. Miner and dev fee apply.'}
-            </p>
+                    <p className="px-1 text-xs text-muted-foreground">
+                      {contractSats !== null && contractBlocks !== null
+                        ? `You are about to lock ${contractSats.toLocaleString()} satoshis for ${contractBlocks.toLocaleString()} blocks. This action is irreversible. Miner and dev fee apply.`
+                        : 'Loading the live contract lock amount and duration. Miner and dev fee apply.'}
+                    </p>
+                  </div>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
 
             <AnimatePresence mode="wait" initial={false}>
               {view === 'processing' ? (
@@ -308,9 +337,11 @@ export const LockSheet = ({
                     <div className="text-sm font-medium text-foreground">
                       {getTransactionProgressLabel(progress)}…
                     </div>
-                    <div className="mt-1 font-post-mono text-[11px] tabular-nums text-muted-foreground">
-                      {formatProgressElapsedTime(elapsedSeconds)}
-                    </div>
+                    {progress >= 80 ? (
+                      <div className="mt-1 font-post-mono text-[11px] tabular-nums text-muted-foreground">
+                        {formatProgressElapsedTime(elapsedSeconds)}
+                      </div>
+                    ) : null}
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-border/60">
                     <div
@@ -339,12 +370,9 @@ export const LockSheet = ({
                     <Check className="h-8 w-8 stroke-[2]" aria-hidden />
                   </motion.div>
                   <div>
-                    <h3 className="font-vzn-headings text-xl font-normal tracking-tight">
+                    <h3 className="font-nordwand text-xl font-bold tracking-tight">
                       Mint successful
                     </h3>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {`${mintTokenAmount.toLocaleString()} ${formatTokenTicker(networkStats?.symbol ?? 'VZN')} was minted`}
-                    </p>
                     {successTxid && (
                       <a
                         href={`https://bananablocks.com/tx/${successTxid}`}
@@ -395,9 +423,7 @@ export const LockSheet = ({
                   >
                     <span className={PRIMARY_CTA_HOVER_OVERLAY} />
                     <span className="relative flex items-center justify-center gap-2">
-                      {isConfirming ? (
-                        <span>Confirm</span>
-                      ) : isNetworkStatsLoading ? (
+                      {isNetworkStatsLoading ? (
                         <>
                           <span>{`Mint ${mintTokenAmount.toLocaleString()}`}</span>
                           <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden />

@@ -1,13 +1,11 @@
 import { Suspense, cache } from 'react'
 import { HydrationBoundary, QueryClient, dehydrate } from '@tanstack/react-query'
-import { createClient } from '@/utils/supabase/server'
 import type { Metadata } from 'next'
-import { fetchPostByTxid } from '@/app/lib/supabase/posts'
+import { loadTxPagePost } from '@/app/lib/overlay/hydrate-post'
 import { singlePostQueryKeys } from '@/app/lib/query-keys'
 
 import { notFound } from 'next/navigation'
 import NextDynamic from 'next/dynamic'
-import type { Like } from '@/types'
 import { PostSkeleton } from '@/app/components/PostSkeleton'
 import { ClientPost } from '@/app/components/ClientPost'
 import { ScrollToTop } from '@/app/components/ScrollToTop'
@@ -19,28 +17,9 @@ const BackButton = NextDynamic(() => import('@/app/components/BackButton'), {
   loading: () => <div className="w-9 h-9"></div>
 })
 
-// Ensure this route is always dynamic so metadata reflects current locks
 export const dynamic = 'force-dynamic'
 
-async function getCurrentBlockHeight(): Promise<number> {
-  try {
-    const response = await fetch('https://api.whatsonchain.com/v1/bsv/main/chain/info', {
-      cache: 'no-store',
-    })
-    if (!response.ok) return 0
-    const data = await response.json()
-    return Number(data?.blocks ?? 0)
-  } catch {
-    return 0
-  }
-}
-
-// Fetch post data server-side
-const getPostData = cache(async (txid: string) => {
-  const supabase = await createClient()
-
-  return fetchPostByTxid(supabase, txid)
-})
+const getPostData = cache(async (txid: string) => loadTxPagePost(txid))
 
 // Generate metadata for SEO
 export async function generateMetadata(
@@ -62,20 +41,9 @@ export async function generateMetadata(
   const contentSnippet =
     (post.content?.substring(0, 150) ?? '') + ((post.content?.length ?? 0) > 150 ? '...' : '')
   
-  // Calculate currently locked sats based on current block height
-  const currentBlockHeight = await getCurrentBlockHeight()
-  const activeLikes = Array.isArray(post.likes)
-    ? post.likes.filter((like: Like) => Number(like?.unlock_height ?? 0) > currentBlockHeight)
-    : []
-  const lockedSats = activeLikes.reduce(
-    (sum: number, like: Like) => sum + Number(like?.sats_amount ?? 0),
-    0
-  )
-  
-  // Create status text based on locked amount
-  const satoshiText = lockedSats > 0 
-    ? `${lockedSats.toLocaleString()} sats locked` 
-    : 'No sats locked yet'
+  // Lock totals come from the overlay index on the client; metadata stays light.
+  const satoshiText = 'Locked sats on VZN.gold'
+  const lockedSats = 0
   
   return {
     title: `${username}'s post - ${satoshiText}`,

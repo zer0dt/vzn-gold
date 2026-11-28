@@ -22,6 +22,20 @@ export function normalizeOverlayBaseUrl(url: string): string {
   return `https://${trimmed}`
 }
 
+/** Unified 1sat-stack base URL for BSV21 overlay endpoints. */
+export function getOneSatStackUrl(): string {
+  return normalizeOverlayBaseUrl(
+    process.env.ONESAT_STACK_URL || process.env.OVERLAY_URL || 'http://127.0.0.1:8080'
+  )
+}
+
+/** Unified 1sat-stack base URL for BSocial & BAP overlay endpoints. */
+export function getBsocialStackUrl(): string {
+  return normalizeOverlayBaseUrl(
+    process.env.ONESAT_STACK_URL || process.env.BSOCIAL_OVERLAY_URL || 'http://127.0.0.1:8080'
+  )
+}
+
 export function overlayHostLooksLikeNgrok(overlayUrl: string): boolean {
   try {
     return hostnameLooksLikeNgrok(new URL(normalizeOverlayBaseUrl(overlayUrl)).hostname)

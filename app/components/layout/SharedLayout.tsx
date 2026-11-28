@@ -29,7 +29,7 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
   return (
     <>
 
-    <div className="relative z-10 flex min-h-dvh lg:min-h-screen">
+      <div className="relative z-10 flex min-h-dvh lg:min-h-screen">
         <div className="max-w-7xl mx-auto w-full flex">
           {/* Left sidebar - starts below beta banner */}
           <aside className="hidden lg:block w-[275px] min-w-[275px] sticky top-0 self-start h-dvh">
@@ -37,7 +37,7 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
               <div className="sm:px-3 py-0 mt-2 mr-2">
                 <Link href="/" className={`inline-block hover:opacity-80 transition-opacity`}>
                   <span
-                    className={`text-3xl font-normal font-vzn-headings ${vznGoldTitleGradientClassName}`}
+                    className={`text-5xl font-bold font-yeezy ${vznGoldTitleGradientClassName}`}
                   >
                     VZN.gold
                   </span>

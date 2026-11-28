@@ -47,7 +47,7 @@ export default function PrivacyPage() {
           <h2 className="text-lg font-semibold text-foreground">4. Third-party services</h2>
           <p>VZN.gold integrates external services that may process related request data:</p>
           <ul className="list-disc space-y-1 pl-5">
-            <li>Supabase (database and related backend services).</li>
+            <li>Overlay and identity indexes (bsocial, bsv21, and 1Sat) used to show posts, locks, names, and avatars.</li>
             <li>BRC-100 wallet substrates you choose to connect (e.g. BSV Desktop / Metanet).</li>
             <li>Blockchain infrastructure providers for UTXO lookup and broadcasting.</li>
           </ul>

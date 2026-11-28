@@ -135,7 +135,7 @@ export async function POST(request: Request) {
       typeof overlayParentBeefBase64 === 'string' ? overlayParentBeefBase64.trim() : undefined
 
     const wantsLikePersist = Boolean(likeSubmit && typeof likeSubmit === 'object')
-    // Overlap the Supabase auth round trip with BEEF assembly and the overlay submit. The
+    // Overlap the session lookup with BEEF assembly and the overlay submit. The
     // result is awaited at the same point as before, so failure behaviour is unchanged.
     const userIdPromise = wantsLikePersist ? getAuthenticatedUserId() : null
     void userIdPromise?.catch(() => {})

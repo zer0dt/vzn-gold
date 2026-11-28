@@ -8,7 +8,8 @@ import React, {
   useState,
   type ReactNode,
 } from 'react'
-import { loginWithBrc100 } from '@/app/lib/brc100/login'
+import { useRouter } from 'next/navigation'
+import { loginIfWalletChanged, loginWithBrc100 } from '@/app/lib/brc100/login'
 import { clearBrc100Session } from '@/app/lib/brc100/client'
 
 export type AuthUser = {
@@ -33,6 +34,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
+  const router = useRouter()
   const [user, setUser] = useState<AuthUser | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
@@ -61,6 +63,46 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       isMounted = false
     }
   }, [])
+
+  // HandCash Desktop can change the unlocked wallet while this tab stays open.
+  // On return, compare the live identity key and replace the session if it moved.
+  useEffect(() => {
+    const sessionKey = user?.identityPublicKey
+    if (!sessionKey) return
+
+    let cancelled = false
+    let running = false
+
+    const adoptIfChanged = async () => {
+      if (cancelled || running) return
+      if (document.visibilityState === 'hidden') return
+      running = true
+      try {
+        const result = await loginIfWalletChanged(sessionKey)
+        if (!result || cancelled) return
+        setUser(result.user)
+        router.refresh()
+      } catch (error) {
+        console.warn('[brc100] wallet switch skipped:', error)
+      } finally {
+        running = false
+      }
+    }
+
+    const onVisible = () => {
+      void adoptIfChanged()
+    }
+
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    void adoptIfChanged()
+
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
+  }, [router, user?.identityPublicKey])
 
   const loginWithBrc100Wallet = useCallback(async (): Promise<AuthResult> => {
     try {

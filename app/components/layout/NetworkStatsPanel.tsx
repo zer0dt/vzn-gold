@@ -9,13 +9,7 @@ import { Button } from "@/app/components/ui/button"
 import { formatCompactSupply } from "@/app/lib/formatCompactSupply"
 import { formatTokenTicker } from "@/app/lib/formatTokenTicker"
 import { useNetworkStats } from "@/app/hooks/use-network-stats"
-import { useRealtimeUpdates } from "@/app/hooks/useRealtimeUpdates"
-
-type MintedLikeRecord = {
-  contract_id?: string | null
-  reward_amount?: number | string | null
-  [key: string]: unknown
-}
+import { useMinterStream } from "@/app/hooks/useMinterStream"
 
 // Wrap the panel content in a separate component
 function NetworkStatsPanelContent() {
@@ -25,7 +19,6 @@ function NetworkStatsPanelContent() {
     data,
     isLoading: isMintedSupplyLoading,
     refetch,
-    applyMintedDelta,
   } = useNetworkStats({ refreshOnMount: true });
   const refreshMintedSupply = React.useCallback(() => refetch({ refresh: true }), [refetch]);
   const reconciliationTimersRef = React.useRef<Array<ReturnType<typeof setTimeout>>>([]);
@@ -34,31 +27,15 @@ function NetworkStatsPanelContent() {
     void refetch({ refresh: true, silent: true });
   }, [refetch]);
 
-  const handleMintedLike = React.useCallback((like: MintedLikeRecord) => {
-    const configuredContractId = process.env.NEXT_PUBLIC_LLM21_ORIGIN_ID;
-    if (!configuredContractId || like.contract_id !== configuredContractId) {
-      return;
-    }
-
-    const rewardAmount =
-      typeof like.reward_amount === 'number'
-        ? like.reward_amount
-        : typeof like.reward_amount === 'string'
-          ? Number(like.reward_amount)
-          : 0;
-
-    if (Number.isFinite(rewardAmount) && rewardAmount > 0) {
-      applyMintedDelta(rewardAmount);
-    }
-
+  const handleNewMint = React.useCallback(() => {
     reconciliationTimersRef.current.forEach(clearTimeout);
     reconciliationTimersRef.current = [
       setTimeout(reconcileMintedSupply, 750),
       setTimeout(reconcileMintedSupply, 2500),
     ];
-  }, [applyMintedDelta, reconcileMintedSupply]);
+  }, [reconcileMintedSupply]);
 
-  useRealtimeUpdates<MintedLikeRecord>('likes', handleMintedLike);
+  useMinterStream({ enabled: true, onMint: handleNewMint });
 
   React.useEffect(() => {
     const refreshWhenVisible = () => {
@@ -150,11 +127,11 @@ function NetworkStatsPanelContent() {
                 </Button>
               </div>
             </div>
-            {isMintedSupplyLoading || data === null ? (
+            {isMintedSupplyLoading && data === null ? (
               <div className="flex items-center justify-center h-12">
                 <Loader2 className="h-4 w-4 animate-spin text-amber-500/80" />
               </div>
-            ) : (
+            ) : data ? (
               <>
                 <span className="text-sm font-mono tabular-nums text-center text-foreground/90">
                   {formatCompactSupply(data.mintedTokens)} / {formatCompactSupply(data.totalTokens)}
@@ -170,7 +147,7 @@ function NetworkStatsPanelContent() {
                   />
                 </div>
               </>
-            )}
+            ) : null}
           </div>
 
           {/* Commented out for potential future use */}

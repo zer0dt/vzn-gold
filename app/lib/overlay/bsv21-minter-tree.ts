@@ -1,12 +1,11 @@
 import { isBsv21MinterPoolOp } from '@/app/lib/bsv21-minter-pool'
-import { normalizeOverlayBaseUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
+import { getOneSatStackUrl, normalizeOverlayBaseUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 import type {
   MintTransaction,
   MintTreeResponse,
   MinterOutput,
 } from '@/app/tree/types'
 
-const OVERLAY_URL = process.env.OVERLAY_URL ?? 'http://127.0.0.1:8080'
 const HISTORY_PAGE_SIZE = 1_000
 const MAX_HISTORY_PAGES = 100
 
@@ -104,7 +103,7 @@ export async function fetchBsv21MinterHistory(
   originId: string,
   options?: { pageSize?: number; maxPages?: number; overlayUrl?: string }
 ): Promise<OverlayMinterHistoryRow[]> {
-  const overlayUrl = options?.overlayUrl ?? OVERLAY_URL
+  const overlayUrl = options?.overlayUrl ? normalizeOverlayBaseUrl(options.overlayUrl) : getOneSatStackUrl()
   const pageSize = Math.min(
     Math.max(options?.pageSize ?? HISTORY_PAGE_SIZE, 1),
     1_000
@@ -113,23 +112,21 @@ export async function fetchBsv21MinterHistory(
     Math.max(options?.maxPages ?? MAX_HISTORY_PAGES, 1),
     200
   )
-  const topic = `tm_${originId}`
   const rows: OverlayMinterHistoryRow[] = []
   let from: string | null = null
 
   for (let page = 0; page < maxPages; page += 1) {
     const url = new URL(
-      `${normalizeOverlayBaseUrl(overlayUrl)}/api/1sat/events/${topic}/history`
+      `${overlayUrl}/1sat/bsv21/${encodeURIComponent(originId)}/history`
     )
     url.searchParams.set('limit', String(pageSize))
     if (from) url.searchParams.set('from', from)
 
     const upstream = await fetch(url, {
-      method: 'POST',
+      method: 'GET',
       headers: overlayUpstreamHeaders(overlayUrl, {
-        'Content-Type': 'application/json',
+        Accept: 'application/json',
       }),
-      body: JSON.stringify([`id:${originId}`]),
       cache: 'no-store',
     })
     const text = await upstream.text()
@@ -234,9 +231,14 @@ export function buildMinterTree(
     })
 
     if (current.output.spendTxid) {
+      // Genesis is the deploy/launch. Only treat its spend as a separate launch if no tokens
+      // were minted (children retain the full parent supply); otherwise it is already a mint.
+      const childrenTotal = children.reduce((sum, child) => sum + BigInt(child.amount), BigInt(0))
+      const isNoMintLaunch =
+        current.output.id === root.id && childrenTotal >= BigInt(current.output.amount)
       transactions.push({
         txid: current.output.spendTxid,
-        kind: 'mint',
+        kind: isNoMintLaunch ? 'launch' : 'mint',
         depth: current.depth + 1,
         parentOutputId: current.output.id,
         childOutputIds: childIds,

@@ -1,11 +1,15 @@
+import { Transaction } from '@bsv/sdk'
 import { NextResponse } from 'next/server'
 
 import { isBsv21MinterPoolOp } from '@/app/lib/bsv21-minter-pool'
-import { normalizeOverlayBaseUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
+import { getRawTransactionHexForTxid } from '@/app/lib/beef-cache'
+import { decodeBrc162 } from '@/app/lib/brc162'
+import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
 const DYNAMIC_REVALIDATE_SECONDS = 60
+const OVERLAY_UNSPENT_PAGE_SIZE = 1000
+const OVERLAY_UNSPENT_MAX_PAGES = 50
 const IMMUTABLE_REVALIDATE_SECONDS = 60 * 60 * 24 * 365
-const OVERLAY_URL = process.env.OVERLAY_URL ?? 'http://localhost:3001'
 
 type GorillaTokenInfoResponse = {
   amt?: string
@@ -30,6 +34,7 @@ type OverlayOutputData = {
       amt?: string
       id?: string
       op?: string
+      sym?: string
     }
   }
 }
@@ -108,42 +113,57 @@ type OverlaySupplyBreakdown = {
   remainingFromMinters: number
   /** Unspent addressed token supply — actual minted/circulating to wallets. */
   mintedFromPayees: number
+  /** Ticker from the first indexed output, when GorillaPool has no token record. */
+  symbol: string
 }
 
 async function fetchSupplyBreakdownFromOverlay(
   originId: string,
   options?: { refresh?: boolean }
 ): Promise<OverlaySupplyBreakdown> {
-  const topic = `tm_${originId}`
-  const event = `id:${originId}`
-  const query = new URLSearchParams({ limit: '1000' })
-  const url = `${normalizeOverlayBaseUrl(OVERLAY_URL)}/api/1sat/events/${topic}/unspent?${query.toString()}`
+  const stackUrl = getOneSatStackUrl()
+  const outputs: Array<OverlayOutputData & { score?: number | string }> = []
+  let from: string | null = null
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: overlayUpstreamHeaders(OVERLAY_URL, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify([event]),
-    ...(options?.refresh
-      ? { cache: 'no-store' as const }
-      : { next: { revalidate: DYNAMIC_REVALIDATE_SECONDS } }),
-  })
+  for (let page = 0; page < OVERLAY_UNSPENT_MAX_PAGES; page += 1) {
+    const query = new URLSearchParams({ limit: String(OVERLAY_UNSPENT_PAGE_SIZE) })
+    if (from) query.set('from', from)
+    const url = `${stackUrl}/1sat/bsv21/${encodeURIComponent(originId)}/unspent?${query.toString()}`
 
-  if (!response.ok) {
-    throw new Error(`Failed to fetch overlay token outputs: ${response.status}`)
-  }
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: overlayUpstreamHeaders(stackUrl, { Accept: 'application/json' }),
+      ...(options?.refresh
+        ? { cache: 'no-store' as const }
+        : { next: { revalidate: DYNAMIC_REVALIDATE_SECONDS } }),
+    })
 
-  const outputs = (await response.json()) as unknown
-  if (!Array.isArray(outputs)) {
-    throw new Error('Overlay token outputs response was not an array')
+    if (!response.ok) {
+      throw new Error(`Failed to fetch overlay token outputs: ${response.status}`)
+    }
+
+    const pageRows = (await response.json()) as unknown
+    if (!Array.isArray(pageRows)) {
+      throw new Error('Overlay token outputs response was not an array')
+    }
+    outputs.push(...pageRows)
+    if (pageRows.length < OVERLAY_UNSPENT_PAGE_SIZE) break
+
+    const next = (pageRows.at(-1) as { score?: number | string } | undefined)?.score
+    if (next === undefined || String(next) === from) break
+    from = String(next)
   }
 
   let remainingFromMinters = 0
   let mintedFromPayees = 0
+  let symbol = ''
 
   for (const output of outputs) {
     const overlayOutput = output as OverlayOutputData
-    const amt = overlayOutput.data?.bsv21?.amt
+    const bsv21 = overlayOutput.data?.bsv21
+    const amt = bsv21?.amt
     if (typeof amt !== 'string' || !/^[0-9]+$/.test(amt)) continue
+    if (!symbol && typeof bsv21?.sym === 'string') symbol = bsv21.sym.trim()
 
     if (isRemainingMinterOutput(overlayOutput, originId)) {
       remainingFromMinters += parseAmount(amt)
@@ -152,7 +172,22 @@ async function fetchSupplyBreakdownFromOverlay(
     }
   }
 
-  return { remainingFromMinters, mintedFromPayees }
+  return { remainingFromMinters, mintedFromPayees, symbol }
+}
+
+/** Deploy output amount for a BRC-162 token GorillaPool does not index. */
+async function totalFromBrc162Deploy(originId: string): Promise<number | null> {
+  const originTxid = originId.includes('_') ? originId.split('_')[0] : originId
+  if (!originTxid) return null
+  try {
+    const raw = await getRawTransactionHexForTxid(originTxid)
+    const script = Transaction.fromHex(raw).outputs[0]?.lockingScript.toHex() ?? ''
+    const decoded = decodeBrc162(script)
+    return decoded?.amt ? parseAmount(decoded.amt) : null
+  } catch (error) {
+    console.warn('network-stats: BRC-162 deploy total unavailable', error)
+    return null
+  }
 }
 
 async function fetchMintedSupply(options?: { refresh?: boolean }) {
@@ -175,13 +210,18 @@ async function fetchMintedSupply(options?: { refresh?: boolean }) {
     fetchSupplyBreakdownFromOverlay(originId, options),
   ])
 
-  if (!tokenInfoResponse.ok) {
-    throw new Error(`Failed to fetch token info: ${tokenInfoResponse.status}`)
+  const tokenInfo = tokenInfoResponse.ok
+    ? ((await tokenInfoResponse.json()) as GorillaTokenInfoResponse)
+    : null
+
+  const gorillaTotal =
+    tokenInfo?.amt !== undefined ? parseAmount(tokenInfo.amt) : null
+  const totalTokens = gorillaTotal ?? (await totalFromBrc162Deploy(originId))
+  if (totalTokens === null) {
+    throw new Error(
+      `Failed to fetch token info: ${tokenInfoResponse.status}`
+    )
   }
-
-  const tokenInfo = (await tokenInfoResponse.json()) as GorillaTokenInfoResponse
-
-  const totalTokens = parseAmount(tokenInfo.amt)
 
   // Prefer payee holdings for "minted". `total - minterRemaining` overstates minted when the
   // parallel mint tree has gaps (spent parents / missing tips) on the overlay — locally that
@@ -190,10 +230,11 @@ async function fetchMintedSupply(options?: { refresh?: boolean }) {
   const mintedTokens = supply.mintedFromPayees > 0 ? supply.mintedFromPayees : treeMinted
   const remainingTokens = Math.max(totalTokens - mintedTokens, 0)
 
-  const rawSym = typeof tokenInfo.sym === 'string' ? tokenInfo.sym.trim() : ''
+  const rawSym =
+    (typeof tokenInfo?.sym === 'string' ? tokenInfo.sym.trim() : '') || supply.symbol
   const symbol = rawSym.startsWith('$') ? rawSym.slice(1).trim() : rawSym
 
-  const mintLimit = parseMintLimitPerLock(tokenInfo) ?? 1000
+  const mintLimit = (tokenInfo ? parseMintLimitPerLock(tokenInfo) : null) ?? 1000
 
   return {
     symbol,

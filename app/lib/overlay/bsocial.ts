@@ -1,6 +1,7 @@
-import { normalizeOverlayBaseUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
+import { buildCachedBeefFromRawTx } from '@/app/lib/beef-cache'
+import { DEFAULT_APP_NAME } from '@/app/lib/bsocial-payload'
+import { getBsocialStackUrl, normalizeOverlayBaseUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
-const BSOCIAL_OVERLAY_URL = process.env.BSOCIAL_OVERLAY_URL ?? 'http://127.0.0.1:3001'
 const BLOCK_HEADER_URL = process.env.BLOCK_HEADER_URL ?? 'https://junglebus.gorillapool.io'
 
 /** Flattened post shape returned by the bsocial-overlay `/v1/social/posts` family. */
@@ -54,14 +55,15 @@ type OverlayEnvelope<T> = {
 }
 
 function overlayBase(): string {
-  return normalizeOverlayBaseUrl(BSOCIAL_OVERLAY_URL)
+  return getBsocialStackUrl()
 }
 
 async function overlayGet<T>(path: string): Promise<T> {
-  const response = await fetch(`${overlayBase()}${path}`, {
+  const base = overlayBase()
+  const response = await fetch(`${base}${path}`, {
     method: 'GET',
     cache: 'no-store',
-    headers: overlayUpstreamHeaders(BSOCIAL_OVERLAY_URL, { accept: 'application/json' }),
+    headers: overlayUpstreamHeaders(base, { accept: 'application/json' }),
   })
 
   const text = await response.text()
@@ -80,8 +82,8 @@ async function overlayGet<T>(path: string): Promise<T> {
 }
 
 /**
- * Push a just-broadcast raw transaction into the local bsocial overlay so it appears in
- * /v1/social/posts before the next block. Body is raw tx bytes (not hex).
+ * Submit a just-broadcast transaction as BEEF into 1sat-stack's BSocial overlay (`tm_bsocial`)
+ * so it appears in `/1sat/bsocial/posts` before the next mined block.
  */
 export async function ingestBsocialTransaction(rawTxHex: string): Promise<string> {
   const hex = rawTxHex.trim().replace(/^0x/i, '')
@@ -89,46 +91,48 @@ export async function ingestBsocialTransaction(rawTxHex: string): Promise<string
     throw new Error('ingestBsocialTransaction expects hex-encoded transaction bytes')
   }
 
-  const bytes = Buffer.from(hex, 'hex')
-  const response = await fetch(`${overlayBase()}/v1/ingest`, {
+  const { beefBytes, txid } = await buildCachedBeefFromRawTx(hex)
+  const base = overlayBase()
+  const response = await fetch(`${base}/1sat/bsocial/overlay/submit`, {
     method: 'POST',
     cache: 'no-store',
-    headers: overlayUpstreamHeaders(BSOCIAL_OVERLAY_URL, {
+    headers: overlayUpstreamHeaders(base, {
       'content-type': 'application/octet-stream',
+      'x-topics': 'tm_bsocial',
       accept: 'application/json',
     }),
-    body: bytes,
+    body: Buffer.from(beefBytes),
   })
 
   const text = await response.text()
-  let payload: OverlayEnvelope<{ txid?: string }>
-  try {
-    payload = JSON.parse(text) as OverlayEnvelope<{ txid?: string }>
-  } catch {
-    throw new Error(`bsocial ingest returned non-JSON (${response.status}): ${text.slice(0, 200)}`)
+  if (!response.ok) {
+    throw new Error(`bsocial overlay submit failed (${response.status}): ${text.slice(0, 200)}`)
   }
 
-  if (!response.ok || payload.status !== 'OK') {
-    throw new Error(payload.message || `bsocial ingest failed (${response.status})`)
-  }
-
-  return payload.result?.txid || ''
+  return txid
 }
 
 export async function fetchRecentOverlayPosts(params: {
   limit: number
   offset: number
-  app?: string
+  /** Defaults to VZN.gold. Pass `null` to skip the app filter. */
+  app?: string | null
+  /** AIP signing addresses (BAP rotation). Overlay ignores this until rebuilt with the filter. */
+  addresses?: string[]
 }): Promise<OverlayFeedPost[]> {
   const search = new URLSearchParams({
     limit: String(params.limit),
     offset: String(params.offset),
   })
-  if (params.app) {
-    search.set('app', params.app)
+  const app = params.app === undefined ? DEFAULT_APP_NAME : params.app
+  if (app) {
+    search.set('app', app)
+  }
+  if (params.addresses?.length) {
+    search.set('addresses', params.addresses.join(','))
   }
 
-  return overlayGet<OverlayFeedPost[]>(`/v1/social/posts?${search.toString()}`)
+  return overlayGet<OverlayFeedPost[]>(`/1sat/bsocial/posts?${search.toString()}`)
 }
 
 export async function fetchOverlayPostsByTxids(txids: string[]): Promise<OverlayFeedPost[]> {
@@ -138,7 +142,7 @@ export async function fetchOverlayPostsByTxids(txids: string[]): Promise<Overlay
   }
 
   return overlayGet<OverlayFeedPost[]>(
-    `/v1/social/posts/by-txids?tx=${encodeURIComponent(unique.join(','))}`
+    `/1sat/bsocial/posts/by-txids?tx=${encodeURIComponent(unique.join(','))}`
   )
 }
 
@@ -153,7 +157,7 @@ export async function fetchOverlayReplies(params: {
   })
 
   return overlayGet<OverlayFeedPost[]>(
-    `/v1/social/posts/${encodeURIComponent(params.txid)}/replies?${search.toString()}`
+    `/1sat/bsocial/posts/${encodeURIComponent(params.txid)}/replies?${search.toString()}`
   )
 }
 

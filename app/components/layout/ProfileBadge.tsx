@@ -110,7 +110,7 @@ export default function ProfileBadge({
                 />
               )}
             </div>
-            <span className="font-vzn-headings text-sm font-normal tracking-tight whitespace-nowrap">
+            <span className="font-nordwand text-sm font-bold tracking-tight whitespace-nowrap">
               {label}
             </span>
             <Image

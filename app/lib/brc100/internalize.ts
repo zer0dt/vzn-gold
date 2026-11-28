@@ -5,11 +5,16 @@ import type { InternalizeOutput } from '@bsv/sdk'
 import { getBrc100WalletClient } from '@/app/lib/brc100/client'
 import { getBrc100FundingIdentity } from '@/app/lib/brc100/funding'
 import {
+  BRC100_BAP_KEY_ID,
+  BRC100_BAP_PROTOCOL_ID,
   BRC100_FUNDING_BASKET,
   BRC100_FUNDING_KEY_ID,
   BRC100_FUNDING_PROTOCOL_ID,
   BRC100_LOCKS_BASKET,
+  BRC100_TOKENS_BASKET,
 } from '@/app/lib/brc100/constants'
+import { pkhHexFromAddressPublicKey } from '@/app/lib/brc100/mint'
+import { decodeBrc162 } from '@/app/lib/brc162'
 
 export type InternalizeMintParams = {
   rawtx: string
@@ -23,6 +28,20 @@ export type InternalizeMintParams = {
   postTxid: string
   /** Funding outpoints spent in this mint (`txid.vout` or `txid:vout`). */
   spentFundingOutpoints: string[]
+  /**
+   * PKH the reward transfer pays. That output is the minted VZN; it has to
+   * land in basket `bsv21` or HandCash Collectables never lists it.
+   */
+  rewardPkhHex?: string
+  rewardSym?: string
+  /** Fires once, immediately before the first wallet permission in this mint. */
+  onWalletPrompt?: () => void
+}
+
+export type MintRewardOutput = {
+  outputIndex: number
+  tokenId: string
+  amt: string
 }
 
 export type InternalizeMintResult = {
@@ -120,8 +139,93 @@ async function buildVerifiedAtomicBeef(
   return hexToBytes(postData.beef)
 }
 
+const TRANSFER_JSON =
+  /\{"p":"bsv-20","op":"transfer","id":"([0-9a-fA-F]{64}_\d+)","amt":"(\d+)"\}/
+
+/**
+ * The reward is the 1-sat token output paying `rewardPkhHex`: a JSON transfer
+ * inscription on the legacy origin, a BRC-162 value prefix on the new one.
+ * Minter successors carry the token too, but they are not P2PKH to the owner,
+ * so they stay out of the wallet's token basket.
+ */
+export function findMintRewardOutput(
+  tx: Transaction,
+  rewardPkhHex: string
+): MintRewardOutput | null {
+  const pkh = rewardPkhHex.trim().toLowerCase()
+  if (!/^[0-9a-f]{40}$/.test(pkh)) return null
+  const p2pkhSuffix = `76a914${pkh}88ac`
+
+  for (let i = 0; i < tx.outputs.length; i += 1) {
+    const output = tx.outputs[i]
+    if (Number(output.satoshis ?? 0) !== 1) continue
+    const scriptHex = output.lockingScript.toHex().toLowerCase()
+    if (!scriptHex.endsWith(p2pkhSuffix)) continue
+    const binary = decodeBrc162(scriptHex)
+    if (binary) {
+      if (binary.tokenId && binary.restHex === p2pkhSuffix) {
+        return { outputIndex: i, tokenId: binary.tokenId, amt: binary.amt }
+      }
+      continue
+    }
+    let ascii = ''
+    try {
+      ascii = Buffer.from(scriptHex, 'hex').toString('utf8')
+    } catch {
+      continue
+    }
+    const match = TRANSFER_JSON.exec(ascii)
+    if (!match) continue
+    return {
+      outputIndex: i,
+      tokenId: match[1].toLowerCase(),
+      amt: match[2],
+    }
+  }
+  return null
+}
+
+function rewardCustomInstructions(reward: MintRewardOutput, sym: string): string {
+  return JSON.stringify({
+    p: 'bsv-20',
+    op: 'transfer',
+    id: reward.tokenId,
+    amt: reward.amt,
+    sym,
+  })
+}
+
+function rewardTags(reward: MintRewardOutput, sym: string): string[] {
+  return [
+    'bsv21',
+    `bsv21:${reward.tokenId}`,
+    `amt:${reward.amt}`,
+    'op:transfer',
+    `sym:${sym.toLowerCase()}`,
+  ]
+}
+
+async function resolveRewardPkhHex(explicit?: string): Promise<string | undefined> {
+  const given = explicit?.trim().toLowerCase()
+  if (given && /^[0-9a-f]{40}$/.test(given)) return given
+  try {
+    const wallet = getBrc100WalletClient()
+    const { publicKey } = await wallet.getPublicKey({
+      protocolID: BRC100_BAP_PROTOCOL_ID,
+      keyID: BRC100_BAP_KEY_ID,
+      counterparty: 'self',
+      forSelf: true,
+    })
+    return pkhHexFromAddressPublicKey(publicKey)
+  } catch (error) {
+    console.warn('[brc100] reward address lookup skipped:', error)
+    return undefined
+  }
+}
+
 /**
  * After a successful LockLikeMint:
+ * - basket-insert the minted VZN reward → `bsv21` (HandCash Collectables)
  * - basket-insert change → `vzn mint funding`
  * - basket-insert lockup → `vzn locks`
  * - relinquish spent Prepare-UTXO funding outs (mint didn't go through createAction)
@@ -137,6 +241,23 @@ export async function internalizeBrc100MintResults(
   const sdkTx = Transaction.fromHex(params.rawtx)
   const outputCount = sdkTx.outputs.length
   const outputs: InternalizeOutput[] = []
+  const rewardSym = (params.rewardSym?.trim() || 'VZN').slice(0, 32)
+  const rewardPkhHex = await resolveRewardPkhHex(params.rewardPkhHex)
+  const reward = rewardPkhHex ? findMintRewardOutput(sdkTx, rewardPkhHex) : null
+
+  if (reward && reward.outputIndex < outputCount) {
+    outputs.push({
+      outputIndex: reward.outputIndex,
+      protocol: 'basket insertion',
+      insertionRemittance: {
+        basket: BRC100_TOKENS_BASKET,
+        customInstructions: rewardCustomInstructions(reward, rewardSym),
+        tags: rewardTags(reward, rewardSym),
+      },
+    })
+  } else if (rewardPkhHex) {
+    errors.push('Could not locate the minted VZN reward output')
+  }
 
   if (
     params.lockOutputIndex < 0 ||
@@ -177,36 +298,89 @@ export async function internalizeBrc100MintResults(
   }
 
   let internalized = false
+  let walletPrompted = false
+  const noteWalletPrompt = () => {
+    if (walletPrompted) return
+    walletPrompted = true
+    params.onWalletPrompt?.()
+  }
   if (outputs.length > 0) {
+    let atomicBeef: number[]
     try {
-      const atomicBeef = await buildVerifiedAtomicBeef(
-        params.rawtx,
-        sdkTx.id('hex')
-      )
-      await wallet.internalizeAction({
-        description: 'VZN lock-like mint',
-        tx: atomicBeef,
-        labels: ['vzn', 'locklikemint', params.postTxid.slice(0, 64)],
-        outputs,
-        seekPermission: true,
-      })
-      internalized = true
-      console.log('[brc100] internalized mint outputs', {
-        lockOutputIndex: params.lockOutputIndex,
-        changeOutputIndex: params.changeOutputIndex,
-        outputCount: outputs.length,
-        atomicBeefBytes: atomicBeef.length,
-      })
+      atomicBeef = await buildVerifiedAtomicBeef(params.rawtx, sdkTx.id('hex'))
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       errors.push(`internalizeAction: ${message}`)
-      console.warn('[brc100] internalizeAction failed:', error)
+      atomicBeef = []
+    }
+
+    const rewardOutput = reward
+      ? outputs.filter((output) => output.outputIndex === reward.outputIndex)
+      : []
+    const bookkeeping = outputs.filter(
+      (output) => output.outputIndex !== reward?.outputIndex
+    )
+    const amtLabel =
+      reward &&
+      /^\d+$/.test(reward.amt) &&
+      BigInt(reward.amt) <= BigInt(Number.MAX_SAFE_INTEGER)
+        ? Number(reward.amt).toLocaleString()
+        : reward?.amt
+
+    // The token insert is its own approval. A later failure tracking the
+    // lock must not drop the minted balance out of Collectables.
+    if (atomicBeef.length > 0 && rewardOutput.length > 0 && reward && amtLabel) {
+      try {
+        noteWalletPrompt()
+        await wallet.internalizeAction({
+          description: `Receive ${amtLabel} ${rewardSym} into Collectables`,
+          tx: atomicBeef,
+          labels: ['vzn', 'locklikemint', 'bsv21', params.postTxid.slice(0, 64)],
+          outputs: rewardOutput,
+          seekPermission: true,
+        })
+        internalized = true
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        errors.push(`internalizeAction: ${message}`)
+        console.warn('[brc100] token internalizeAction failed:', error)
+      }
+    }
+
+    if (atomicBeef.length > 0 && bookkeeping.length > 0) {
+      try {
+        noteWalletPrompt()
+        await wallet.internalizeAction({
+          description: 'Track the VZN lock and leftover mint change',
+          tx: atomicBeef,
+          labels: ['vzn', 'locklikemint', params.postTxid.slice(0, 64)],
+          outputs: bookkeeping,
+          seekPermission: true,
+        })
+        internalized = true
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        errors.push(`internalizeAction: ${message}`)
+        console.warn('[brc100] lock internalizeAction failed:', error)
+      }
+    }
+
+    if (internalized) {
+      console.log('[brc100] internalized mint outputs', {
+        lockOutputIndex: params.lockOutputIndex,
+        changeOutputIndex: params.changeOutputIndex,
+        rewardOutputIndex: reward?.outputIndex,
+        rewardAmt: reward?.amt,
+        outputCount: outputs.length,
+        atomicBeefBytes: atomicBeef.length,
+      })
     }
   }
 
   for (const rawOutpoint of params.spentFundingOutpoints) {
     const outpoint = toOutpointDot(rawOutpoint)
     try {
+      noteWalletPrompt()
       await wallet.relinquishOutput({
         basket: BRC100_FUNDING_BASKET,
         output: outpoint,

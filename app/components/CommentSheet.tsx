@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ImagePlus, Loader2, X } from "lucide-react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Avatar,
@@ -17,10 +18,13 @@ import {
 } from "@/app/components/ui/sheet";
 import { Textarea } from "@/app/components/ui/textarea";
 import { useAuth } from "@/app/contexts/AuthContext";
+import { useBapMediaSrc } from "@/app/hooks/use-bap-media-src";
 import { toast } from "@/app/hooks/use-toast";
 import { useWallet } from "@/app/hooks/use-wallet";
 import { signContentWithActiveWallet } from "@/app/lib/aip-signer";
+import { formatProfileDisplayName } from "@/app/lib/display-username";
 import { wocTxUrl } from "@/app/lib/explorer";
+import { profilePath } from "@/app/lib/profile-path";
 import {
   formatImageSize,
   getPostImageUrl,
@@ -29,18 +33,12 @@ import {
   type PreparedPostImage,
 } from "@/app/lib/post-image-utils";
 import { replyQueryKeys } from "@/app/lib/query-keys";
-import {
-  clearOptimisticReply,
-  registerOptimisticReply,
-  syncReplyCountAcrossPostCaches,
-} from "@/app/lib/supabase/posts";
-import { getProfileByUserId } from "@/app/lib/supabase/profiles";
+import { syncReplyCountAcrossPostCaches } from "@/app/lib/posts";
 import {
   formatPublicKey,
   formatShortTxid,
   formatTimeAgo,
 } from "@/app/lib/utils";
-import { createClient } from "@/utils/supabase/client";
 
 type Reply = {
   txid: string;
@@ -50,9 +48,11 @@ type Reply = {
   has_image?: boolean;
   hasImage?: boolean;
   created_at: string;
+  author_address?: string | null;
   profile?: {
     username?: string | null;
     avatar_url?: string | null;
+    bap_id?: string | null;
   } | null;
 };
 
@@ -61,8 +61,126 @@ type CommentSheetProps = {
   onClose: () => void;
   postTxid: string;
   ownerUserId: string;
+  ownerBapId?: string | null;
   onReplyAdded?: () => void;
 };
+
+function ReplyItem({
+  reply,
+  isOp,
+}: {
+  reply: Reply;
+  isOp: boolean;
+}) {
+  const router = useRouter();
+  const avatarSrc = useBapMediaSrc(reply.profile?.avatar_url);
+  const href = profilePath({
+    bap_id: reply.profile?.bap_id,
+    username: reply.profile?.username,
+    user_id: reply.user_id,
+  });
+  const displayName = formatProfileDisplayName(reply.profile?.username, {
+    bapId: reply.profile?.bap_id,
+    fallback:
+      reply.profile?.bap_id ||
+      (reply.user_id ? formatPublicKey(reply.user_id) : "Anon"),
+  });
+
+  return (
+    <div className="flex gap-3">
+      <Avatar
+        className={`h-10 w-10 flex-shrink-0 bg-muted ring-1 ring-border/60${href ? " cursor-pointer" : ""}`}
+        onClick={() => {
+          if (href) router.push(href);
+        }}
+      >
+        {avatarSrc ? (
+          <AvatarImage src={avatarSrc} alt={displayName} />
+        ) : (
+          <>
+            <AvatarImage
+              src="/default-avy.png"
+              alt="Default Avatar"
+              className="transition-opacity duration-200 dark:opacity-0"
+            />
+            <AvatarImage
+              src="/default-avy.png"
+              alt="Default Avatar"
+              className="absolute inset-0 opacity-0 transition-opacity duration-200 dark:opacity-100"
+            />
+          </>
+        )}
+        <AvatarFallback>
+          {displayName.charAt(0)?.toUpperCase() || "U"}
+        </AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1">
+        <div className="flex w-full items-center justify-between gap-2">
+          <div className="flex min-w-0 items-baseline gap-1.5">
+            <span
+              className={`truncate font-nordwand text-[14px] font-bold tracking-[0.01em] text-foreground${href ? " cursor-pointer hover:underline" : ""}`}
+              onClick={() => {
+                if (href) router.push(href);
+              }}
+            >
+              {displayName}
+            </span>
+            {isOp && (
+              <span className="inline-flex items-center rounded-full border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-amber-600 dark:text-amber-300">
+                OP
+              </span>
+            )}
+            <span className="text-xs text-muted-foreground/50">·</span>
+            <a
+              href={wocTxUrl(reply.txid)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-shrink-0 text-xs text-muted-foreground hover:text-foreground"
+            >
+              {formatTimeAgo(reply.created_at)}
+            </a>
+          </div>
+          <a
+            href={wocTxUrl(reply.txid)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ml-2 flex-shrink-0 font-post-mono text-[11px] tabular-nums text-muted-foreground/70 transition-colors hover:text-amber-500 dark:hover:text-amber-300"
+            title={`View on Whatsonchain: ${reply.txid}`}
+          >
+            {formatShortTxid(reply.txid)}
+          </a>
+        </div>
+        <p className="mt-1 font-nordwand text-[15px] font-normal leading-snug text-foreground/90">
+          {reply.content}
+        </p>
+        {(() => {
+          const imageUrl = getPostImageUrl({
+            txid: reply.txid,
+            content: reply.content,
+            hasImage: reply.hasImage ?? reply.has_image,
+          });
+
+          if (!imageUrl) {
+            return null;
+          }
+
+          return (
+            <div className="mt-2 overflow-hidden rounded-2xl border border-border/60">
+              <Image
+                src={imageUrl}
+                alt="Reply attachment"
+                width={900}
+                height={506}
+                className="max-h-80 w-full object-cover"
+                unoptimized
+              />
+            </div>
+          );
+        })()}
+      </div>
+    </div>
+  );
+}
 
 // Add this to store comment drafts by post ID
 const commentDrafts = new Map<string, string>();
@@ -73,10 +191,11 @@ export default function CommentSheet({
   onClose,
   postTxid,
   ownerUserId,
+  ownerBapId,
   onReplyAdded,
 }: CommentSheetProps) {
   const { user } = useAuth();
-  const { isWalletReady } = useWallet();
+  const { isWalletReady, profileUsername, profileAvatarUrl } = useWallet();
 
   // Show toast when sheet opens without wallet
   React.useEffect(() => {
@@ -124,9 +243,9 @@ export default function CommentSheet({
     return result.replies || [];
   };
 
-  // Overlay-backed threads can grow without touching Postgres, so a long staleTime
-  // would keep an empty first fetch around for minutes after the merge. Refetch on
-  // every open; keep a short stale window for rapid close/reopen.
+  // Overlay threads can grow after the first fetch, so a long staleTime would
+  // keep an empty result around. Refetch on every open; keep a short stale
+  // window for rapid close/reopen.
   const { data: replies = [], isLoading } = useQuery({
     queryKey: replyQueryKeys.byPost(postTxid),
     queryFn: fetchRepliesWithProfiles,
@@ -139,11 +258,10 @@ export default function CommentSheet({
       Math.min(1000 * 2 ** attemptIndex, 10000), // Exponential backoff
   });
 
-  // Scroll to bottom when new comments are added
+  // Newest reply is first, so keep the top of the thread in view.
   useEffect(() => {
     if (commentsContainerRef.current) {
-      commentsContainerRef.current.scrollTop =
-        commentsContainerRef.current.scrollHeight;
+      commentsContainerRef.current.scrollTop = 0;
     }
   }, [replies]);
 
@@ -171,9 +289,6 @@ export default function CommentSheet({
       }
     };
   }, [selectedImage?.previewUrl]);
-
-  // Note: Realtime updates for replies are handled by feed-level subscriptions,
-  // which keep the ['replies', postTxid] cache deduped across mounted surfaces.
 
   // Save comment draft when changing
   const handleCommentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -259,8 +374,6 @@ export default function CommentSheet({
       });
       return;
     }
-    let optimisticReplyTxid: string | null = null;
-
     try {
       setIsSubmitting(true);
       setProgress(25);
@@ -314,65 +427,82 @@ export default function CommentSheet({
       }
 
       const { txid } = await signResponse.json();
-      optimisticReplyTxid = txid;
-
-      registerOptimisticReply(txid);
-
-      // Save to database using user_id from context
       setProgress(85);
-
-      // Use API route instead of direct Supabase insert
-      const response = await fetch("/api/replies", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          txid,
-          post_txid: postTxid,
-          user_id: user.id,
-          content: finalComment,
-          has_image: Boolean(imagePayload),
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || "Failed to save reply");
-      }
-
-      const supabase = createClient();
-      const profileData = await getProfileByUserId(supabase, user.id, {
-        fallbackUsername: "You",
-      });
 
       const newReply: Reply = {
         txid,
         post_txid: postTxid,
-        user_id: user.id,
+        user_id: null,
+        author_address: signerAddress,
         content: finalComment,
         has_image: Boolean(imagePayload),
         created_at: new Date().toISOString(),
-        profile: profileData || {
-          username: null,
-          avatar_url: null,
+        profile: {
+          username: profileUsername,
+          avatar_url: profileAvatarUrl,
+          bap_id: user.bapId,
         },
       };
 
-      // Immediately add to cache
+      // Drop an in-flight thread fetch so it cannot land afterward and
+      // replace this row with the list from before the reply existed.
+      await queryClient.cancelQueries({
+        queryKey: replyQueryKeys.byPost(postTxid),
+      });
+
       queryClient.setQueryData<Reply[]>(
         replyQueryKeys.byPost(postTxid),
         (oldData) => {
           const currentReplies = oldData || [];
-          // Check if already exists to prevent duplicates
           if (currentReplies.some((reply) => reply.txid === txid)) {
             return currentReplies;
           }
-          return [...currentReplies, newReply];
+          return [newReply, ...currentReplies];
         },
       );
 
       syncReplyCountAcrossPostCaches(queryClient, postTxid);
+
+      // Refresh from the overlay, but keep this name and avatar if that
+      // read has not resolved the BAP identity yet.
+      void fetchRepliesWithProfiles()
+        .then((fresh: Reply[]) => {
+          queryClient.setQueryData<Reply[]>(
+            replyQueryKeys.byPost(postTxid),
+            (current) => {
+              const local = current ?? [];
+              const localByTxid = new Map(local.map((reply) => [reply.txid, reply]));
+              const seen = new Set<string>();
+              const merged = fresh.map((reply) => {
+                seen.add(reply.txid);
+                const previous = localByTxid.get(reply.txid);
+                const serverProfile = reply.profile;
+                const localProfile = previous?.profile;
+                return {
+                  ...reply,
+                  profile: {
+                    username:
+                      serverProfile?.bap_id && serverProfile.username
+                        ? serverProfile.username
+                        : localProfile?.username || serverProfile?.username || null,
+                    avatar_url:
+                      serverProfile?.avatar_url || localProfile?.avatar_url || null,
+                    bap_id: serverProfile?.bap_id || localProfile?.bap_id || null,
+                  },
+                };
+              });
+              for (const reply of local) {
+                if (!seen.has(reply.txid)) merged.push(reply);
+              }
+              return merged.sort(
+                (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
+              );
+            },
+          );
+        })
+        .catch(() => {
+          // The optimistic row stays until the next open.
+        });
 
       // Reset form
       setProgress(100);
@@ -387,9 +517,6 @@ export default function CommentSheet({
         setProgress(0);
       }, 500);
     } catch (error) {
-      if (optimisticReplyTxid) {
-        clearOptimisticReply(optimisticReplyTxid);
-      }
       console.error("Error submitting reply:", error);
       setProgress(0);
       setElapsedSeconds(0);
@@ -447,91 +574,15 @@ export default function CommentSheet({
               </div>
             ) : (
               replies.map((reply: Reply) => (
-                <div key={reply.txid} className="flex gap-3">
-                  <Avatar className="h-10 w-10 flex-shrink-0 bg-muted ring-1 ring-border/60">
-                    {reply.profile?.avatar_url ? (
-                      <AvatarImage src={reply.profile.avatar_url} />
-                    ) : (
-                      <>
-                        <AvatarImage
-                          src="/default-avy.png"
-                          alt="Default Avatar"
-                          className="transition-opacity duration-200 dark:opacity-0"
-                        />
-                        <AvatarImage
-                          src="/default-avy.png"
-                          alt="Default Avatar"
-                          className="absolute inset-0 opacity-0 transition-opacity duration-200 dark:opacity-100"
-                        />
-                      </>
-                    )}
-                    <AvatarFallback>
-                      {reply.profile?.username?.charAt(0)?.toUpperCase() || "U"}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex w-full items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-baseline gap-1.5">
-                        <span className="truncate text-[15px] font-medium text-foreground">
-                          {reply.profile?.username ||
-                            (reply.user_id ? formatPublicKey(reply.user_id) : "Anon")}
-                        </span>
-                        {/* Chain-only replies have no user_id, so a bare equality check
-                            would badge every one of them as the OP. */}
-                        {Boolean(ownerUserId) && reply.user_id === ownerUserId && (
-                          <span className="inline-flex items-center rounded-full border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-amber-600 dark:text-amber-300">
-                            OP
-                          </span>
-                        )}
-                        <span className="text-xs text-muted-foreground/50">·</span>
-                        <a
-                          href={wocTxUrl(reply.txid)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex-shrink-0 text-xs text-muted-foreground hover:text-foreground"
-                        >
-                          {formatTimeAgo(reply.created_at)}
-                        </a>
-                      </div>
-                      <a
-                        href={wocTxUrl(reply.txid)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="ml-2 flex-shrink-0 font-post-mono text-[11px] tabular-nums text-muted-foreground/70 transition-colors hover:text-amber-500 dark:hover:text-amber-300"
-                        title={`View on Whatsonchain: ${reply.txid}`}
-                      >
-                        {formatShortTxid(reply.txid)}
-                      </a>
-                    </div>
-                    <p className="mt-1 text-[15px] leading-snug text-foreground/90">
-                      {reply.content}
-                    </p>
-                    {(() => {
-                      const imageUrl = getPostImageUrl({
-                        txid: reply.txid,
-                        content: reply.content,
-                        hasImage: reply.hasImage ?? reply.has_image,
-                      });
-
-                      if (!imageUrl) {
-                        return null;
-                      }
-
-                      return (
-                        <div className="mt-2 overflow-hidden rounded-2xl border border-border/60">
-                          <Image
-                            src={imageUrl}
-                            alt="Reply attachment"
-                            width={900}
-                            height={506}
-                            className="max-h-80 w-full object-cover"
-                            unoptimized
-                          />
-                        </div>
-                      );
-                    })()}
-                  </div>
-                </div>
+                <ReplyItem
+                  key={reply.txid}
+                  reply={reply}
+                  isOp={
+                    (Boolean(ownerUserId) && reply.user_id === ownerUserId) ||
+                    (Boolean(ownerBapId) &&
+                      reply.profile?.bap_id === ownerBapId)
+                  }
+                />
               ))
             )}
           </div>
@@ -542,7 +593,7 @@ export default function CommentSheet({
             placeholder={selectedImage ? "Add a caption…" : "Write a reply…"}
             value={comment}
             onChange={handleCommentChange}
-            className="min-h-[84px] resize-none rounded-xl border-border/70 bg-background/70 font-post-sans backdrop-blur focus-visible:border-amber-400/60 focus-visible:ring-amber-400/30"
+            className="min-h-[84px] resize-none rounded-xl border-border/70 bg-background/70 font-nordwand font-normal backdrop-blur focus-visible:border-amber-400/60 focus-visible:ring-amber-400/30"
             disabled={!user || !isWalletReady}
             autoComplete="off"
             autoCorrect="off"

@@ -12,7 +12,8 @@ export type MinterOutput = {
 
 export type MintTransaction = {
   txid: string
-  kind: 'genesis' | 'mint'
+  /** `launch` is the first spend of genesis: it seats the full supply in the contract and is not a like. */
+  kind: 'genesis' | 'launch' | 'mint'
   depth: number
   parentOutputId: string | null
   childOutputIds: string[]

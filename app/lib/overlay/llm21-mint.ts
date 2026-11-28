@@ -1,6 +1,7 @@
 import { Transaction, Utils } from '@bsv/sdk'
 import { bsv } from 'scrypt-ts'
 
+import { decodeBrc162 } from '@/app/lib/brc162'
 import { normalizeOverlayBaseUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
 const MAP_PREFIX = '1PuQa7K62MiKCtssSLKy1kh56WWU7MtUR5'
@@ -179,6 +180,13 @@ function decodeOrdinalBsv20(scriptHex: string): Record<string, string> | null {
   }
 }
 
+/** BRC-162 reward in the same field shape the JSON transfer inscription decodes to. */
+function decodeBrc162Transfer(scriptHex: string): Record<string, string> | null {
+  const decoded = decodeBrc162(scriptHex)
+  if (!decoded?.tokenId) return null
+  return { p: 'bsv-20', op: 'transfer', id: decoded.tokenId, amt: decoded.amt }
+}
+
 function decodeLockOutput(scriptHex: string): { pkh?: string; unlockHeight?: number } {
   const pkhStart = scriptHex.indexOf(LOCK_SCRIPT_PARAM_PREFIX)
   const direct =
@@ -248,7 +256,9 @@ function decodeMintFromTx(
   const lockScript = lockOutput?.lockingScript.toHex()
   const rewardScript = rewardOutput?.lockingScript.toHex()
   const decodedLock = lockScript ? decodeLockOutput(lockScript) : {}
-  const decodedReward = rewardScript ? decodeOrdinalBsv20(rewardScript) : null
+  const decodedReward = rewardScript
+    ? decodeOrdinalBsv20(rewardScript) ?? decodeBrc162Transfer(rewardScript)
+    : null
 
   const minterInput = tx.inputs[0]
   const contractInputTxid =
@@ -327,15 +337,19 @@ export function enrichLlm21LookupOutput(
   }
 }
 
+/** Decode an already-parsed mint tx (e.g. the subject of an overlay BEEF). */
+export function enrichLlm21MintFromTx(tx: Transaction): EnrichedOverlayOutput {
+  const mint = decodeMintFromTx(tx)
+  if (!mint) {
+    return { decodeError: 'Not a LockLikeMint (no MAP like / lockup)' }
+  }
+  return { outputIndex: mint.lockOutput.index, mint }
+}
+
 /** Decode a raw mint tx hex (1sat-stack history path — no /lookup BEEF). */
 export function enrichLlm21MintFromRawTx(rawtx: string): EnrichedOverlayOutput {
   try {
-    const tx = Transaction.fromHex(rawtx.trim())
-    const mint = decodeMintFromTx(tx)
-    if (!mint) {
-      return { decodeError: 'Not a LockLikeMint (no MAP like / lockup)' }
-    }
-    return { outputIndex: mint.lockOutput.index, mint }
+    return enrichLlm21MintFromTx(Transaction.fromHex(rawtx.trim()))
   } catch (error) {
     return { decodeError: errorMessage(error) }
   }

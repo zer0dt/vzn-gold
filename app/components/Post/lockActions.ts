@@ -1,7 +1,9 @@
 import { bsv, PubKeyHash, toByteString, TestWallet, type MethodCallOptions } from 'scrypt-ts';
 import { LockLikeMintBSV21Parallel } from '@/src/contracts/LockLikeMintBSV21Parallel';
+import { LockLikeMintBRC162Parallel } from '@/src/contracts/LockLikeMintBRC162Parallel';
+import { isBrc162Script } from '@/app/lib/brc162';
 import type { Post as PostType } from '@/types';
-import { syncLikeAcrossPostCaches, type HydratedPost } from '@/app/lib/supabase/posts';
+import { syncLikeAcrossPostCaches, type HydratedPost } from '@/app/lib/posts';
 import { debugLog } from '@/app/lib/debug-log';
 import { LocalSigningProvider } from '@/app/lib/local-signing-provider';
 import { installMintLogCapture } from '@/app/lib/mint-log-capture';
@@ -251,12 +253,86 @@ async function fetchBlockHeight(
   return latestBlockHeight;
 }
 
+function internalizeMintAfterBroadcast(params: {
+  rawtx: string;
+  builtTx: {
+    outputs: Array<{ satoshis: number; script: { isPublicKeyHashOut?: () => boolean; toHex: () => string } }>;
+    _changeIndex?: number;
+  };
+  contractSats: number;
+  fundingAddress: string;
+  unlockHeight: number;
+  postTxid: string;
+  spentFundingOutpoints: string[];
+  rewardPkhHex: string;
+  mintId: string;
+  toast: ToastFunction;
+}): void {
+  void (async () => {
+    try {
+      const {
+        findMintOutputIndexes,
+        internalizeBrc100MintResults,
+      } = await import('@/app/lib/brc100/internalize');
+      const fundingScriptHex = bsv.Script.buildPublicKeyHashOut(
+        bsv.Address.fromString(params.fundingAddress)
+      ).toHex();
+      const { lockOutputIndex, changeOutputIndex } = findMintOutputIndexes(
+        params.builtTx,
+        params.contractSats,
+        fundingScriptHex
+      );
+      const internalizeResult = await internalizeBrc100MintResults({
+        rawtx: params.rawtx,
+        lockOutputIndex,
+        changeOutputIndex,
+        lockAmount: params.contractSats,
+        unlockHeight: params.unlockHeight,
+        likedTxid: params.postTxid,
+        postTxid: params.postTxid,
+        spentFundingOutpoints: params.spentFundingOutpoints,
+        rewardPkhHex: params.rewardPkhHex,
+      });
+      console.log('[mint-beef] BRC-100 internalize', {
+        mintId: params.mintId,
+        lockOutputIndex,
+        changeOutputIndex,
+        ...internalizeResult,
+      });
+      if (internalizeResult.errors.length > 0) {
+        const failedInternalize = internalizeResult.errors.some((error) =>
+          error.startsWith('internalizeAction')
+        );
+        const missedReward = internalizeResult.errors.some((error) =>
+          error.toLowerCase().includes('reward')
+        );
+        params.toast({
+          title: 'Mint submitted',
+          description: failedInternalize
+            ? 'Wallet basket update had an issue — lock is on-chain; check /brc100 after refresh.'
+            : missedReward
+              ? 'The lock is on-chain, but HandCash did not accept the minted tokens into Collectables. Try again from /brc100.'
+              : 'Wallet basket update had an issue — lock is on-chain; check /brc100 after refresh.',
+          duration: 4000,
+        });
+      }
+    } catch (internalizeError) {
+      console.warn('[mint-beef] BRC-100 internalize failed:', internalizeError);
+      params.toast({
+        title: 'Mint submitted',
+        description:
+          'Could not update BRC-100 baskets — lock is on-chain; try again from /brc100 later.',
+        duration: 4000,
+      });
+    }
+  })();
+}
+
 export async function handleConfirmLockAction(params: {
   satsToLock: number;
   blocksToLock: number;
   post: PostType;
   blockHeight?: number;
-  supabase: any;
   queryClient: any;
   toast: ToastFunction;
   walletContext: any;
@@ -271,7 +347,6 @@ export async function handleConfirmLockAction(params: {
     blocksToLock,
     post,
     blockHeight,
-    supabase,
     queryClient,
     toast,
     walletContext,
@@ -563,7 +638,14 @@ export async function handleConfirmLockAction(params: {
     const parsedFromTx = new bsv.Transaction(selectedMinter.rawtx);
 
 
-    const latestContract = LockLikeMintBSV21Parallel.fromUTXO(fromUTXO);
+    // BRC-162 minters carry the binary token prefix; JSON-inscription minters are the legacy origin.
+    const MintContract = isBrc162Script(selectedMinter.script)
+      ? LockLikeMintBRC162Parallel
+      : LockLikeMintBSV21Parallel;
+    const latestContract =
+      MintContract === LockLikeMintBRC162Parallel
+        ? LockLikeMintBRC162Parallel.fromMinterUtxo(fromUTXO)
+        : LockLikeMintBSV21Parallel.fromUTXO(fromUTXO);
     const likedTxid = toByteString(post.txid, true);
     const appName = toByteString(process.env.NEXT_PUBLIC_APP_NAME || 'bitcoin', true);
     const contractSats = Number(latestContract.sats);
@@ -597,7 +679,7 @@ export async function handleConfirmLockAction(params: {
     const lockPkh = PubKeyHash(toByteString(payPkhHex));
     const rewardPkh = PubKeyHash(toByteString(ownerPkhHex));
 
-    const { tx: builtTx } = await (LockLikeMintBSV21Parallel as any).buildTxForMint(
+    const { tx: builtTx } = await (MintContract as any).buildTxForMint(
       latestContract,
       {
         lockTime: latestBlockHeight,
@@ -937,7 +1019,7 @@ export async function handleConfirmLockAction(params: {
         throw new Error('No persisted like returned from overlay submit');
       }
 
-      setProgress(95);
+      void queryClient.invalidateQueries({ queryKey: ['lock-likes', post.txid] });
       keepFundingReservations = true;
       keepContractReservation = true;
       // Reservations are now held, so the re-warmed prefetch will skip the outpoints this mint
@@ -951,55 +1033,21 @@ export async function handleConfirmLockAction(params: {
         });
       }
 
-      // Track change + lockup in the BRC-100 wallet baskets; drop spent funding outs.
-      {
-        try {
-          const {
-            findMintOutputIndexes,
-            internalizeBrc100MintResults,
-          } = await import('@/app/lib/brc100/internalize');
-          const fundingScriptHex = bsv.Script.buildPublicKeyHashOut(
-            bsv.Address.fromString(fundingAddress)
-          ).toHex();
-          const { lockOutputIndex, changeOutputIndex } = findMintOutputIndexes(
-            builtTx,
-            contractSats,
-            fundingScriptHex
-          );
-          const internalizeResult = await internalizeBrc100MintResults({
-            rawtx,
-            lockOutputIndex,
-            changeOutputIndex,
-            lockAmount: contractSats,
-            unlockHeight: latestBlockHeight + contractBlocks,
-            likedTxid: post.txid,
-            postTxid: post.txid,
-            spentFundingOutpoints: reservedFundingOutpointKeys,
-          });
-          console.log('[mint-beef] BRC-100 internalize', {
-            mintId,
-            lockOutputIndex,
-            changeOutputIndex,
-            ...internalizeResult,
-          });
-          if (internalizeResult.errors.length > 0) {
-            toast({
-              title: 'Mint submitted',
-              description:
-                'Wallet basket update had an issue — lock is on-chain; check /brc100 after refresh.',
-              duration: 4000,
-            });
-          }
-        } catch (internalizeError) {
-          console.warn('[mint-beef] BRC-100 internalize failed:', internalizeError);
-          toast({
-            title: 'Mint submitted',
-            description:
-              'Could not update BRC-100 baskets — lock is on-chain; try again from /brc100 later.',
-            duration: 4000,
-          });
-        }
-      }
+      // Wallet basket updates open more HandCash prompts. The mint is already
+      // accepted, so those prompts must not hold the success screen.
+      const spentFundingOutpoints = [...reservedFundingOutpointKeys];
+      void internalizeMintAfterBroadcast({
+        rawtx,
+        builtTx,
+        contractSats,
+        fundingAddress,
+        unlockHeight: latestBlockHeight + contractBlocks,
+        postTxid: post.txid,
+        spentFundingOutpoints,
+        rewardPkhHex: ownerPkhHex,
+        mintId,
+        toast,
+      });
 
     } catch (e: any) {
       console.warn('mint - broadcast failed:', e);

@@ -2,11 +2,10 @@ import { Beef, MerklePath, Transaction } from '@bsv/sdk'
 
 import { isBsv21MinterPoolOp } from '@/app/lib/bsv21-minter-pool'
 import { debugLog } from '@/app/lib/debug-log'
-import { normalizeOverlayBaseUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
+import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 import { fetchWhatsOnChain, wocFetchJson, wocFetchText } from '@/app/lib/woc-retry-fetch'
 
 const WOC_BASE_URL = 'https://api.whatsonchain.com/v1/bsv/main'
-const OVERLAY_URL = process.env.OVERLAY_URL ?? 'http://localhost:3001'
 
 type TscProof = {
   txOrId: string
@@ -359,13 +358,14 @@ export async function prefetchOverlayBsv21ParentBeefBase64(parent: OverlayBsv21P
   // A minter BEEF can be multi-MB; concurrent mints on the same instance must not each fetch it.
   return dedupeInFlight(inFlightOverlayParentBeef, overlayParentBeefCacheKey(parent), async () => {
     try {
-      const url = `${normalizeOverlayBaseUrl(OVERLAY_URL)}/api/1sat/bsv21/${encodeURIComponent(
+      const stackUrl = getOneSatStackUrl()
+      const url = `${stackUrl}/1sat/bsv21/${encodeURIComponent(
         parent.originId
       )}/tx/${encodeURIComponent(parent.txid)}?beef=true`
 
       const response = await fetchJson<OverlayTransactionResponse>(
         url,
-        overlayUpstreamHeaders(OVERLAY_URL)
+        overlayUpstreamHeaders(stackUrl)
       )
       const elapsedMs = Date.now() - startedAt
       if (!response.beef || typeof response.beef !== 'string') {
@@ -444,14 +444,12 @@ async function fetchOverlayBsv21ParentBeef(parent: OverlayBsv21Parent): Promise<
 }
 
 async function fetchLatestOverlayMinterOutpoint(originId: string): Promise<{ txid: string; outputIndex: number }> {
-  const topic = `tm_${originId}`
-  const event = `id:${originId}`
+  const stackUrl = getOneSatStackUrl()
   const response = await fetch(
-    `${normalizeOverlayBaseUrl(OVERLAY_URL)}/api/1sat/events/${topic}/unspent?limit=1000`,
+    `${stackUrl}/1sat/bsv21/${encodeURIComponent(originId)}/unspent?limit=1000`,
     {
-      method: 'POST',
-      headers: overlayUpstreamHeaders(OVERLAY_URL, { 'Content-Type': 'application/json' }),
-      body: JSON.stringify([event]),
+      method: 'GET',
+      headers: overlayUpstreamHeaders(stackUrl, { Accept: 'application/json' }),
       cache: 'no-store',
     }
   )

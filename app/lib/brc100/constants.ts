@@ -33,6 +33,12 @@ export const BRC100_FUNDING_KEY_ID = 'mint funding 1'
 export const BRC100_FUNDING_BASKET = 'vzn mint funding'
 /** Basket for lockup outputs from successful LockLikeMints (unlock later). */
 export const BRC100_LOCKS_BASKET = 'vzn locks'
+/**
+ * HandCash Collect reads fungible tips from this basket. The mint reward is a
+ * 1-sat `application/bsv-20` transfer; inserting it here is what paints VZN
+ * under Collectables.
+ */
+export const BRC100_TOKENS_BASKET = 'bsv21'
 
 /**
  * wallet-toolbox special-op basket: listOutputs returns no UTXOs and puts the

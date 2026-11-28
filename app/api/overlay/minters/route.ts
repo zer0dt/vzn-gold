@@ -4,12 +4,10 @@ import { bsv } from 'scrypt-ts'
 import { getRawTransactionHexForTxid } from '@/app/lib/beef-cache'
 import { isBsv21MinterPoolOp } from '@/app/lib/bsv21-minter-pool'
 import { debugLog } from '@/app/lib/debug-log'
-import { normalizeOverlayBaseUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
+import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-
-const OVERLAY_URL = process.env.OVERLAY_URL ?? 'http://127.0.0.1:8080'
 
 type OverlayOutputData = {
   txid?: string
@@ -295,22 +293,21 @@ export async function GET(request: Request) {
   }
 
   try {
+    const stackUrl = getOneSatStackUrl()
     debugLog(LOG_PREFIX, 'GET', {
       originId,
       returnAll,
       excludeCount: excluded.size,
-      overlayBase: normalizeOverlayBaseUrl(OVERLAY_URL),
+      overlayBase: stackUrl,
     })
 
     const topic = `tm_${originId}`
-    const event = `id:${originId}`
     const overlayStartedAt = Date.now()
     const upstream = await fetch(
-      `${normalizeOverlayBaseUrl(OVERLAY_URL)}/api/1sat/events/${topic}/unspent?limit=1000`,
+      `${stackUrl}/1sat/bsv21/${encodeURIComponent(originId)}/unspent?limit=1000`,
       {
-        method: 'POST',
-        headers: overlayUpstreamHeaders(OVERLAY_URL, { 'Content-Type': 'application/json' }),
-        body: JSON.stringify([event]),
+        method: 'GET',
+        headers: overlayUpstreamHeaders(stackUrl, { Accept: 'application/json' }),
         cache: 'no-store',
       }
     )

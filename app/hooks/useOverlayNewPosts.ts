@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from 'react'
 
+import { DEFAULT_APP_NAME } from '@/app/lib/bsocial-payload'
+
 type Options = {
   /** When false, pause SSE + polling (e.g. user is on the Top tab). */
   enabled?: boolean
@@ -88,10 +90,14 @@ export function useOverlayNewPosts({
 
       const handlePayload = (raw: string) => {
         try {
-          const data = JSON.parse(raw) as { type?: string; txid?: string }
-          if (data.type === 'post' && data.txid) {
-            noteTxid(data.txid)
+          const data = JSON.parse(raw) as {
+            type?: string
+            txid?: string
+            app?: string
           }
+          if (data.type !== 'post' || !data.txid) return
+          if (data.app !== DEFAULT_APP_NAME) return
+          noteTxid(data.txid)
         } catch {
           // Non-JSON publish payloads are ignored.
         }

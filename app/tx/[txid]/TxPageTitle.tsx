@@ -9,7 +9,7 @@ export default function TxPageTitle({ txid }: TxPageTitleProps) {
   const whatsonchainUrl = `https://whatsonchain.com/tx/${txid}`
 
   return (
-    <h1 className="font-vzn-headings text-xl font-normal tracking-tight">
+    <h1 className="font-nordwand text-xl font-bold tracking-tight">
       <a
         href={whatsonchainUrl}
         target="_blank"

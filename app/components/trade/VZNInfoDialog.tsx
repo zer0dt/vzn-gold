@@ -181,7 +181,7 @@ export default function VZNInfoDialog({
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl border border-border/60 bg-background/95 backdrop-blur-xl shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)]">
         <DialogHeader>
-          <DialogTitle className="font-vzn-headings text-2xl font-normal tracking-tight">
+          <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight">
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">$VZN</span> Token Info
           </DialogTitle>
         </DialogHeader>
@@ -232,7 +232,7 @@ export default function VZNInfoDialog({
 
             {/* Contract Links */}
             <div className="rounded-xl border border-border/60 bg-background/60 backdrop-blur p-5">
-              <h2 className="font-vzn-headings text-lg font-normal tracking-tight mb-3">
+              <h2 className="font-nordwand text-lg font-bold tracking-tight mb-3">
                 Contract
               </h2>
               <div className="space-y-0">
@@ -310,7 +310,7 @@ export default function VZNInfoDialog({
 
             {/* Token Metadata */}
             <div className="rounded-xl border border-border/60 bg-background/60 backdrop-blur p-5">
-              <h2 className="font-vzn-headings text-lg font-normal tracking-tight mb-3">
+              <h2 className="font-nordwand text-lg font-bold tracking-tight mb-3">
                 Token Info
               </h2>
               {orderedMetaEntries.length === 0 ? (

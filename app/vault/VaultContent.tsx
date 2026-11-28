@@ -108,7 +108,7 @@ function vaultUnlockPhaseCopy(
       };
     case "cleaning_db":
       return {
-        headline: "Syncing Supabase",
+        headline: "Refreshing vault",
         detail:
           "Mark rows already spent on-chain or remove stale rows.",
       };
@@ -188,7 +188,7 @@ export default function VaultContent({
     });
   };
 
-  // Fetch likes data from Supabase using the hook
+  // Fetch vault locks from the overlay index
   const {
     data: activeLikesData,
     isLoading: isLoadingActive,
@@ -330,7 +330,7 @@ export default function VaultContent({
         }),
       );
       addLog(
-        `Starting: ${n} row(s), parallel lock vout ${LOCK_LIKE_MINT_LOCK_VOUT} (spent checked on-chain, then Supabase).`,
+        `Starting: ${n} row(s), parallel lock vout ${LOCK_LIKE_MINT_LOCK_VOUT} (spent checked on-chain).`,
       );
       addLog(`Signing via BRC-100 mint-funding key; receive → funding basket`);
       const allTxids = unlockCandidates.map((candidate) => candidate.txid);
@@ -470,42 +470,19 @@ export default function VaultContent({
           phase: "cleaning_db",
           stepProgressPct: Math.max(prev.stepProgressPct, 72),
         }));
+        reconcileSpent = spentForDb.length;
         addLog(
-          `Updating Supabase for ${spentForDb.length} like(s) already spent on-chain…`,
+          `Already spent on-chain: ${spentForDb.map((row) => formatShortTxid(row.txid, VAULT_SHORT_TXID)).join(", ")}`,
         );
-        addLog(
-          `Mark spent: ${spentForDb.map((row) => formatShortTxid(row.txid, VAULT_SHORT_TXID)).join(", ")}`,
-        );
-        const cleanupRes = await fetch("/api/likes/reconcile-unlockable", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ spent: spentForDb }),
-        });
-        if (!cleanupRes.ok) {
-          const errorData = await cleanupRes.json().catch(() => ({}));
-          throw new Error(
-            typeof errorData.error === "string"
-              ? errorData.error
-              : `Vault reconciliation failed (${cleanupRes.status})`,
-          );
-        }
-        const cleanupData = (await cleanupRes.json()) as {
-          updatedSpentCount?: number;
-        };
-        reconcileSpent =
-          typeof cleanupData.updatedSpentCount === "number"
-            ? cleanupData.updatedSpentCount
-            : 0;
-        addLog(`Supabase: marked ${reconcileSpent} row(s) spent with on-chain spending txid.`);
         await refetchActive();
         await refetchUnlockable();
         queryClient.invalidateQueries({ queryKey: ["likes"] });
       } else if (details.spentRows.length > 0) {
         addLog(
-          "Skipping Supabase updates: no valid spent_txid distinct from like txid after chain verification.",
+          "Skipping: no valid spent_txid distinct from like txid after chain verification.",
         );
       } else {
-        addLog("No prior on-chain spends among selected rows to reconcile.");
+        addLog("No prior on-chain spends among selected rows.");
       }
 
       if (!rawtx || details.inputCount === 0) {
@@ -522,7 +499,7 @@ export default function VaultContent({
           toast({
             title: "Vault updated",
             description:
-              "Lock outputs were already spent on-chain; database rows updated.",
+              "Lock outputs were already spent on-chain.",
           });
         } else {
           throw new Error("No valid unlockable inputs found");
@@ -632,50 +609,13 @@ export default function VaultContent({
         stepProgressPct: 92,
         dbRecordTotal: syncTotal,
       }));
-      addLog(`Updating ${syncTotal} vault row(s) with spend txid…`);
+      addLog(`Refreshing vault for ${syncTotal} unlocked row(s)…`);
 
-      const successfulUnlocks: string[] = [];
-      let likeIndex = 0;
-      for (const like of syncedLikes) {
-        likeIndex += 1;
-        setUnlockStatus((prev) => ({
-          ...prev,
-          dbRecordIndex: likeIndex,
-          stepProgressPct:
-            92 + Math.round((likeIndex / Math.max(syncTotal, 1)) * 8),
-        }));
-        try {
-          if (
-            like.txid.trim().toLowerCase() === unlockTxid.trim().toLowerCase()
-          ) {
-            addLog(
-              `Skipped ${formatShortTxid(like.txid, VAULT_SHORT_TXID)} — broadcast txid cannot equal like txid.`,
-            );
-            continue;
-          }
-          const updateRes = await fetch("/api/likes/update-spent", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              txid: like.txid,
-              spent_txid: unlockTxid,
-            }),
-          });
-          if (!updateRes.ok) {
-            const errorData = await updateRes.json().catch(() => ({}));
-            addLog(
-              `Failed ${formatShortTxid(like.txid, VAULT_SHORT_TXID)}: ${(errorData as { error?: string })?.error ?? "error"}`,
-            );
-          } else {
-            successfulUnlocks.push(like.txid);
-            addLog(`Updated ${formatShortTxid(like.txid, VAULT_SHORT_TXID)}`);
-          }
-        } catch (apiError) {
-          addLog(
-            `Error ${formatShortTxid(like.txid, VAULT_SHORT_TXID)}: ${apiError instanceof Error ? apiError.message : String(apiError)}`,
-          );
-        }
-      }
+      const successfulUnlocks: string[] = syncedLikes
+        .map((like) => like.txid)
+        .filter(
+          (txid) => txid.trim().toLowerCase() !== unlockTxid.trim().toLowerCase(),
+        );
 
       if (successfulUnlocks.length > 0) {
         setUnlockSummary({
@@ -999,7 +939,7 @@ export default function VaultContent({
         >
           <DialogContent className="w-[92vw] max-w-md max-h-[85vh] p-5 sm:p-6 mx-auto rounded-2xl flex flex-col gap-0 border border-border/60 bg-background/95 backdrop-blur-xl shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)] overflow-hidden">
             <DialogHeader className="pb-3 text-center shrink-0">
-              <DialogTitle className="font-vzn-headings text-2xl font-normal tracking-tight">
+              <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight">
                 {unlockComplete ? (
                   <>Unlock <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">complete</span></>
                 ) : unlockError ? (
@@ -1010,7 +950,7 @@ export default function VaultContent({
               </DialogTitle>
               {!unlockComplete && !unlockError && (
                 <p className="text-xs sm:text-sm text-muted-foreground font-normal pt-1 leading-snug">
-                  Checking parallel-contract lock vout {LOCK_LIKE_MINT_LOCK_VOUT}, syncing Supabase, then broadcasting if needed.
+                  Checking parallel-contract lock vout {LOCK_LIKE_MINT_LOCK_VOUT}, then broadcasting if needed.
                 </p>
               )}
             </DialogHeader>

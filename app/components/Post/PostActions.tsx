@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link2, MessageSquare } from "lucide-react";
 import Link from "next/link";
 import React, { useMemo } from "react";
@@ -15,21 +15,32 @@ import {
   PopoverTrigger,
 } from "@/app/components/ui/popover";
 import { useToast } from "@/app/hooks/use-toast";
+import { formatProfileDisplayName } from "@/app/lib/display-username";
 import { profilePath } from "@/app/lib/profile-path";
-import {
-  cn,
-  formatSatsAbbreviated,
-  getTotalLockedSats,
-} from "@/app/lib/utils";
-import type { Like } from "@/types";
+import type { OverlayLockLikeWithLocker } from "@/app/lib/overlay/lock-likes";
+import { cn, formatSatsAbbreviated } from "@/app/lib/utils";
 import type { PostProps } from "./postTypes";
 
-type LikeWithLikerProfile = NonNullable<PostProps["post"]["likes"]>[number];
+/** Query key for a post's lock-likes; invalidate it after a lock lands on the overlay. */
+export const lockLikesQueryKey = (postTxid: string) => ["lock-likes", postTxid] as const;
+
+async function fetchLockLikes(postTxid: string): Promise<OverlayLockLikeWithLocker[]> {
+  const response = await fetch(
+    `/api/overlay/lock-likes?post=${encodeURIComponent(postTxid)}`,
+  );
+  const body = (await response.json().catch(() => ({}))) as {
+    likesByPost?: Record<string, OverlayLockLikeWithLocker[]>;
+    error?: string;
+  };
+  if (!response.ok) {
+    throw new Error(body.error || `Lock-like lookup failed (${response.status})`);
+  }
+  return body.likesByPost?.[postTxid.toLowerCase()] ?? [];
+}
 
 type PostActionsProps = {
   post: PostProps["post"];
   replyCount: number;
-  likes: LikeWithLikerProfile[];
   blockHeight: number;
   isAmountAnimating: boolean;
   onShowComments: () => void;
@@ -44,29 +55,31 @@ export const PostActions = React.memo(
   ({
     post,
     replyCount,
-    likes,
     blockHeight,
     isAmountAnimating,
     onShowComments,
     onShowLock,
   }: PostActionsProps) => {
-    const queryClient = useQueryClient();
     const { toast } = useToast();
 
-    const hasResolvedBlockHeight = blockHeight > 0;
+    const { data: likes, isPending: likesPending } = useQuery({
+      queryKey: lockLikesQueryKey(post.txid),
+      queryFn: () => fetchLockLikes(post.txid),
+      staleTime: 30_000,
+    });
 
-    // Memoize derived data
+    const hasResolvedBlockHeight = blockHeight > 0;
+    const isReady = hasResolvedBlockHeight && !likesPending;
+
     const activeLikes = useMemo(
       () =>
-        hasResolvedBlockHeight
-          ? likes.filter(
-              (like: LikeWithLikerProfile) => like.unlock_height > blockHeight,
-            )
+        hasResolvedBlockHeight && likes
+          ? likes.filter((like) => like.unlock_height > blockHeight)
           : [],
       [hasResolvedBlockHeight, likes, blockHeight],
     );
     const totalLockedSats = useMemo(
-      () => getTotalLockedSats(activeLikes),
+      () => activeLikes.reduce((sum, like) => sum + like.sats_amount, 0),
       [activeLikes],
     );
 
@@ -74,33 +87,36 @@ export const PostActions = React.memo(
     // (top lockers), not one row per individual lock tx.
     const topLockers = useMemo(() => {
       type LockerRow = {
-        userId: string;
-        profile: LikeWithLikerProfile["liker_profile"];
+        key: string;
+        lockerAddress: string;
+        profile: OverlayLockLikeWithLocker["liker_profile"];
         sats: number;
         count: number;
-        nextUnlock: number;
       };
-      const byUser = new Map<string, LockerRow>();
+      const byLocker = new Map<string, LockerRow>();
       for (const like of activeLikes) {
-        const sats = Number(like.sats_amount ?? 0);
-        const unlock = Number(like.unlock_height ?? 0);
-        const existing = byUser.get(like.user_id);
+        const key = like.liker_profile?.bap_id ?? like.locker_address;
+        const existing = byLocker.get(key);
         if (existing) {
-          existing.sats += sats;
+          existing.sats += like.sats_amount;
           existing.count += 1;
-          existing.nextUnlock = Math.min(existing.nextUnlock, unlock);
         } else {
-          byUser.set(like.user_id, {
-            userId: like.user_id,
+          byLocker.set(key, {
+            key,
+            lockerAddress: like.locker_address,
             profile: like.liker_profile,
-            sats,
+            sats: like.sats_amount,
             count: 1,
-            nextUnlock: unlock,
           });
         }
       }
-      return [...byUser.values()].sort((a, b) => b.sats - a.sats);
+      return [...byLocker.values()].sort((a, b) => b.sats - a.sats);
     }, [activeLikes]);
+
+    const opBapId = post.profile?.bap_id ?? null;
+    const opAddresses = new Set(
+      [post.author_address, post.wallet_address].filter(Boolean) as string[],
+    );
 
     const handleShowCommentsClick = (e: React.MouseEvent) => {
       e.stopPropagation();
@@ -207,7 +223,7 @@ export const PostActions = React.memo(
               )}
               onClick={handleShowLockClick}
               title={
-                !hasResolvedBlockHeight
+                !isReady
                   ? "Loading active likes"
                   : activeLikes.length > 0
                     ? `View ${activeLikes.length} like${activeLikes.length === 1 ? "" : "s"}`
@@ -254,9 +270,7 @@ export const PostActions = React.memo(
                       isAmountAnimating && "animate-scale-bounce",
                     )}
                   >
-                    {hasResolvedBlockHeight
-                      ? formatSatsAbbreviated(totalLockedSats)
-                      : "..."}
+                    {isReady ? formatSatsAbbreviated(totalLockedSats) : "..."}
                   </span>
                   <span className="font-post-sans">sats</span>
                 </button>
@@ -285,25 +299,25 @@ export const PostActions = React.memo(
                     <div className="max-h-[240px] space-y-1.5 overflow-y-auto pr-1">
                       {topLockers.map((entry, index, arr) => {
                         const profile = entry.profile;
-                        const displayName =
+                        const fullName =
                           profile?.username ||
                           profile?.bap_id ||
-                          (entry.userId
-                            ? `..${entry.userId.slice(-6)}`
-                            : "Anon");
-                        const isOp = entry.userId === post.user_id;
+                          `..${entry.lockerAddress.slice(-6)}`;
+                        const displayName = formatProfileDisplayName(profile?.username, {
+                          bapId: profile?.bap_id,
+                          fallback: fullName,
+                        });
+                        const isOp = opBapId
+                          ? profile?.bap_id === opBapId
+                          : opAddresses.has(entry.lockerAddress);
                         const topSats = arr[0]?.sats ?? 1;
                         const share = topSats > 0 ? (entry.sats / topSats) * 100 : 0;
 
-                        const profileHref = profilePath({
-                          bap_id: profile?.bap_id,
-                          username: profile?.username,
-                          user_id: entry.userId,
-                        });
+                        const profileHref = profilePath({ bap_id: profile?.bap_id });
 
                         return (
                           <div
-                            key={entry.userId}
+                            key={entry.key}
                             className="flex items-center gap-2"
                           >
                             <span className="w-4 text-center font-post-mono text-[10px] tabular-nums text-muted-foreground">
@@ -313,7 +327,7 @@ export const PostActions = React.memo(
                               <Link
                                 href={profileHref}
                                 onClick={stopPropagation}
-                                title={`View profile: ${displayName}`}
+                                title={fullName}
                                 className="flex-shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
                               >
                                 <Avatar className="h-6 w-6 flex-shrink-0 cursor-pointer ring-1 ring-border/60 bg-muted transition-opacity hover:opacity-80">
@@ -351,9 +365,9 @@ export const PostActions = React.memo(
                                     href={profileHref}
                                     onClick={stopPropagation}
                                     className="flex min-w-0 items-center gap-1 truncate text-[12px] text-foreground transition-colors hover:text-primary hover:underline underline-offset-2 decoration-amber-400/60 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
-                                    title={displayName}
+                                    title={fullName}
                                   >
-                                    <span className="truncate">
+                                    <span className="truncate font-nordwand font-bold">
                                       {displayName}
                                     </span>
                                     {isOp && (
@@ -365,9 +379,9 @@ export const PostActions = React.memo(
                                 ) : (
                                   <span
                                     className="flex min-w-0 items-center gap-1 truncate text-[12px] text-muted-foreground"
-                                    title={displayName}
+                                    title={fullName}
                                   >
-                                    <span className="truncate">
+                                    <span className="truncate font-nordwand font-bold">
                                       {displayName}
                                     </span>
                                     {isOp && (

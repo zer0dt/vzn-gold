@@ -213,32 +213,24 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     console.log('Fetching detailed balance for address:', walletAddress);
     setIsFetchingBalance(true);
     try {
-      // Payment / mint-funding address on-chain. Prefer /unspent/all so mempool
-      // UTXOs (e.g. just-prepared mint packs) contribute real satoshi values —
-      // the /unconfirmed/unspent endpoint often returns value: 0.
-      const [allResponse, confirmedResponse, unconfirmedResponse] = await Promise.all([
-        fetch(`https://api.whatsonchain.com/v1/bsv/main/address/${walletAddress}/unspent/all`),
-        fetch(`https://api.whatsonchain.com/v1/bsv/main/address/${walletAddress}/confirmed/unspent`),
-        fetch(`https://api.whatsonchain.com/v1/bsv/main/address/${walletAddress}/unconfirmed/unspent`),
-      ]);
-
-      const readWocResult = async (response: Response, label: string) => {
-        if (response.status === 404) return { result: [] as any[] };
-        if (!response.ok) {
-          throw new Error(`Failed to fetch ${label} UTXOs (status: ${response.status})`);
-        }
-        const data = await response.json();
-        if (data.error && data.error !== '') {
-          throw new Error(`${label} UTXOs API error: ${data.error}`);
-        }
-        return data;
+      // Payment / mint-funding address on-chain. The server talks to WhatsOnChain
+      // and retries rate limits. A browser call gets a 429 page with no CORS
+      // header, which shows up here as "Failed to fetch".
+      const response = await fetch(
+        `/api/woc/address-balance?address=${encodeURIComponent(walletAddress)}`
+      );
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string
+        all?: { result?: any[] }
+        confirmed?: { result?: any[] }
+        unconfirmed?: { result?: any[] }
       };
-
-      const [allData, confirmedData, unconfirmedData] = await Promise.all([
-        readWocResult(allResponse, 'all'),
-        readWocResult(confirmedResponse, 'confirmed'),
-        readWocResult(unconfirmedResponse, 'unconfirmed'),
-      ]);
+      if (!response.ok) {
+        throw new Error(payload.error || `Failed to fetch balance (${response.status})`);
+      }
+      const allData = payload.all ?? { result: [] };
+      const confirmedData = payload.confirmed ?? { result: [] };
+      const unconfirmedData = payload.unconfirmed ?? { result: [] };
 
       const allUtxos = (allData.result || []).filter((utxo: any) => !utxo.isSpentInMempoolTx);
       const totalBalance = allUtxos.reduce(

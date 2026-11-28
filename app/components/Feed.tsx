@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useRef, useMemo, useCallback } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { createClient } from '@/utils/supabase/client'
 import { Loader2 } from "lucide-react"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
@@ -10,11 +9,9 @@ import { useBlockHeightContext } from '@/app/contexts/BlockHeightContext'
 import dynamic from 'next/dynamic'
 
 import { cn } from '@/app/lib/utils'
-import type { Post, Like, Reply, Profile } from '@/types'
 import { PostSkeleton } from "./PostSkeleton"
-import { useAuth } from '@/app/contexts/AuthContext'
 import type { PostProps } from './Post/index'
-import { useRealtimeUpdates } from '@/app/hooks/useRealtimeUpdates'
+import { useMinterStream } from '@/app/hooks/useMinterStream'
 import { useOverlayNewPosts } from '@/app/hooks/useOverlayNewPosts'
 import {
   TOP_TIME_PERIODS,
@@ -22,17 +19,8 @@ import {
   type MainFeedTimePeriod,
   type MainFeedType,
 } from '@/app/lib/query-keys'
-import {
-  consumeOptimisticReply,
-  fetchMainFeedPosts,
-  MAIN_FEED_PAGE_SIZE,
-  prependPostToInfiniteData,
-  syncReplyCountAcrossPostCaches,
-  type HydratedPost,
-} from '@/app/lib/supabase/posts'
-import { getProfileByUserId as fetchProfileByUserId } from '@/app/lib/supabase/profiles'
-
-const supabase = createClient()
+import { fetchMainFeedPosts } from '@/app/lib/overlay/main-feed'
+import type { HydratedPost, MainFeedPage } from '@/app/lib/posts'
 
 type FeedType = MainFeedType
 type TimePeriod = MainFeedTimePeriod
@@ -56,7 +44,7 @@ const fetchPosts = async (
   timePeriod?: TimePeriod,
   page = 0
 ) =>
-  fetchMainFeedPosts(supabase, {
+  fetchMainFeedPosts({
     feedType: type,
     blockHeight,
     timePeriod: timePeriod ?? 'all',
@@ -74,13 +62,11 @@ export default function Feed() {
   const [timePeriod, setTimePeriod] = useState<TimePeriod>("24h")
   const { blockHeight: currentBlockHeight } = useBlockHeightContext()
   const queryClient = useQueryClient()
-  const { user } = useAuth()
 
   const [newPostsCount, setNewPostsCount] = useState(0)
   const [isRefreshingNewFeed, setIsRefreshingNewFeed] = useState(false)
 
   const previousActiveTabRef = useRef<FeedType | null>(null)
-  const profileCacheRef = useRef<Map<string, Profile>>(new Map())
   const scrollContainerRef = useRef<HTMLDivElement>(null)
 
   const scrollFeedToTop = useCallback(() => {
@@ -90,16 +76,6 @@ export default function Feed() {
     }
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
   }, [])
-
-  const getProfileByUserId = useCallback(
-    async (userId: string | null | undefined, fallbackUsername = 'Anon') => {
-      return fetchProfileByUserId(supabase, userId, {
-        cache: profileCacheRef.current,
-        fallbackUsername,
-      })
-    },
-    []
-  );
 
   useEffect(() => {
     if (activeTab !== 'new') {
@@ -131,12 +107,10 @@ export default function Feed() {
     isFetching,
   } = useInfiniteQuery({
     queryKey: postsQueryKey,
-    queryFn: ({ pageParam = 0 }): Promise<HydratedPost[]> =>
+    queryFn: ({ pageParam = 0 }): Promise<MainFeedPage> =>
       fetchPosts(activeTab, currentBlockHeight, timePeriod, pageParam as number),
-    getNextPageParam: (lastPage, _allPages, lastPageParam): number | undefined => {
-      const page = lastPageParam as number
-      return lastPage && lastPage.length === MAIN_FEED_PAGE_SIZE ? page + 1 : undefined
-    },
+    getNextPageParam: (lastPage): number | undefined =>
+      lastPage.nextPage ?? undefined,
     initialPageParam: 0 as number,
     staleTime: 1000 * 60 * 1,
     gcTime: 1000 * 60 * 5,
@@ -144,7 +118,9 @@ export default function Feed() {
   })
 
   const posts: HydratedPost[] = useMemo(() => {
-    const flatPosts = data?.pages.flat().filter((post): post is HydratedPost => !!post) ?? []
+    const flatPosts =
+      data?.pages.flatMap((page) => page.data).filter((post): post is HydratedPost => !!post) ??
+      []
     const seenTxids = new Set<string>()
     const uniquePosts = flatPosts.filter((post: HydratedPost) => {
       if (post?.txid && !seenTxids.has(post.txid)) {
@@ -157,8 +133,8 @@ export default function Feed() {
   }, [data?.pages])
 
   const knownNewFeedTxids = useMemo(() => {
-    const newFeed = queryClient.getQueryData<InfiniteData<HydratedPost[], number>>(NEW_FEED_QUERY_KEY)
-    const fromCache = (newFeed?.pages.flat() ?? [])
+    const newFeed = queryClient.getQueryData<InfiniteData<MainFeedPage, number>>(NEW_FEED_QUERY_KEY)
+    const fromCache = (newFeed?.pages.flatMap((page) => page.data) ?? [])
       .map((post) => post?.txid)
       .filter((txid): txid is string => !!txid)
     // While viewing NEW, also seed from the rendered list (same query).
@@ -169,13 +145,15 @@ export default function Feed() {
   }, [queryClient, data?.pages, posts, activeTab])
 
   const handleOverlayNewPostTxid = useCallback((txid: string) => {
-    const currentFeedData = queryClient.getQueryData<InfiniteData<HydratedPost[], number>>(NEW_FEED_QUERY_KEY)
-    const isAlreadyPresent = currentFeedData?.pages.flat().some((post) => post.txid === txid)
+    const currentFeedData = queryClient.getQueryData<InfiniteData<MainFeedPage, number>>(NEW_FEED_QUERY_KEY)
+    const isAlreadyPresent = currentFeedData?.pages
+      .flatMap((page) => page.data)
+      .some((post) => post.txid === txid)
     if (isAlreadyPresent) return
     setNewPostsCount((prev) => prev + 1)
   }, [queryClient])
 
-  // Twetch/mempool/overlay admits land in Mongo, not Supabase — watch the overlay tip.
+  // Twetch/mempool admits land on the bsocial overlay — watch the overlay tip.
   useOverlayNewPosts({
     enabled: true,
     ready: true,
@@ -236,126 +214,18 @@ export default function Feed() {
   }, []);
 
 
-  const handleNewPost = useCallback(async (newPost: Post) => {
-    // Overlay mirrors write posts with a null user_id. Those inserts hit this channel
-    // while the user is scrolling and used to yank the feed to the top — ignore them.
-    if (!newPost.user_id) {
-      return;
+  const handleNewMint = useCallback(() => {
+    // Lock-like totals and TOP ranking come from the overlay index.
+    queryClient.invalidateQueries({ queryKey: ['lock-likes'] })
+    for (const period of TOP_TIME_PERIODS) {
+      queryClient.invalidateQueries({
+        queryKey: getPostsQueryKey('top', period),
+        exact: true,
+      })
     }
+  }, [queryClient])
 
-    const isCurrentUserPost = user?.id === newPost.user_id;
-    const currentFeedData = queryClient.getQueryData<InfiniteData<HydratedPost[], number>>(NEW_FEED_QUERY_KEY);
-    const isAlreadyPresent = currentFeedData?.pages.flat().some((post) => post.txid === newPost.txid);
-
-    if (isAlreadyPresent) {
-      return;
-    }
-
-    // Other people's live posts: badge only. Never auto-scroll mid-read.
-    if (!isCurrentUserPost) {
-      setNewPostsCount((prev) => prev + 1);
-      return;
-    }
-
-    const profile = await getProfileByUserId(newPost.user_id, 'You');
-    const enrichedPost = {
-      ...newPost,
-      profile,
-      profiles: profile,
-    } as HydratedPost;
-
-    queryClient.setQueryData<InfiniteData<HydratedPost[], number>>(NEW_FEED_QUERY_KEY, (oldData) =>
-      prependPostToInfiniteData(oldData, enrichedPost)
-    );
-
-    if (scrollContainerRef.current) {
-      scrollFeedToTop();
-    }
-  }, [queryClient, user, getProfileByUserId, scrollFeedToTop]);
-
-  const handleNewLike = useCallback(async (newLike: Like) => {
-    const likerProfile = await getProfileByUserId(newLike.user_id, 'Anon');
-
-    // Create the enriched object BEFORE updating the cache
-    const enrichedLike = {
-      ...newLike,
-      liker_profile: likerProfile // Attach the fetched or default profile
-    };
-    // For NEW feeds, we can safely update the cache manually.
-    // For TOP feeds, we invalidate because ranking is server-side.
-    const queryKeysToUpdate = [NEW_FEED_QUERY_KEY];
-
-    // Update cache for NEW and SUPER feeds
-    queryKeysToUpdate.forEach(queryKey => {
-      queryClient.setQueryData<InfiniteData<HydratedPost[], number>>(queryKey, (oldData) => {
-        if (!oldData) return undefined;
-
-        const newData: InfiniteData<HydratedPost[], number> = {
-          ...oldData,
-          pages: oldData.pages.map((page) =>
-            Array.isArray(page) ? page.map((post: HydratedPost) => {
-              if (post.txid === enrichedLike.post_txid) {
-                 const existingLikes = post.likes || [];
-                 const updatedLikes = existingLikes.some(l => l.txid === enrichedLike.txid)
-                    ? existingLikes
-                    : [...existingLikes, enrichedLike]; // Use enriched like with profile data
-                 return { ...post, likes: updatedLikes }; // Return updated post
-              }
-              return post; // Return unchanged post
-            }) : page // Return non-array page as is
-          ),
-        };
-
-        return newData;
-      });
-    });
-
-    // For TOP feed, invalidate all time periods to ensure proper server-side filtering
-    const topFeedQueryKeys = TOP_TIME_PERIODS.map((period) =>
-      getPostsQueryKey('top', period)
-    );
-
-    topFeedQueryKeys.forEach(queryKey => {
-      queryClient.invalidateQueries({ queryKey, exact: true });
-    });
-
-  }, [queryClient, getProfileByUserId]);
-
-  const handleNewReply = useCallback(async (newReply: Reply) => {
-    const wasOptimisticReply = consumeOptimisticReply(newReply.txid);
-    const replierProfile = await getProfileByUserId(newReply.user_id, 'Anon');
-    
-    const enrichedReply = {
-      ...newReply,
-      profile: replierProfile || { username: null, avatar_url: null }
-    };
-    
-    // Update the replies cache for this post (for when CommentSheet is open)
-    // Track if this is a new reply or already exists (from optimistic update)
-    let replyWasNew = false;
-    
-    queryClient.setQueryData<Reply[]>(['replies', newReply.post_txid], (oldData) => {
-      const currentReplies = oldData || [];
-      // Check if reply already exists to prevent duplicates
-      if (currentReplies.some((reply) => reply.txid === newReply.txid)) {
-        // Reply already exists (likely from optimistic update in CommentSheet)
-        return currentReplies;
-      }
-      replyWasNew = true;
-      return [...currentReplies, enrichedReply];
-    });
-
-    // Only increment reply_count if the reply was actually new (not from optimistic update)
-    if (wasOptimisticReply || !replyWasNew) {
-      return; // Exit early - don't increment count
-    }
-
-    syncReplyCountAcrossPostCaches(queryClient, newReply.post_txid);
-  }, [queryClient, getProfileByUserId]);
-
-  useRealtimeUpdates<Post>('posts', handleNewPost);
-  useRealtimeUpdates<Like>('likes', handleNewLike);
-  useRealtimeUpdates<Reply>('replies', handleNewReply);
+  useMinterStream({ enabled: true, onMint: handleNewMint })
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     if (scrollContainerRef.current?.scrollTop === 0 && !isRefreshing) {
@@ -454,7 +324,7 @@ export default function Feed() {
 
   const showLoadingSkeleton =
     isLoading &&
-    !(data as InfiniteData<HydratedPost[], number> | undefined)?.pages?.length;
+    !(data as InfiniteData<MainFeedPage, number> | undefined)?.pages?.length;
 
   useEffect(() => {
     const shouldScroll = scrollContainerRef.current && activeTab === 'top';

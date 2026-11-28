@@ -1,7 +1,4 @@
 import { persistBroadcastTransaction } from '@/app/lib/beef-cache'
-import { appendMintToCachedTree } from '@/app/lib/overlay/append-mint-to-tree'
-import { ensurePostRow } from '@/app/lib/overlay/mirror-post'
-import { createServiceRoleClient } from '@/utils/supabase/server'
 
 export type SubmitLockLikeRequest = {
   txid?: unknown
@@ -69,14 +66,13 @@ export async function getAuthenticatedUserId(): Promise<string> {
 }
 
 export type PersistLockLikeOptions = {
-  /**
-   * Pre-resolved authenticated user id. Callers on the mint path start this Supabase round
-   * trip alongside BEEF assembly and overlay submit so it is already settled by the time the
-   * insert runs.
-   */
   userId?: Promise<string> | string
 }
 
+/**
+ * After the overlay accepts a mint, cache the raw tx and return a like-shaped
+ * payload for the client cache.
+ */
 export async function persistLockLikeForCurrentUser(
   body: SubmitLockLikeRequest,
   options: PersistLockLikeOptions = {}
@@ -103,67 +99,27 @@ export async function persistLockLikeForCurrentUser(
     throw new LockLikeSubmitError('Invalid lock parameters', 400)
   }
 
-  // `likes.post_txid` is a foreign key onto `posts.txid`, so a post that exists only on
-  // chain has to be mirrored into Postgres before the insert or it fails with 23503.
-  const [, postExists] = await Promise.all([
-    persistBroadcastTransaction({ txid, rawtx }),
-    ensurePostRow(postTxid),
-  ])
+  await persistBroadcastTransaction({ txid, rawtx })
 
-  if (!postExists) {
-    throw new LockLikeSubmitError('Post not found in Postgres or on the overlay', 404)
+  return {
+    like: {
+      txid,
+      contract_id: contractId,
+      contract_input_txid: contractInputTxid,
+      contract_input_vout: contractInputVout,
+      contract_output_vout: contractOutputVout,
+      post_txid: postTxid,
+      user_id: userId,
+      sats_amount: satsAmount,
+      blocks_locked: blocksLocked,
+      block_height: blockHeight,
+      unlock_height: unlockHeight,
+      reward_amount: rewardAmount,
+      mint_index: null,
+      is_spent: false,
+      spent_txid: null,
+      created_at: new Date().toISOString(),
+    },
+    status: 201,
   }
-
-  const serviceSupabase = createServiceRoleClient()
-  const selectColumns = `* , liker_profile:profiles!likes_user_id_fkey (username, avatar_url, bap_id)`
-  const insertPayload = {
-    txid,
-    contract_id: contractId,
-    contract_input_txid: contractInputTxid,
-    contract_input_vout: contractInputVout,
-    contract_output_vout: contractOutputVout,
-    post_txid: postTxid,
-    user_id: userId,
-    sats_amount: satsAmount,
-    blocks_locked: blocksLocked,
-    block_height: blockHeight,
-    unlock_height: unlockHeight,
-    reward_amount: rewardAmount,
-    is_spent: false,
-  }
-  const { data, error } = await serviceSupabase
-    .from('likes')
-    .insert(insertPayload)
-    .select(selectColumns)
-    .single()
-
-  if (!error && data) {
-    // Keep fractal tree cache current without a full overlay rebuild.
-    void appendMintToCachedTree({
-      originId: contractId,
-      mintTxid: txid,
-      parentOutputId: `${contractInputTxid}_${contractInputVout}`,
-    }).catch((cacheError) => {
-      console.warn('[lock-like-submit] tree cache append failed', cacheError)
-    })
-    return { like: data, status: 201 }
-  }
-
-  if (error?.code === '23505') {
-    const { data: existing, error: existingError } = await serviceSupabase
-      .from('likes')
-      .select(selectColumns)
-      .eq('txid', txid)
-      .single()
-
-    if (!existingError && existing) {
-      return { like: existing, status: 200 }
-    }
-  }
-
-  if (error?.code === '23503') {
-    throw new LockLikeSubmitError('Post not found in Postgres or on the overlay', 404)
-  }
-
-  throw new LockLikeSubmitError(error?.message || 'Failed to persist like', error?.code === '23505' ? 409 : 500)
 }

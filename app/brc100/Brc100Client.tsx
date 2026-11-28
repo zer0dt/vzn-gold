@@ -435,7 +435,7 @@ export default function Brc100Client() {
       <Card className="w-full rounded-2xl border-amber-400/35 bg-gradient-to-b from-amber-400/[0.10] via-amber-400/[0.03] to-transparent shadow-none">
         <CardContent className="flex items-start justify-between gap-3 pt-5">
           <div className="min-w-0 space-y-1">
-            <p className="font-vzn-headings text-lg leading-none tracking-tight">
+            <p className="font-nordwand font-bold text-lg leading-none tracking-tight">
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">
                 VZN.gold
               </span>

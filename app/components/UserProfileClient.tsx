@@ -8,7 +8,7 @@ import Image from 'next/image' // Import Image component
 import { ArrowLeft, X } from "lucide-react"
 import dynamic from "next/dynamic"
 import { useBapMediaSrc } from '@/app/hooks/use-bap-media-src'
-import { formatProfileDisplayName } from '@/app/lib/display-username'
+import { formatProfileDisplayName, isBapIdLikeUsername } from '@/app/lib/display-username'
 import type { Profile } from '@/types'
 
 // Import the BackButton as a client component
@@ -24,8 +24,12 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
   // State for modal
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalImageUrl, setModalImageUrl] = useState<string | null>(null);
-  const fullUsername = profile.username || 'Anonymous User'
-  const shownUsername = formatProfileDisplayName(profile.username, {
+  const publishedName =
+    profile.username && !isBapIdLikeUsername(profile.username, profile.bap_id)
+      ? profile.username
+      : null
+  const fullUsername = publishedName || profile.bap_id || 'Anonymous User'
+  const shownUsername = formatProfileDisplayName(publishedName, {
     bapId: profile.bap_id,
     fallback: fullUsername,
   })
@@ -71,10 +75,10 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
           </BackButton>
           <div className="flex-1 flex justify-between items-center">
             <h1
-              className="font-vzn-headings text-2xl font-normal tracking-tight"
+              className="font-nordwand text-2xl font-bold tracking-tight"
               title={fullUsername}
             >
-              {profile.username ? shownUsername : 'Profile'}
+              {publishedName ? shownUsername : 'Profile'}
             </h1>
           </div>
         </div>
@@ -118,19 +122,21 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
              <div className="mt-2">
                <div className="flex items-center gap-1.5">
                   <div
-                    className="font-vzn-headings text-lg font-normal tracking-tight"
+                    className="font-nordwand text-lg font-bold tracking-tight"
                     title={fullUsername}
                   >
                     {shownUsername}
                   </div>
-                  <Image
-                    src="/icons/orange-verified.svg" 
-                    alt="Verified"
-                    title="Verified"
-                    width={16}
-                    height={16}
-                    className="inline-block align-middle"
-                  />
+                  {publishedName ? (
+                    <Image
+                      src="/icons/orange-verified.svg"
+                      alt="Verified"
+                      title="Verified"
+                      width={16}
+                      height={16}
+                      className="inline-block align-middle"
+                    />
+                  ) : null}
                </div>
                {profile.bap_id ? (
                  <div className="mt-1 font-mono text-[11px] text-muted-foreground">

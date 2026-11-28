@@ -35,14 +35,27 @@ export type Brc100LoginResult = {
 }
 
 /**
- * Connect BRC-100, sign a server challenge with the BAP identity key,
- * and establish an httpOnly app session (no Supabase Auth).
+ * Re-login only when HandCash Desktop's active identity is not the session.
+ * Same wallet returns null and does not ask for a signature.
  */
+export async function loginIfWalletChanged(
+  currentIdentityKey: string | null
+): Promise<Brc100LoginResult | null> {
+  const current = currentIdentityKey?.trim().toLowerCase() ?? ''
+  if (!current) return null
+
+  const { readConnectedIdentityPublicKey } = await import('@/app/lib/brc100/client')
+  const live = await readConnectedIdentityPublicKey()
+  if (!live || live.trim().toLowerCase() === current) return null
+  return loginWithBrc100()
+}
+
+/** Connect BRC-100, sign a server challenge, and establish the app session. */
 export async function loginWithBrc100(): Promise<Brc100LoginResult> {
   const connection = await connectBrc100Wallet()
 
   // Lazy-load @1sat/actions so AuthContext SSR does not pull @1sat/wallet/fflate.
-  const { computeOwnBapId, syncBapProfileToSupabase } = await import(
+  const { computeOwnBapId, syncPublishedBapProfile } = await import(
     '@/app/lib/brc100/bap-profile'
   )
 
@@ -127,9 +140,9 @@ export async function loginWithBrc100(): Promise<Brc100LoginResult> {
     profile: Brc100LoginResult['profile']
   }
 
-  // Best-effort: pull on-chain ALIAS into Supabase for sidebar/feed.
+  // Best-effort: published 1Sat name/avatar for this login, BAP id onto the cookie.
   try {
-    const synced = await syncBapProfileToSupabase()
+    const synced = await syncPublishedBapProfile()
     if (synced) {
       data.user.bapId = synced.bapId
       if (synced.username) data.profile.username = synced.username

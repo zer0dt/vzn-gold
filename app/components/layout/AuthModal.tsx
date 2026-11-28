@@ -77,7 +77,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
               <Wallet className="h-5 w-5" aria-hidden />
             </div>
             <div className="space-y-1.5">
-              <DialogTitle className="font-vzn-headings text-2xl font-normal tracking-tight text-foreground sm:text-[1.65rem]">
+              <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight text-foreground sm:text-[1.65rem]">
                 Sign in with wallet
               </DialogTitle>
               <DialogDescription className="sr-only">

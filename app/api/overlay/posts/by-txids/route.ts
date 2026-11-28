@@ -6,8 +6,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 /**
- * Batch lookup for TOP-feed enrichment: reply counts + app/address when Postgres
- * rows are missing those fields after early mirrors.
+ * Batch lookup for feed enrichment: reply counts, app, and signing address.
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)

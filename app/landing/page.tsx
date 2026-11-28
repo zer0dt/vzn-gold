@@ -175,7 +175,7 @@ function SiteHeader() {
           className="inline-flex items-center gap-2 hover:opacity-90 transition-opacity"
         >
           <span
-            className={`font-vzn-headings text-2xl font-normal tracking-tight ${GOLD_TEXT} drop-shadow-[0_0_10px_rgba(245,158,11,0.35)]`}
+            className={`font-nordwand text-2xl font-bold tracking-tight ${GOLD_TEXT} drop-shadow-[0_0_10px_rgba(245,158,11,0.35)]`}
           >
             VZN.gold
           </span>
@@ -238,7 +238,7 @@ function Hero() {
           Live on BSV · LLM-21 contract
         </div>
 
-        <h1 className="font-vzn-headings text-5xl font-normal leading-[1.05] tracking-tight sm:text-7xl lg:text-[88px]">
+        <h1 className="font-nordwand text-5xl font-bold leading-[1.05] tracking-tight sm:text-7xl lg:text-[88px]">
           Lock satoshis.{' '}
           <span
             className={`${GOLD_TEXT} drop-shadow-[0_0_24px_rgba(245,158,11,0.35)]`}
@@ -561,7 +561,7 @@ function FeedCard({
           {tag}
         </span>
       </div>
-      <h3 className="mt-6 font-vzn-headings text-3xl font-normal tracking-tight text-foreground">
+      <h3 className="mt-6 font-nordwand text-3xl font-bold tracking-tight text-foreground">
         {question}
       </h3>
       <ul className="mt-6 space-y-3 text-sm text-muted-foreground">
@@ -609,15 +609,14 @@ function Contract() {
               <Shield className="h-3.5 w-3.5" />
               Contract, not server
             </div>
-            <h2 className="mt-6 font-vzn-headings text-4xl font-normal leading-tight tracking-tight sm:text-5xl">
+            <h2 className="mt-6 font-nordwand text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
               The rules live on-chain.{' '}
               <span className="text-muted-foreground">
                 The app just helps you follow them.
               </span>
             </h2>
             <p className="mt-6 max-w-xl text-base leading-relaxed text-muted-foreground">
-              Supabase stores session state and a mirror of social activity
-              for fast reads. It is not the source of truth for likes.
+              Posts, replies, and lock-likes are read from the overlays.
               Whether a like counts — and whether $VZN gets minted — is
               decided by the LLM-21 contract, verifiable by anyone.
             </p>
@@ -708,7 +707,7 @@ function FinalCta() {
   return (
     <section className="relative mx-auto w-full max-w-6xl px-6 pb-24 pt-12 sm:pb-32 sm:pt-16">
       <div className="relative mx-auto flex max-w-3xl flex-col items-center text-center">
-        <h2 className="font-vzn-headings text-5xl font-normal leading-[1.05] tracking-tight sm:text-6xl">
+        <h2 className="font-nordwand text-5xl font-bold leading-[1.05] tracking-tight sm:text-6xl">
           Post something{' '}
           <span
             className={`${GOLD_TEXT} drop-shadow-[0_0_24px_rgba(245,158,11,0.35)]`}
@@ -750,7 +749,7 @@ function SiteFooter() {
       <div className="mx-auto flex w-full max-w-6xl flex-col items-start justify-between gap-6 px-6 py-10 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3">
           <span
-            className={`font-vzn-headings text-xl ${GOLD_TEXT}`}
+            className={`font-nordwand font-bold text-xl ${GOLD_TEXT}`}
           >
             VZN.gold
           </span>
@@ -790,7 +789,7 @@ function SectionHeading({
       <div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/60 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground backdrop-blur">
         {eyebrow}
       </div>
-      <h2 className="mt-6 font-vzn-headings text-4xl font-normal leading-[1.1] tracking-tight sm:text-5xl">
+      <h2 className="mt-6 font-nordwand text-4xl font-bold leading-[1.1] tracking-tight sm:text-5xl">
         {title}
       </h2>
     </div>

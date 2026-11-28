@@ -12,7 +12,7 @@ export default function VaultPage() {
           <ArrowLeft className="h-5 w-5" />
         </BackButton>
         <div className="flex-1 flex justify-between items-center">
-          <h1 className="font-vzn-headings text-2xl font-normal tracking-tight">Vault</h1>
+          <h1 className="font-nordwand text-2xl font-bold tracking-tight">Vault</h1>
         </div>
       </div>
       

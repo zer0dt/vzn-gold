@@ -37,6 +37,40 @@ const getRawtx = async (txid: string): Promise<string> => {
     return await r.text();
 };
 
+const SIGHASH_TYPE =
+    bsv.crypto.Signature.SIGHASH_ALL | bsv.crypto.Signature.SIGHASH_FORKID;
+
+/** Build sig + pubkey + preimage unlocking script for a gated lock output. */
+function unlockLockScript(
+    txHex: string,
+    inputIndex: number,
+    lockTokenScript: string,
+    satoshis: number,
+    privkey: InstanceType<typeof bsv.PrivateKey>
+): string {
+    const tx = new bsv.Transaction(txHex);
+    const scriptCode = bsv.Script.fromHex(lockTokenScript);
+    const value = new bsv.crypto.BN(satoshis);
+    const preimg = bsv.Transaction.Sighash.sighashPreimage(
+        tx,
+        SIGHASH_TYPE,
+        inputIndex,
+        scriptCode,
+        value
+    ).toString('hex');
+    const signature = bsv.Transaction.Sighash.sign(
+        tx,
+        privkey,
+        SIGHASH_TYPE,
+        inputIndex,
+        scriptCode,
+        value
+    ).toTxFormat();
+    return bsv.Script.fromASM(
+        `${signature.toString('hex')} ${privkey.toPublicKey().toHex()} ${preimg}`
+    ).toHex();
+}
+
 export type BatchUnlockBuildDetails = {
     requestedTxids: number;
     fetchedTxDetails: number;
@@ -622,6 +656,37 @@ export const unlockCoinsBatchBrc100 = async (
             identity.address,
             txids,
             (args) => signBrc100LockUnlockScript(args),
+            onProgress
+        );
+    } catch (e) {
+        console.error(e);
+        throw e;
+    }
+};
+
+/**
+ * Unlock lockups with a payment WIF (e.g. after BIP38 decrypt on /bip38).
+ * Receives unlocked sats to `receiveAddress` (typically the same payment address).
+ */
+export const unlockCoinsBatchWif = async (
+    pkWIF: string,
+    receiveAddress: string,
+    txids: Array<string | BatchUnlockCandidate>,
+    onProgress?: (event: BatchUnlockProgressEvent) => void
+): Promise<BatchUnlockBuildResult> => {
+    try {
+        const privKey = bsv.PrivateKey.fromWIF(pkWIF);
+        return await unlockCoinsBatchWithSigner(
+            receiveAddress,
+            txids,
+            (args) =>
+                unlockLockScript(
+                    args.txHex,
+                    args.inputIndex,
+                    args.lockScriptHex,
+                    args.satoshis,
+                    privKey
+                ),
             onProgress
         );
     } catch (e) {

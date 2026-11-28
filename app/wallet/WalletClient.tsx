@@ -494,7 +494,7 @@ export default function WalletPage() {
               </BackButton>
               <div className="flex-1 flex justify-between items-center">
                 <div className="flex items-center gap-3">
-                  <h1 className="font-vzn-headings text-2xl font-normal tracking-tight">Basket</h1>
+                  <h1 className="font-nordwand text-2xl font-bold tracking-tight">Basket</h1>
                   <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-amber-700 dark:text-amber-300">
                     BRC-100
                   </span>
@@ -578,7 +578,7 @@ export default function WalletPage() {
           <DialogContent className="max-w-[420px] rounded-2xl z-[200] border border-border/60 bg-background/95 p-0 backdrop-blur-xl shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)]">
             <div className="p-6">
               <DialogHeader className="pb-4">
-                <DialogTitle className="font-vzn-headings text-2xl font-normal tracking-tight">
+                <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight">
                   Sweep to{' '}
                   <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">
                     Wallet
@@ -680,7 +680,7 @@ export default function WalletPage() {
           <DialogContent className="max-w-[420px] rounded-2xl z-[200] border border-border/60 bg-background/95 p-0 backdrop-blur-xl shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)]">
             <div className="p-6">
               <DialogHeader className="pb-4">
-                <DialogTitle className="font-vzn-headings text-2xl font-normal tracking-tight">
+                <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight">
                   Prepare{' '}
                   <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">
                     LLM
@@ -869,7 +869,7 @@ export default function WalletPage() {
           <DialogContent className="max-w-[420px] rounded-2xl z-[200] border border-border/60 bg-background/95 p-0 backdrop-blur-xl shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)]">
             <div className="p-6">
               <DialogHeader className="pb-4">
-                <DialogTitle className="font-vzn-headings text-2xl font-normal tracking-tight">
+                <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight">
                   Send <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">sats</span>
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground">

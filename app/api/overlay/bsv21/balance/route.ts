@@ -1,11 +1,9 @@
 import { NextResponse } from 'next/server'
 
-import { normalizeOverlayBaseUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
+import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-
-const OVERLAY_URL = process.env.OVERLAY_URL ?? 'http://127.0.0.1:8080'
 
 type OverlayBalanceResponse = {
   balance?: number
@@ -34,14 +32,15 @@ export async function GET(request: Request) {
   }
 
   try {
-    const upstreamUrl = `${normalizeOverlayBaseUrl(OVERLAY_URL)}/api/1sat/bsv21/${encodeURIComponent(
+    const stackUrl = getOneSatStackUrl()
+    const upstreamUrl = `${stackUrl}/1sat/bsv21/${encodeURIComponent(
       originId
     )}/p2pkh/${encodeURIComponent(address)}/balance`
 
     const upstream = await fetch(upstreamUrl, {
       method: 'GET',
       cache: 'no-store',
-      headers: overlayUpstreamHeaders(OVERLAY_URL, { accept: 'application/json' }),
+      headers: overlayUpstreamHeaders(stackUrl, { accept: 'application/json' }),
     })
 
     const text = await upstream.text()

@@ -8,10 +8,7 @@ type ChallengePayload = {
 }
 
 function getSecret(): string {
-  const secret =
-    process.env.AUTH_SESSION_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.APP_PAYMENT_KEY
+  const secret = process.env.AUTH_SESSION_SECRET || process.env.APP_PAYMENT_KEY
   if (!secret) {
     throw new Error('AUTH_SESSION_SECRET is not configured')
   }

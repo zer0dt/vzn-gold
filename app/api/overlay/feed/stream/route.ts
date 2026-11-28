@@ -1,9 +1,7 @@
-import { normalizeOverlayBaseUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
+import { getBsocialStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-
-const BSOCIAL_OVERLAY_URL = process.env.BSOCIAL_OVERLAY_URL ?? 'http://127.0.0.1:3001'
 
 /**
  * Proxies bsocial-overlay Redis SSE (`/v1/subscribe/tm_bsocial`) so the browser can
@@ -17,13 +15,14 @@ function isAbortError(error: unknown): boolean {
 }
 
 export async function GET(request: Request) {
-  const upstreamURL = `${normalizeOverlayBaseUrl(BSOCIAL_OVERLAY_URL)}/v1/subscribe/tm_bsocial`
+  const stackUrl = getBsocialStackUrl()
+  const upstreamURL = `${stackUrl}/1sat/sse/tm_bsocial`
 
   try {
     const upstream = await fetch(upstreamURL, {
       method: 'GET',
       cache: 'no-store',
-      headers: overlayUpstreamHeaders(BSOCIAL_OVERLAY_URL, {
+      headers: overlayUpstreamHeaders(stackUrl, {
         accept: 'text/event-stream',
         'cache-control': 'no-cache',
       }),

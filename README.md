@@ -187,11 +187,11 @@ That flow does the following:
 - adds a wallet funding input and change output to pay for the transaction and fee
 - fetches BEEF for the built transaction
 - broadcasts through ARC and submits to the BSV21 overlay
-- stores the resulting like row in Supabase
+- the overlay indexes the mint; the app does not store a like row
 
 The minter picker lives in `app/api/overlay/minters/route.ts`. It queries the overlay for unspent BSV-21 outputs on vout `0` or `1` with ops like `transfer`, `deploy+mint`, or `mint`. It filters to the configured origin ID, excludes outpoints already reserved by the client, and prefers branches with the most remaining supply.
 
-Supabase is not the source of truth for the like. The chain transaction comes first. The database records app state after broadcast succeeds.
+The chain transaction is the lock. The bsv21 overlay indexes it for feeds and the vault.
 
 ## What `NEXT_PUBLIC_LLM21_ORIGIN_ID` Points To
 
@@ -275,45 +275,41 @@ The real lock is on-chain:
 - vault unlock currently spends vout `2` via `LOCK_LIKE_MINT_LOCK_VOUT` in `app/lib/unlockCoins.ts`
 - that matches the common two-branch mint shape
 
-### Supabase mirror
+### Overlay index
 
-Supabase stores an app-level mirror row in `likes` after the mint broadcasts successfully.
-
-The important `likes` fields are:
+The bsv21 overlay decodes each mint into a lock-like:
 
 - `txid`: the mint transaction id
 - `post_txid`: which post was liked
-- `user_id`: who created the lock
+- `locker_address`: the address the reward pays
 - `sats_amount`: how many sats were locked
-- `blocks_locked`: app-recorded lock duration
-- `block_height`: block height at mint time
-- `unlock_height`: app-recorded height when the lock should become spendable
-- `is_spent`: whether the lock output has been marked spent by the app
-- `spent_txid`: the unlock transaction id once spent
+- `blocks_locked`: lock duration from the contract
+- `block_height`: height recorded on the mint
+- `unlock_height`: height when the lock becomes spendable
 
-`likes` is an index and cache for app UX. It is not the actual lock.
+That index is for feeds and the vault. It is not the lock itself.
 
 ### Vault unlock flow
 
-The vault reads lock rows from `/api/likes` and separates them into:
+The vault reads lock rows from `/api/overlay/vault-locks` (bsv21 overlay index) and separates them into:
 
-- `active`: still locked
+- `active`: still locked (`unlock_height` above tip)
 - `unlockable`: eligible to be unlocked
 
 When the user clicks `Unlock All`, the app:
 
 1. Reads the active payment key and address from browser `sessionStorage`.
-2. Collects the unlockable `likes.txid` values.
+2. Collects the unlockable mint txids.
 3. Builds a batch unlock transaction that spends the locked outputs.
 4. Broadcasts that transaction.
-5. PATCHes each corresponding `likes` row to set `spent_txid` and spent status.
+5. Refetches the overlay vault index so spent locks leave the unlockable list.
 
 An already-unlocked wallet is required in the vault. The unlock action spends locked outputs with the wallet payment key.
 
 The model is:
 
-- blockchain = source of truth for lock state
-- Supabase `likes` = app mirror used for feed, vault, and query performance
+- blockchain + overlays = source of truth for lock state and feeds
+- signed `vzn_session` cookie = app login (no profile database row)
 
 ## Wallet And Lock Flow
 
@@ -321,12 +317,10 @@ The model is:
 
 ```mermaid
 flowchart TD
-  user[User] --> login[LoginToVZNgold]
-  login --> supabase[SupabaseAuth]
-  supabase --> profile[profilesRow]
-  login --> appPasskey[AppLoginPasskeyOptional]
-  appPasskey --> supabase
-  profile --> walletScreen[WalletPage]
+  user[User] --> login[WalletChallenge]
+  login --> cookie[vzn_session cookie]
+  cookie --> onesat[1Sat name and avatar]
+  onesat --> walletScreen[WalletPage]
 ```
 
 ### Wallet Unlock And Vault Flow
@@ -335,15 +329,13 @@ flowchart TD
 flowchart TD
   user[User] --> brc100[BRC100Wallet]
   brc100 --> login[ChallengeVerifySession]
-  login --> profile[profilesRowAddresses]
+  login --> cookie[SessionCookie]
   brc100 --> session[sessionStorageAddresses]
   session --> post[PostAndLikeActions]
   post --> mint[LockLikeMintParallelTransaction]
   mint --> overlay[OverlayMinterPool]
   mint --> chain[OnChainLockedOutput]
-  mint --> likes[likesTableMirror]
-  session --> vault[VaultUnlockAll]
-  likes --> vault
+  overlay --> vault[VaultUnlockAll]
   chain --> vault
 ```
 
@@ -355,11 +347,11 @@ flowchart TD
 - React 19 powers the client interaction layer
 - Tailwind handles the styling
 
-### Supabase
+### Session and overlays
 
-- BRC-100 wallet challenge/verify issues the app session cookie
-- Supabase stores profiles, posts, replies, likes, and cache-related app data
-- profile rows hold wallet-linked public addresses (`owner_address`, `payment_address`)
+- BRC-100 wallet challenge/verify issues the `vzn_session` cookie
+- bsocial serves posts and replies; bsv21 serves lock-likes and the vault
+- 1Sat serves the published name and avatar
 
 ### On-chain services
 
@@ -372,20 +364,6 @@ flowchart TD
 - the request must include `aipSignature` and `signerAddress` from the user unlocked `owner` key
 - the server does not use app-signed AIP as a substitute
 
-## Database Model
-
-The schema lives in `supabase-schema.sql`.
-
-Main tables:
-
-- `profiles`: user row plus wallet-related metadata such as `owner_address` and `payment_address`
-- `posts`: feed posts
-- `likes`: app-level record of successful lock-like transactions and vault state, but not the on-chain source of truth for the lock itself
-- `replies`: replies to posts
-- `tx_cache`: cached raw transactions and merkle proof data
-
-Important: the checked-in schema does not include RLS policies. That may be acceptable for local testing. Review it before you treat this as hardened production infrastructure.
-
 ## Bootstrap Locally
 
 ### 1. Install dependencies
@@ -394,23 +372,11 @@ Important: the checked-in schema does not include RLS policies. That may be acce
 npm install
 ```
 
-### 2. Create a Supabase project
+### 2. Auth
 
-Create a Supabase project and collect:
+App login is a BRC-100 wallet challenge signed into an httpOnly `vzn_session` cookie. Set `AUTH_SESSION_SECRET`.
 
-- project URL
-- anon key
-- service role key
-
-### 3. Apply the schema
-
-Run `supabase-schema.sql` in the Supabase SQL editor.
-
-### 4. Auth
-
-App login is BRC-100 wallet challenge/verify (httpOnly session cookie). Supabase is used for profile/data storage, not email/password Auth for end users.
-
-### 5. Create `.env.local`
+### 3. Create `.env.local`
 
 Copy the committed env template and set your values:
 
@@ -418,9 +384,9 @@ Copy the committed env template and set your values:
 cp .env.example .env.local
 ```
 
-Edit `.env.local`. Set your Supabase URL and keys and your ARC API key. If you run your own token, set your own `NEXT_PUBLIC_LLM21_ORIGIN_ID`. The value in `.env.example` is the `$VZN` origin. See [Environment Variables](#environment-variables) below for descriptions.
+Edit `.env.local`. Set `AUTH_SESSION_SECRET`, `ARC_API_KEY`, and the overlay URLs. If you run your own token, set your own `NEXT_PUBLIC_LLM21_ORIGIN_ID`. The value in `.env.example` is the `$VZN` origin. See [Environment Variables](#environment-variables) below for descriptions.
 
-### 6. Start the app
+### 4. Start the app
 
 ```bash
 npm run dev
@@ -444,14 +410,13 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ### App infrastructure
 
-- `NEXT_PUBLIC_SUPABASE_URL`: Supabase project URL
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`: public key for client and server auth helpers
-- `SUPABASE_SERVICE_ROLE_KEY`: server-only key for privileged Supabase operations
+- `AUTH_SESSION_SECRET`: HMAC secret for `vzn_session` wallet cookies (required)
+- `OVERLAY_URL` / `BSOCIAL_OVERLAY_URL`: bsv21 and bsocial overlay bases for feeds and lock-likes
 
 ## Security Caveats
 
 - Private keys never leave the user’s BRC-100 wallet; losing wallet access is outside this app’s recovery scope.
-- On-chain unlock success and Supabase mirror updates can temporarily diverge if the transaction broadcasts but a later DB update fails.
+- Vault unlock status follows the overlay minter tree; refresh after broadcast to see locks leave the unlockable list.
 
 ## Mental Model
 
@@ -460,10 +425,9 @@ If you need a quick model of this repository:
 1. `LockLikeMintBSV21Parallel` defines the economic and transactional rules, including how remaining supply splits into concurrent minter branches.
 2. The frontend gathers user intent and wallet material to build compliant transactions against one live branch from the overlay minter pool.
 3. BEEF and ARC help the app prove and broadcast those transactions. The overlay indexes live branches and mint events.
-4. Supabase stores user, session, and app state around the contract interactions.
+4. The signed session cookie is login. Overlays and 1Sat supply posts, locks, names, and avatars.
 
 ## Notes
 
 - Copy `.env.example` to `.env.local` and fill in the required values. See [Environment Variables](#environment-variables) for descriptions.
-- The Supabase schema assumes Supabase-managed `auth.users` already exists.
 - If lock or mint actions fail, the most common causes are a missing `NEXT_PUBLIC_LLM21_ORIGIN_ID`, missing `ARC_API_KEY`, missing `OVERLAY_URL` or overlay connectivity, or missing `APP_PAYMENT_KEY`.

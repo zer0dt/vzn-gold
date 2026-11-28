@@ -1,37 +1,29 @@
 'use client'
 
 import { useEffect, useState, useRef, useCallback } from 'react'
-import { createClient } from '@/utils/supabase/client'
 import { Loader2 } from "lucide-react"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
-import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { useBlockHeightContext } from '@/app/contexts/BlockHeightContext'
 import dynamic from 'next/dynamic'
 import type { PostProps } from '@/app/components/Post/postTypes'
-import type { RealtimePayload, Like, Reply, Profile } from '@/types'
 import { PostSkeleton } from "./PostSkeleton"
 import { useSearchParams } from 'next/navigation'
-import { useRealtimeUpdates } from '@/app/hooks/useRealtimeUpdates'
-import { profileQueryKeys, replyQueryKeys } from '@/app/lib/query-keys'
+import { useMinterStream } from '@/app/hooks/useMinterStream'
+import { useOverlayNewPosts } from '@/app/hooks/useOverlayNewPosts'
+import { profileQueryKeys } from '@/app/lib/query-keys'
 import {
-  consumeOptimisticReply,
-  fetchProfileFeedPage,
-  syncReplyCountAcrossPostCaches,
+  PROFILE_FEED_LIMIT,
   type HydratedPost,
   type ProfileFeedPage,
-} from '@/app/lib/supabase/posts'
-import { getProfileByUserId as fetchProfileByUserId } from '@/app/lib/supabase/profiles'
+} from '@/app/lib/posts'
 
 const Post = dynamic<{ post: PostProps['post']; blockHeight: number }>(() => import('./Post/index').then((mod) => mod.Post), {
   loading: () => <PostSkeleton />
 })
 
-const supabase = createClient()
-
 type FeedType = "new" | "top" | "liked"
 
-// Import Profile type from parent or shared types if necessary
-// Assuming ProfileFeedProps correctly receives the updated Profile type
 type ProfileFeedProps = {
   profile: {
     user_id: string
@@ -45,14 +37,82 @@ type ProfileFeedProps = {
   }
 }
 
+function stampPageProfile(
+  posts: HydratedPost[],
+  profile: ProfileFeedProps['profile']
+): HydratedPost[] {
+  return posts.map((post) => {
+    const next = {
+      ...(post.profile ?? {}),
+      user_id: post.user_id || profile.user_id || post.profile?.user_id || '',
+      username: profile.username || post.profile?.username || null,
+      avatar_url: profile.avatar_url || post.profile?.avatar_url || null,
+      cover_url: profile.cover_url || post.profile?.cover_url || null,
+      bap_id: profile.bap_id || post.profile?.bap_id || null,
+      created_at: post.profile?.created_at || profile.created_at,
+      updated_at: post.profile?.updated_at || profile.updated_at,
+    }
+    return { ...post, profile: next, profiles: next }
+  })
+}
+
+async function fetchBapOverlayPage(
+  bapId: string,
+  tab: FeedType,
+  offset: number,
+  blockHeight: number
+): Promise<ProfileFeedPage> {
+  const search = new URLSearchParams({
+    bapId,
+    tab,
+    offset: String(offset),
+    limit: String(PROFILE_FEED_LIMIT),
+    blockHeight: String(blockHeight),
+  })
+  const response = await fetch(`/api/overlay/feed/profile?${search}`, {
+    cache: 'no-store',
+  })
+  if (!response.ok) {
+    throw new Error(`BAP profile feed failed (${response.status})`)
+  }
+  const payload = (await response.json()) as {
+    posts?: HydratedPost[]
+    nextOffset?: number | null
+  }
+  return {
+    data: payload.posts ?? [],
+    nextPage: payload.nextOffset ?? null,
+  }
+}
+
+async function loadProfileFeedPage(params: {
+  profile: ProfileFeedProps['profile']
+  tab: FeedType
+  blockHeight: number
+  pageParam: number
+}): Promise<ProfileFeedPage> {
+  const { profile, tab, blockHeight, pageParam } = params
+  if (!profile.bap_id) {
+    return { data: [], nextPage: null }
+  }
+  const overlay = await fetchBapOverlayPage(
+    profile.bap_id,
+    tab,
+    pageParam,
+    blockHeight
+  )
+  return {
+    data: stampPageProfile(overlay.data, profile),
+    nextPage: overlay.nextPage,
+  }
+}
+
 export function ProfileFeed({ profile }: ProfileFeedProps) {
   const searchParams = useSearchParams()
   const observerTarget = useRef<HTMLDivElement | null>(null)
   const [activeTab, setActiveTab] = useState<FeedType>("new")
   const [hasNewPosts, setHasNewPosts] = useState(false)
   const [isShowingNewPosts, setIsShowingNewPosts] = useState(false)
-  const latestPostTimestampRef = useRef<string | null>(null)
-  const profileCacheRef = useRef<Map<string, Profile>>(new Map())
   const showMarketplace = searchParams.get('trade') === 'true'
   const { blockHeight } = useBlockHeightContext()
   const currentBlockHeight = blockHeight || 0
@@ -60,22 +120,21 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
   const [tradeMode, setTradeMode] = useState<'buy' | 'sell'>('buy')
   const [tradeAmount, setTradeAmount] = useState<string>("10")
   const [selectedPrice, setSelectedPrice] = useState<number | null>(null)
-  const profilePostsQueryKey = profileQueryKeys.byTab(activeTab, profile.user_id)
+  const feedId = profile.bap_id || profile.user_id
+  const profilePostsQueryKey = profileQueryKeys.byTab(activeTab, feedId)
 
-  // Define the buy and sell orders
   const buyOrders = [
     { price: 4000, amount: 2 },
     { price: 3800, amount: 3 },
     { price: 3600, amount: 4 }
   ]
-  
+
   const sellOrders = [
     { price: 4400, amount: 1 },
     { price: 4600, amount: 2 },
     { price: 4800, amount: 3 }
   ]
 
-  // Initialize with the lowest sell order when the marketplace is shown
   useEffect(() => {
     if (showMarketplace && sellOrders.length > 0) {
       const lowestSellOrder = sellOrders[0]
@@ -85,110 +144,51 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
     }
   }, [showMarketplace])
 
-  // Fetch posts with infinite scroll
   const {
     data,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
-    isLoading,
     status
   } = useInfiniteQuery({
     queryKey: profilePostsQueryKey,
     queryFn: ({ pageParam = 0 }) =>
-      profile.user_id
-        ? fetchProfileFeedPage(supabase, {
-            tab: activeTab,
-            profileUserId: profile.user_id,
-            blockHeight: currentBlockHeight,
-            page: pageParam as number,
-          })
-        : Promise.resolve({ data: [], nextPage: null }),
+      loadProfileFeedPage({
+        profile,
+        tab: activeTab,
+        blockHeight: currentBlockHeight,
+        pageParam: pageParam as number,
+      }),
     initialPageParam: 0,
     getNextPageParam: (lastPage) => lastPage.nextPage,
-    // Update enabled condition to use user_id
-    enabled: !!profile.user_id && (activeTab === 'new' || !!currentBlockHeight)
+    enabled:
+      Boolean(profile.bap_id) &&
+      (activeTab === 'new' || currentBlockHeight > 0),
   })
 
-  const getProfileByUserId = useCallback(
-    async (userId: string | null | undefined, fallbackUsername = 'Anon') =>
-      fetchProfileByUserId(supabase, userId, {
-        cache: profileCacheRef.current,
-        fallbackUsername,
-      }),
-    []
-  )
-
-  // Flatten posts from all pages
   const posts = data?.pages.flatMap(page => page.data) ?? []
 
   const previousBlockHeightRef = useRef(0)
 
   useEffect(() => {
-    if (!profile.user_id || !currentBlockHeight || currentBlockHeight === previousBlockHeightRef.current) {
+    if (!feedId || !currentBlockHeight || currentBlockHeight === previousBlockHeightRef.current) {
       return
     }
 
     queryClient.invalidateQueries({
-      queryKey: profileQueryKeys.top(profile.user_id),
+      queryKey: profileQueryKeys.top(feedId),
       exact: true,
       refetchType: 'all',
     })
     queryClient.invalidateQueries({
-      queryKey: profileQueryKeys.liked(profile.user_id),
+      queryKey: profileQueryKeys.liked(feedId),
       exact: true,
       refetchType: 'all',
     })
 
     previousBlockHeightRef.current = currentBlockHeight
-  }, [currentBlockHeight, profile.user_id, queryClient])
+  }, [currentBlockHeight, feedId, queryClient])
 
-  const handleNewReply = useCallback(async (newReply: Reply) => {
-    const wasOptimisticReply = consumeOptimisticReply(newReply.txid)
-    const replierProfile = await getProfileByUserId(newReply.user_id, 'Anon')
-
-    const enrichedReply = {
-      ...newReply,
-      profile: replierProfile || { username: null, avatar_url: null },
-    }
-
-    let replyWasNew = false
-
-    queryClient.setQueryData<Reply[]>(replyQueryKeys.byPost(newReply.post_txid), (oldData) => {
-      const currentReplies = oldData || []
-      if (currentReplies.some((reply) => reply.txid === newReply.txid)) {
-        return currentReplies
-      }
-
-      replyWasNew = true
-      return [...currentReplies, enrichedReply]
-    })
-
-    if (wasOptimisticReply || !replyWasNew) {
-      return
-    }
-
-    syncReplyCountAcrossPostCaches(queryClient, newReply.post_txid)
-  }, [getProfileByUserId, queryClient])
-
-  // Update latest post timestamp when new data arrives for the 'new' tab
-  useEffect(() => {
-    if (activeTab === 'new' && posts.length > 0 && posts[0].created_at) {
-      const newTimestamp = posts[0].created_at;
-      // Store the timestamp of the newest post currently displayed
-      if (!latestPostTimestampRef.current || newTimestamp > latestPostTimestampRef.current) {
-         console.log(`[Ref Update] Updating latestPostTimestampRef from ${latestPostTimestampRef.current} to ${newTimestamp}`);
-         latestPostTimestampRef.current = newTimestamp;
-      }
-    }
-    // Reset timestamp if switching away from 'new' tab or posts become empty
-    // This prevents stale comparisons if the user switches back
-    if (activeTab !== 'new' || posts.length === 0) {
-        latestPostTimestampRef.current = null;
-    }
-  }, [data, activeTab, posts])
-
-  // Setup infinite scroll
   useEffect(() => {
     if (!observerTarget.current) return
 
@@ -205,194 +205,52 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
     return () => observer.disconnect()
   }, [observerTarget, hasNextPage, isFetchingNextPage, fetchNextPage])
 
-  // Setup real-time updates for likes (adjust select if needed)
-  useEffect(() => {
-    if (!profile.user_id) return
+  const knownProfileTxids = posts.map((post) => post.txid).filter(Boolean)
 
-    const channel = supabase.channel('profile-feed')
-      .on(
-        'postgres_changes' as 'system',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'likes',
-        },
-        // Use the imported RealtimePayload type directly
-        async (payload: RealtimePayload) => { 
-          const postTxid = payload.new?.post_txid
-          const likeUserId = payload.new?.user_id 
-          if (!postTxid || !payload.new?.txid) return
+  const handleOverlayNewPostTxid = useCallback(() => {
+    setHasNewPosts(true)
+  }, [])
 
-          let likerProfile = null
-          if (likeUserId) {
-            likerProfile = await getProfileByUserId(likeUserId)
-          }
+  useOverlayNewPosts({
+    enabled: Boolean(profile.bap_id),
+    ready: Boolean(profile.bap_id),
+    knownTxids: knownProfileTxids,
+    onNewPostTxid: handleOverlayNewPostTxid,
+  })
 
-          const enrichedLike: Like & { liker_profile?: Profile | null } = {
-            ...(payload.new as Like),
-            ...(likerProfile ? { liker_profile: likerProfile } : {}),
-          }
-
-          ;(['new', 'top', 'liked'] as const).forEach((tabKey) => {
-            queryClient.setQueryData<InfiniteData<ProfileFeedPage, number>>(
-              profileQueryKeys.byTab(tabKey, profile.user_id),
-              (oldData) => {
-                if (!oldData?.pages || !Array.isArray(oldData.pages)) return oldData
-
-                return {
-                  ...oldData,
-                  pages: oldData.pages.map((page: ProfileFeedPage) => {
-                    if (!page?.data || !Array.isArray(page.data)) return page
-
-                    return {
-                      ...page,
-                      data: page.data.map((post: HydratedPost) => {
-                        if (post.txid !== postTxid) return post
-                        const existingLikes = Array.isArray(post.likes) ? post.likes : []
-                        if (existingLikes.some((like) => like.txid === payload.new?.txid)) {
-                          return post
-                        }
-                        return {
-                          ...post,
-                          likes: [...existingLikes, enrichedLike],
-                        }
-                      }),
-                    }
-                  }),
-                }
-              }
-            )
-          })
-
-          // Top feed ordering still depends on server ranking.
-          queryClient.invalidateQueries({
-            queryKey: profileQueryKeys.top(profile.user_id),
-            exact: true,
-          })
-        }
-      )
-      .subscribe()
-
-    return () => {
-      supabase.removeChannel(channel)
+  const handleNewMint = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['lock-likes'] })
+    if (feedId) {
+      queryClient.invalidateQueries({ queryKey: profileQueryKeys.top(feedId), exact: true })
+      queryClient.invalidateQueries({ queryKey: profileQueryKeys.liked(feedId), exact: true })
     }
-  }, [queryClient, profile.user_id, getProfileByUserId])
+  }, [feedId, queryClient])
 
-  useRealtimeUpdates<Reply>('replies', handleNewReply)
+  useMinterStream({ enabled: Boolean(profile.bap_id), onMint: handleNewMint })
 
-  // Setup real-time subscription for NEW posts by THIS user when 'new' tab is active
-  useEffect(() => {
-    // Only subscribe if the 'new' tab is active and we have a user ID
-    if (activeTab !== 'new' || !profile.user_id) {
-      console.log("[RT ProfileFeed] Subscription skipped (tab not 'new' or no user_id).");
-      return // Do nothing if not on 'new' tab or no user ID
-    }
-
-    console.log(`[RT ProfileFeed] Attempting to subscribe for user: ${profile.user_id}`);
-    const channel = supabase.channel(`profile-new-posts-${profile.user_id}`)
-      .on(
-        'postgres_changes' as 'system', 
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'posts',
-          filter: `user_id=eq.${profile.user_id}` // Filter for this user's posts only
-        },
-        (payload: RealtimePayload) => {
-          // --- Restored Original Callback Logic with Logging --- 
-          console.log("[RT ProfileFeed] INSERT Payload Received:", payload);
-          
-          const newPostCreatedAt = payload.new?.created_at
-          const isScrolledDown = window.scrollY > 0
-          const currentLatestTimestamp = latestPostTimestampRef.current;
-
-          console.log(`[RT Check] newPostCreatedAt: ${newPostCreatedAt}, isScrolledDown: ${isScrolledDown}, currentLatestTimestamp: ${currentLatestTimestamp}`);
-
-          if (
-            newPostCreatedAt &&
-            (!currentLatestTimestamp || newPostCreatedAt > currentLatestTimestamp)
-          ) {
-            console.log("[RT ProfileFeed] Conditions met (scroll check removed), setting hasNewPosts true.");
-            setHasNewPosts(true) // Show the indicator
-          } else {
-            // Log specific reasons why conditions failed
-            let reason = "Unknown reason";
-            if (!newPostCreatedAt) reason = "No newPostCreatedAt in payload";
-            else if (currentLatestTimestamp && newPostCreatedAt <= currentLatestTimestamp) reason = "New post is not newer than latest displayed";
-            console.log(`[RT ProfileFeed] Conditions NOT met for showing badge. Reason: ${reason}`);
-          }
-        }
-      )
-      .subscribe((status, err) => { 
-          // --- ADD DETAILED STATUS LOGGING --- 
-          console.log(`[RT ProfileFeed] Subscription Status: ${status}`);
-          if (err) {
-              console.error("[RT ProfileFeed] Subscription Error:", err);
-          }
-          if (status === 'SUBSCRIBED') {
-            console.log("[RT ProfileFeed] Successfully subscribed!");
-          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-            console.error(`[RT ProfileFeed] Subscription Problem: Status=${status}, Error=`, err);
-          } else if (status === 'CLOSED') {
-            console.warn("[RT ProfileFeed] Subscription closed.");
-          }
-      });
-
-    // Cleanup: remove channel when tab changes or component unmounts
-    return () => {
-      console.log("[RT ProfileFeed] Cleaning up subscription.");
-      supabase.removeChannel(channel)
-        .then(status => console.log(`[RT ProfileFeed] removeChannel status: ${status}`))
-        .catch(error => console.error(`[RT ProfileFeed] removeChannel error:`, error));
-    }
-    // Depend on supabase client, user ID, and activeTab
-  }, [supabase, profile.user_id, activeTab])
-
-  // Function to handle showing new posts
-  const showNewPosts = async () => { // Make async to await refetch
-    if (isShowingNewPosts) return; // Prevent double-clicks
-
-    setIsShowingNewPosts(true);
-    setHasNewPosts(false); // Hide the indicator immediately
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-
-    console.log("Refetching 'user-posts' query...");
+  const showNewPosts = async () => {
+    if (isShowingNewPosts) return
+    setIsShowingNewPosts(true)
+    setHasNewPosts(false)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
     try {
-        // Invalidate the query to refetch posts including the new ones
-        const refetchResult = await queryClient.refetchQueries({
-          queryKey: profileQueryKeys.new(profile.user_id),
-          exact: true,
-        });
-        console.log("Refetch completed.");
-        // *** ADDED LOG ***
-        // Access the query state AFTER refetch to see the data
-        const updatedQueryData = queryClient.getQueryData<InfiniteData<ProfileFeedPage, number>>(
-          profileQueryKeys.new(profile.user_id)
-        );
-        console.log("Data after refetch:", updatedQueryData);
-        const firstPagePosts = updatedQueryData?.pages?.[0]?.data;
-        if (firstPagePosts && firstPagePosts.length > 0) {
-          console.log("First post profile data:", firstPagePosts[0]?.profile);
-          console.log("First post likes:", firstPagePosts[0]?.likes);
-        }
+      await queryClient.refetchQueries({
+        queryKey: profileQueryKeys.new(feedId),
+        exact: true,
+      })
     } catch (error) {
-        console.error("Error refetching user posts:", error);
-        // Optionally reset hasNewPosts if fetch fails?
-        // setHasNewPosts(true); 
+      console.error("Error refetching user posts:", error)
     } finally {
-        setIsShowingNewPosts(false); // Hide spinner regardless of success/failure
+      setIsShowingNewPosts(false)
     }
   }
 
-  // Click handler for the 'New' tab trigger
   const handleNewTabClick = () => {
-      if (activeTab === 'new' && hasNewPosts) {
-          showNewPosts(); // Call the refresh logic if needed
-      }
-      // Note: The Tabs component's onValueChange will still handle the actual tab switch
-  };
+    if (activeTab === 'new' && hasNewPosts) {
+      void showNewPosts()
+    }
+  }
 
-  // Function to handle order click
   const handleOrderClick = (price: number, amount: number, orderType: 'buy' | 'sell') => {
     const actualAmount = amount * 1000
     setTradeAmount(actualAmount.toString())

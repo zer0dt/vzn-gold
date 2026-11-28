@@ -391,15 +391,31 @@ export async function POST(req: Request) {
         if (result && result.txid) {
             console.log(`[sign-and-pay] Transaction broadcast successfully: ${result.txid}`);
 
-            // Index into the bsocial overlay immediately so the NEW feed keeps the post on
-            // refresh without waiting for the next mined block / JungleBus mempool event.
-            try {
-                const ingestedTxid = await ingestBsocialTransaction(signedTxHex);
-                console.log(`[sign-and-pay] Ingested into bsocial overlay: ${ingestedTxid || result.txid}`);
-            } catch (ingestError) {
-                // Broadcast already succeeded; a failed ingest only delays overlay visibility
-                // until processBSocial's mempool watcher or the next block catches up.
+            // Index into the bsocial overlay immediately so the NEW feed and reply
+            // threads see the tx before the next mined block.
+            let ingested = false
+            let ingestError: unknown = null
+            for (let attempt = 0; attempt < 3 && !ingested; attempt++) {
+                try {
+                    const ingestedTxid = await ingestBsocialTransaction(signedTxHex);
+                    console.log(`[sign-and-pay] Ingested into bsocial overlay: ${ingestedTxid || result.txid}`);
+                    ingested = true
+                } catch (error) {
+                    ingestError = error
+                }
+            }
+
+            if (!ingested) {
                 console.warn('[sign-and-pay] bsocial overlay ingest failed:', ingestError);
+                if (postType === 'reply') {
+                    return NextResponse.json(
+                        {
+                            error: 'Reply was broadcast, but the bsocial overlay did not accept it.',
+                            txid: result.txid,
+                        },
+                        { status: 502 }
+                    );
+                }
             }
 
             return NextResponse.json({ txid: result.txid }, { status: 201 });

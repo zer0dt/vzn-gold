@@ -10,6 +10,7 @@ import PostSheet from "@/app/components/PostSheet"
 import { useAuth } from '@/app/contexts/AuthContext'
 import { useWallet } from '@/app/hooks/use-wallet'
 import { useToast } from "@/app/hooks/use-toast"
+import { profilePath } from "@/app/lib/profile-path"
 
 const ProfileBadge = dynamic(() => import("./ProfileBadge"), {
   ssr: false,
@@ -82,8 +83,10 @@ export default function SidebarNavigation() {
             isFetchingProfile={isFetchingProfile}
             profileUsername={profileUsername}
             profileAvatarUrl={profileAvatarUrl}
-            fallbackUsername={user.ownerAddress}
-            onNavigateProfile={() => router.push('/profile')}
+            fallbackUsername={user.bapId || user.ownerAddress}
+            onNavigateProfile={() =>
+              router.push(profilePath({ bap_id: user.bapId }) ?? '/profile')
+            }
           />
         )}
 

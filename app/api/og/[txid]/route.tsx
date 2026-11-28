@@ -1,22 +1,22 @@
 import { ImageResponse } from 'next/og'
-import { createClient } from '@/utils/supabase/server'
 
-export async function GET(request: Request, props: { params: Promise<{ txid: string }> }) {
-  const params = await props.params;
+import { fetchHydratedOverlayPostByTxid } from '@/app/lib/overlay/hydrate-post'
+
+export async function GET(
+  _request: Request,
+  props: { params: Promise<{ txid: string }> }
+) {
+  const params = await props.params
   try {
-    const supabase = await createClient()
-    
-    const { data: post } = await supabase
-      .from('posts')
-      .select('*')
-      .eq('txid', params.txid)
-      .single()
+    const post = await fetchHydratedOverlayPostByTxid(params.txid)
 
     if (!post) {
       return new Response('Not found', { status: 404 })
     }
 
-    const contentSnippet = post.content?.substring(0, 150) + (post.content?.length > 150 ? '...' : '')
+    const content = post.content ?? ''
+    const contentSnippet =
+      content.substring(0, 150) + (content.length > 150 ? '...' : '')
 
     return new ImageResponse(
       (
@@ -62,4 +62,4 @@ export async function GET(request: Request, props: { params: Promise<{ txid: str
     console.error(e)
     return new Response('Error', { status: 500 })
   }
-} 
+}

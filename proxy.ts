@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server'
-import { updateSession } from '@/utils/supabase/middleware'
+import { updateSession } from '@/app/lib/auth/middleware'
 
 export async function proxy(request: NextRequest) {
   return await updateSession(request)

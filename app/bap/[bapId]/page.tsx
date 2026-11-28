@@ -4,9 +4,8 @@ import { HydrationBoundary, QueryClient, dehydrate } from '@tanstack/react-query
 
 import { UserProfileClient } from '@/app/components/UserProfileClient'
 import { profileQueryKeys } from '@/app/lib/query-keys'
+import { fetchBapOverlayProfilePage } from '@/app/lib/overlay/profile-feed'
 import { getProfileByBapId } from '@/app/lib/server-loaders/profiles'
-import { fetchProfileFeedPage } from '@/app/lib/supabase/posts'
-import { createClient } from '@/utils/supabase/server'
 
 export async function generateMetadata({
   params,
@@ -59,22 +58,20 @@ export default async function BapProfilePage({
   }
 
   const queryClient = new QueryClient()
-  const supabase = await createClient()
+  const feedId = profile.bap_id || profile.user_id
 
-  await queryClient.prefetchInfiniteQuery({
-    queryKey: profileQueryKeys.new(profile.user_id),
-    queryFn: ({ pageParam = 0 }) =>
-      fetchProfileFeedPage(supabase, {
-        tab: 'new',
-        profileUserId: profile.user_id,
-        blockHeight: 0,
-        page: pageParam as number,
-      }),
-    initialPageParam: 0,
-    getNextPageParam: (
-      lastPage: Awaited<ReturnType<typeof fetchProfileFeedPage>>
-    ) => lastPage.nextPage,
-  })
+  if (profile.bap_id) {
+    await queryClient.prefetchInfiniteQuery({
+      queryKey: profileQueryKeys.new(feedId),
+      queryFn: ({ pageParam = 0 }) =>
+        fetchBapOverlayProfilePage({
+          bapId: profile.bap_id!,
+          offset: pageParam as number,
+        }),
+      initialPageParam: 0,
+      getNextPageParam: (lastPage) => lastPage.nextPage,
+    })
+  }
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>

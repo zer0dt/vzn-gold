@@ -24,28 +24,25 @@ export function useLikes({ userId, tab, blockHeight, enabled = true }: UseLikesP
           likes: [],
           hasMore: false,
           totalCount: 0,
-          totalSatsLocked: 0
+          totalSatsLocked: 0,
         }
       }
 
       const params = new URLSearchParams({
-        user_id: userId,
         tab,
         block_height: blockHeight.toString(),
-        with_posts: 'false', // We don't need post data for the vault
-        limit: '1000',
       })
 
-      const response = await fetch(`/api/likes?${params}`)
-      
+      const response = await fetch(`/api/overlay/vault-locks?${params}`)
+
       if (!response.ok) {
-        throw new Error('Failed to fetch likes')
+        throw new Error('Failed to fetch vault locks')
       }
 
       return response.json()
     },
     enabled: enabled && !!userId && blockHeight > 0,
-    staleTime: 1000 * 30, // 30 seconds
-    gcTime: 1000 * 60 * 5, // 5 minutes
+    staleTime: 1000 * 30,
+    gcTime: 1000 * 60 * 5,
   })
-} 
+}

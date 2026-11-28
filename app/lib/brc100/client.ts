@@ -311,6 +311,25 @@ export async function connectBrc100Wallet(): Promise<Brc100Connection> {
 }
 
 /**
+ * Identity key of whichever wallet HandCash Desktop is unlocked as.
+ * Returns null when the bridge is down or the user dismisses the prompt.
+ * Does not sign anything — callers compare this to the session before re-login.
+ */
+export async function readConnectedIdentityPublicKey(): Promise<string | null> {
+  if (typeof window === 'undefined') return null
+  try {
+    const wallet = getBrc100WalletClient()
+    await wallet.connectToSubstrate()
+    const { publicKey } = await wallet.getPublicKey({ identityKey: true })
+    const key = publicKey?.trim()
+    return key || null
+  } catch (error) {
+    console.warn('[brc100] identity probe skipped:', error)
+    return null
+  }
+}
+
+/**
  * Re-attach to the BRC-100 substrate after a tab reopen.
  * No session secrets needed — the desktop wallet still holds the keys.
  */

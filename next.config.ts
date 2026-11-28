@@ -7,11 +7,6 @@ const withBundleAnalyzer = bundleAnalyzer({
   openAnalyzer: false,
 });
 
-const supabaseUrl =
-  process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
-
-const supabaseHostname = supabaseUrl ? new URL(supabaseUrl).hostname : undefined;
-
 /** @type {(phase: string, defaultConfig: NextConfig) => Promise<NextConfig>} */
 const nextConfig = async (phase: string, defaultConfig: NextConfig = {}): Promise<NextConfig> => {
   console.log('nextConfig', phase);
@@ -35,13 +30,6 @@ const nextConfig = async (phase: string, defaultConfig: NextConfig = {}): Promis
         {
           hostname: 'abs.twimg.com',
         },
-        ...(supabaseHostname
-          ? [
-              {
-                hostname: supabaseHostname,
-              },
-            ]
-          : []),
         {
           hostname: 'api.1sat.app',
         },

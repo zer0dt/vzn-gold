@@ -7,11 +7,11 @@ export const dynamic = 'force-dynamic'
 
 /**
  * Lightweight newest-root-post probe for the NEW feed "show new posts" indicator.
- * Does not mirror into Supabase — just returns tip txids from the overlay.
+ * Returns tip txids from the overlay.
  */
 export async function GET() {
   try {
-    const posts = await fetchRecentOverlayPosts({ limit: 10, offset: 0 })
+    const posts = await fetchRecentOverlayPosts({ limit: 10, offset: 0 }) // app defaults to VZN.gold
     return NextResponse.json({
       txids: posts.map((post) => post.txid).filter(Boolean),
       head: posts[0]?.txid ?? null,

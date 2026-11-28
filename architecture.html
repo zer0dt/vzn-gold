@@ -502,7 +502,7 @@
           <div class="section-index">01 / SYSTEM OVERVIEW</div>
           <div>
             <h2>Four runtime planes.</h2>
-            <p class="section-intro">The browser owns user intent and unlocked keys. Next.js coordinates application policy. Supabase stores app state. The BSV network and overlay remain the economic source of truth.</p>
+            <p class="section-intro">The browser owns user intent and unlocked keys. Next.js coordinates application policy. A signed session cookie is login. The BSV network and overlays are the source of posts, locks, and names.</p>
           </div>
         </div>
 
@@ -521,17 +521,17 @@
               <div class="layer-name">Next.js / AWS</div>
               <div class="nodes">
                 <div class="node server span-3"><strong>Server components</strong><small>SSR profiles, leaderboard, post pages, metadata, query hydration</small></div>
-                <div class="node server span-3"><strong>Route handlers</strong><small>Auth, posts, replies, likes, profiles, OG images</small></div>
+                <div class="node server span-3"><strong>Route handlers</strong><small>Wallet session, overlay feeds, vault locks, OG images</small></div>
                 <div class="node server span-3"><strong>Chain gateway</strong><small>ARC broadcast, BEEF cache, WOC proxy, block height</small></div>
                 <div class="node server span-3"><strong>Overlay gateway</strong><small>Minter selection, lookup, submit, balances, stats, tree</small></div>
               </div>
             </div>
             <div class="layer">
-              <div class="layer-name">Persistence</div>
+              <div class="layer-name">Identity</div>
               <div class="nodes">
-                <div class="node data span-4"><strong>Supabase Auth</strong><small>Email/password, OAuth callback, SSR cookie refresh</small></div>
-                <div class="node data span-4"><strong>Postgres + Realtime</strong><small>profiles · posts · replies · likes</small></div>
-                <div class="node data span-4"><strong>Supabase Storage</strong><small>Public profile-images bucket for avatars and covers</small></div>
+                <div class="node data span-4"><strong>vzn_session cookie</strong><small>HMAC wallet session: owner address, payment address, BAP id</small></div>
+                <div class="node data span-4"><strong>bsocial overlay</strong><small>Posts, replies, and identity-by-address</small></div>
+                <div class="node data span-4"><strong>1Sat identity</strong><small>Published name, avatar, and cover</small></div>
               </div>
             </div>
             <div class="layer">
@@ -569,7 +569,7 @@
           <article class="route"><code>/leaderboard</code><h3>Lock rankings</h3><p>Ranks profiles by active locked sats and translates total value locked using current BSV/USD.</p><div class="mode">Server data · 60s external cache</div></article>
           <article class="route"><code>/vault</code><h3>Lock vault</h3><p>Active, unlockable, and spent lock records; batch unlock and mirror-state reconciliation.</p><div class="mode">Protected · unlocked wallet required</div></article>
           <article class="route"><code>/wallet</code><h3>Wallet</h3><p>Connect BRC-100, prepare mint UTXOs, inspect BSV-21 assets, and manage the funding basket.</p><div class="mode">Protected · BRC-100 wallet</div></article>
-          <article class="route"><code>/profile</code><h3>Account profile</h3><p>Ensures a profile row, edits identity, and uploads avatar or cover images to Supabase Storage.</p><div class="mode">Protected · server action</div></article>
+          <article class="route"><code>/profile</code><h3>Account profile</h3><p>Redirects to the published BAP identity. Name and avatar come from 1Sat.</p><div class="mode">Protected · session cookie</div></article>
           <article class="route"><code>/tree</code><h3>Minter tree</h3><p>Standalone visualization of the parallel minter output lineage for the configured token origin.</p><div class="mode">Standalone · overlay-backed</div></article>
           <article class="route"><code>/login</code><h3>Authentication</h3><p>BRC-100 wallet challenge/verify login and session cookie.</p><div class="mode">Public · redirects protected users</div></article>
           <article class="route"><code>/landing</code><h3>Landing</h3><p>Edge-to-edge product introduction outside the authenticated application chrome.</p><div class="mode">Standalone · public</div></article>
@@ -601,8 +601,8 @@
             <div class="step"><div><h3>Select a spendable minter branch</h3><p><code>GET /api/overlay/minters</code> queries unspent BSV-21 events, filters the configured origin, excludes locally reserved outpoints, decodes candidates, and prefers remaining supply.</p></div></div>
             <div class="step"><div><h3>Build the contract transaction</h3><p>The browser reconstructs <code>LockLikeMintBSV21Parallel</code>, derives payment and owner PKHs, fetches chain height, and calls <code>buildTxForMint</code>.</p></div></div>
             <div class="step"><div><h3>Fund, sign, and assemble BEEF</h3><p>Payment UTXOs and parent transactions are prefetched. The wallet adds funding inputs/change while parent-complete BEEF ancestry is assembled for overlay validation.</p></div></div>
-            <div class="step"><div><h3>Submit and index</h3><p><code>POST /api/beef-cache</code> builds the BEEF, submits the tagged transaction to the BSV21 overlay, and coordinates authenticated like persistence.</p></div></div>
-            <div class="step"><div><h3>Mirror for application UX</h3><p>Only after chain submission, <code>/api/likes/submit</code> writes the lock-like metadata to Supabase. Realtime updates then patch NEW feed caches and invalidate TOP ranking.</p></div></div>
+            <div class="step"><div><h3>Submit and index</h3><p><code>POST /api/beef-cache</code> builds the BEEF and submits the tagged transaction to the BSV21 overlay. The overlay index is the lock-like.</p></div></div>
+            <div class="step"><div><h3>Index for application UX</h3><p>After the overlay accepts the mint, the bsv21 index is the lock-like. The minter stream refreshes lock totals and Top ranking.</p></div></div>
           </div>
         </div>
 
@@ -612,26 +612,26 @@
             <div class="step"><div><h3>Compose in the browser</h3><p>Post or reply text and optional image payload are normalized into BSocial outputs.</p></div></div>
             <div class="step"><div><h3>Sign authorship locally</h3><p><code>aip-signer.ts</code> uses the unlocked owner WIF to produce the AIP signature and signer address. Raw owner keys never need to reach the server.</p></div></div>
             <div class="step"><div><h3>Fund on the server</h3><p><code>POST /api/sign-and-pay</code> validates the payload, appends AIP, gets WOC UTXOs for <code>APP_PAYMENT_KEY</code>, builds and signs the funded transaction.</p></div></div>
-            <div class="step"><div><h3>Broadcast and persist</h3><p>The transaction is broadcast, then <code>/api/posts</code> or <code>/api/replies</code> writes the authenticated user’s row into Supabase.</p></div></div>
-            <div class="step"><div><h3>Distribute through Realtime</h3><p><code>useRealtimeUpdates</code> subscribes to Postgres INSERT events and React Query updates visible feeds and comment state.</p></div></div>
+            <div class="step"><div><h3>Broadcast</h3><p>The transaction is broadcast. bsocial ingests the post or reply; the app does not write a database row.</p></div></div>
+            <div class="step"><div><h3>Show it on the feed</h3><p>The bsocial stream notifies the New feed. React Query refetches the overlay page when a new post arrives.</p></div></div>
           </div>
         </div>
 
         <div class="flow" data-panel="wallet">
-          <div class="flow-summary"><span class="label">Two separate gates</span><h3>Login / wallet</h3><p>A Supabase session authorizes app data. A separately unlocked local wallet authorizes signatures and spends.</p></div>
+          <div class="flow-summary"><span class="label">Two separate gates</span><h3>Login / wallet</h3><p>A signed session cookie authorizes app pages. A separately unlocked local wallet authorizes signatures and spends.</p></div>
           <div class="steps">
-            <div class="step"><div><h3>Authenticate the account</h3><p>Supabase email/password or Google OAuth establishes cookie-backed identity. <code>proxy.ts</code> refreshes sessions and protects wallet, profile, and vault pages.</p></div></div>
+            <div class="step"><div><h3>Authenticate the account</h3><p>The wallet signs a server challenge. The httpOnly <code>vzn_session</code> cookie is the session. <code>proxy.ts</code> protects wallet, profile, and vault pages.</p></div></div>
             <div class="step"><div><h3>Create two keys locally</h3><p>The wallet generates an owner key for authorship/token ownership and a payment key for funding and lock spending.</p></div></div>
-            <div class="step"><div><h3>Connect BRC-100 wallet</h3><p>Keys stay in the wallet substrate. Supabase profiles store only public owner and funding addresses.</p></div></div>
+            <div class="step"><div><h3>Connect BRC-100 wallet</h3><p>Keys stay in the wallet substrate. The cookie stores the public owner address, payment address, and BAP id.</p></div></div>
             <div class="step"><div><h3>Restore session addresses</h3><p>The browser stores owner/funding addresses in <code>sessionStorage</code> for the active tab. Closing the session or logout clears them.</p></div></div>
             <div class="step"><div><h3>Wallet signs on demand</h3><p>AIP, mint funding, and vault unlocks ask the BRC-100 wallet for signatures via createSignature / createAction.</p></div></div>
           </div>
         </div>
 
         <div class="flow" data-panel="unlock">
-          <div class="flow-summary"><span class="label">Chain first, mirror second</span><h3>Vault unlock</h3><p>Unlockability comes from the chain’s block height and output script; the Supabase likes table makes the workflow queryable.</p></div>
+          <div class="flow-summary"><span class="label">Chain first, overlay index second</span><h3>Vault unlock</h3><p>Unlockability comes from the chain’s block height and output script. <code>/api/overlay/vault-locks</code> lists this wallet’s locks from the bsv21 index.</p></div>
           <div class="steps">
-            <div class="step"><div><h3>Load mirrored locks</h3><p><code>GET /api/likes</code> partitions active, unlockable, and spent rows using current block height and <code>unlock_height</code>.</p></div></div>
+            <div class="step"><div><h3>Load indexed locks</h3><p><code>GET /api/overlay/vault-locks</code> partitions this wallet’s locks into active and unlockable using current block height and <code>unlock_height</code>.</p></div></div>
             <div class="step"><div><h3>Resolve source transactions</h3><p><code>unlockCoins.ts</code> batches WOC transaction detail and spent-output checks, rejecting missing, unconfirmed, or already-spent inputs.</p></div></div>
             <div class="step"><div><h3>Build and sign locally</h3><p>The browser spends lock output vout 2 with the payment key, sets locktime to the maximum required height, and calculates a size-based fee.</p></div></div>
             <div class="step"><div><h3>Broadcast</h3><p>The raw unlock transaction is submitted through the broadcast gateway.</p></div></div>
@@ -691,16 +691,11 @@
           <input class="search" id="api-search" type="search" placeholder="Search route or responsibility…" aria-label="Search API routes">
         </div>
         <div class="api-list" id="api-list">
-          <div class="api-row" data-group="app"><span class="method">GET</span><code class="api-path">/api/posts</code><span class="api-desc">List posts, optionally by owner key.</span><span class="api-group">App data</span></div>
-          <div class="api-row" data-group="app"><span class="method post">POST</span><code class="api-path">/api/posts</code><span class="api-desc">Persist an authenticated post after broadcast.</span><span class="api-group">App data</span></div>
-          <div class="api-row" data-group="app"><span class="method">GET</span><code class="api-path">/api/replies</code><span class="api-desc">List replies for a post with profile hydration.</span><span class="api-group">App data</span></div>
-          <div class="api-row" data-group="app"><span class="method post">POST</span><code class="api-path">/api/replies</code><span class="api-desc">Persist an authenticated reply after broadcast.</span><span class="api-group">App data</span></div>
-          <div class="api-row" data-group="app"><span class="method">GET</span><code class="api-path">/api/likes</code><span class="api-desc">Query active, unlockable, spent, or post-specific lock likes.</span><span class="api-group">App data</span></div>
-          <div class="api-row" data-group="app"><span class="method post">POST</span><code class="api-path">/api/likes</code><span class="api-desc">Legacy/basic like mirror insertion.</span><span class="api-group">App data</span></div>
-          <div class="api-row" data-group="app"><span class="method post">POST</span><code class="api-path">/api/likes/submit</code><span class="api-desc">Persist full contract and reward metadata for a successful mint.</span><span class="api-group">App data</span></div>
-          <div class="api-row" data-group="app"><span class="method patch">PATCH</span><code class="api-path">/api/likes/update-spent</code><span class="api-desc">Mark mirrored lock rows spent after unlock.</span><span class="api-group">App data</span></div>
-          <div class="api-row" data-group="app"><span class="method patch">PATCH</span><code class="api-path">/api/likes/delete-stale</code><span class="api-desc">Remove stale lock mirror rows.</span><span class="api-group">App data</span></div>
-          <div class="api-row" data-group="app"><span class="method patch">PATCH</span><code class="api-path">/api/likes/reconcile-unlockable</code><span class="api-desc">Reconcile unlockable rows against chain spend state.</span><span class="api-group">App data</span></div>
+          <div class="api-row" data-group="app"><span class="method post">POST</span><code class="api-path">/api/posts</code><span class="api-desc">Acknowledge a broadcast post. The overlay ingests the transaction.</span><span class="api-group">App data</span></div>
+          <div class="api-row" data-group="app"><span class="method">GET</span><code class="api-path">/api/replies</code><span class="api-desc">List replies for a post from the bsocial overlay.</span><span class="api-group">App data</span></div>
+          <div class="api-row" data-group="app"><span class="method">GET</span><code class="api-path">/api/overlay/lock-likes</code><span class="api-desc">Lock-likes for one or more posts from the bsv21 index.</span><span class="api-group">App data</span></div>
+          <div class="api-row" data-group="app"><span class="method">GET</span><code class="api-path">/api/overlay/vault-locks</code><span class="api-desc">This wallet’s active and unlockable locks.</span><span class="api-group">App data</span></div>
+          <div class="api-row" data-group="app"><span class="method post">POST</span><code class="api-path">/api/likes/submit</code><span class="api-desc">Cache the mint raw tx after the overlay accepts it.</span><span class="api-group">App data</span></div>
           <div class="api-row" data-group="app"><span class="method">GET</span><code class="api-path">/api/profiles/me</code><span class="api-desc">Return the authenticated user’s profile and wallet metadata.</span><span class="api-group">App data</span></div>
           <div class="api-row" data-group="app"><span class="method patch">PATCH</span><code class="api-path">/api/profiles/me</code><span class="api-desc">Update authenticated profile fields and wallet addresses.</span><span class="api-group">App data</span></div>
 
@@ -731,7 +726,7 @@
           <div class="api-row" data-group="market"><span class="method">GET</span><code class="api-path">/api/vzn/utxos</code><span class="api-desc">Return wallet BSV-21 UTXOs for the configured token.</span><span class="api-group">Market</span></div>
           <div class="api-row" data-group="market"><span class="method">GET</span><code class="api-path">/api/vzn/sales</code><span class="api-desc">Return recent token sale history for charting.</span><span class="api-group">Market</span></div>
 
-          <div class="api-row" data-group="auth"><span class="method">GET</span><code class="api-path">/api/auth/callback</code><span class="api-desc">Exchange Supabase auth codes and complete redirects.</span><span class="api-group">Auth / media</span></div>
+          <div class="api-row" data-group="auth"><span class="method">GET</span><code class="api-path">/api/auth/callback</code><span class="api-desc">Legacy callback that redirects to wallet login.</span><span class="api-group">Auth / media</span></div>
           <div class="api-row" data-group="auth"><span class="method">GET</span><code class="api-path">/api/og</code><span class="api-desc">Generate the generic Open Graph image response.</span><span class="api-group">Auth / media</span></div>
           <div class="api-row" data-group="auth"><span class="method">GET</span><code class="api-path">/api/og/[txid]</code><span class="api-desc">Generate transaction-specific Open Graph imagery.</span><span class="api-group">Auth / media</span></div>
         </div>
@@ -741,22 +736,22 @@
         <div class="section-head">
           <div class="section-index">06 / DATA MODEL</div>
           <div>
-            <h2>Queryable mirrors around immutable facts.</h2>
-            <p class="section-intro">The application actively uses four main Supabase tables. Their rows make social and wallet UX fast, while transaction IDs anchor records to the chain. BEEF and raw-transaction caches are in-process, not database tables.</p>
+            <h2>Overlay indexes around immutable facts.</h2>
+            <p class="section-intro">Posts, replies, lock-likes, and names are read from bsocial, bsv21, and 1Sat. The signed session cookie is the only app-held identity. BEEF caches are in-process.</p>
           </div>
         </div>
         <div class="data-layout">
           <div class="tables">
-            <article class="table"><div><h3>profiles</h3><p>Identity, public wallet addresses, and media URLs.</p></div><div class="fields"><code>user_id</code><code>username</code><code>avatar_url</code><code>cover_url</code><code>bap_id</code><code>owner_address</code><code>payment_address</code></div></article>
-            <article class="table"><div><h3>posts</h3><p>Application index of BSocial post transactions.</p></div><div class="fields"><code>txid</code><code>user_id</code><code>content</code><code>has_image</code><code>created_at</code></div></article>
-            <article class="table"><div><h3>replies</h3><p>Application index of reply transactions connected to parent posts.</p></div><div class="fields"><code>txid</code><code>post_txid</code><code>user_id</code><code>content</code><code>has_image</code><code>created_at</code></div></article>
-            <article class="table"><div><h3>likes</h3><p>Mirror of lock-like-mint transactions plus vault lifecycle state.</p></div><div class="fields"><code>txid</code><code>contract_id</code><code>contract_input_txid</code><code>contract_input_vout</code><code>contract_output_vout</code><code>post_txid</code><code>sats_amount</code><code>blocks_locked</code><code>unlock_height</code><code>reward_amount</code><code>is_spent</code><code>spent_txid</code></div></article>
+            <article class="table"><div><h3>vzn_session</h3><p>Signed cookie. Owner address, payment address, and BAP id.</p></div><div class="fields"><code>id</code><code>ownerAddress</code><code>paymentAddress</code><code>bapId</code></div></article>
+            <article class="table"><div><h3>bsocial posts</h3><p>Posts and replies ingested from the chain.</p></div><div class="fields"><code>txid</code><code>content</code><code>address</code><code>app</code><code>height</code></div></article>
+            <article class="table"><div><h3>bsv21 lock-likes</h3><p>Decoded mints: which post was locked, for how many sats, until which height.</p></div><div class="fields"><code>txid</code><code>post_txid</code><code>sats_amount</code><code>unlock_height</code><code>locker_address</code></div></article>
+            <article class="table"><div><h3>1Sat identity</h3><p>Published BAP name, avatar, and cover.</p></div><div class="fields"><code>bapId</code><code>name</code><code>image</code><code>header</code></div></article>
           </div>
           <aside class="source-truth">
             <span class="label">Authority ladder</span>
             <div class="truth-item"><strong>1 · Contract + blockchain</strong><p>Defines supply, locks, spendability, output order, and transaction existence.</p></div>
             <div class="truth-item"><strong>2 · BSV21 overlay</strong><p>Indexes token events and identifies live unspent minter branches.</p></div>
-            <div class="truth-item"><strong>3 · Supabase mirror</strong><p>Provides auth-linked social queries, feed ranking inputs, vault state, and realtime UX.</p></div>
+            <div class="truth-item"><strong>3 · bsocial + 1Sat</strong><p>Posts, replies, and published names. Lock ranking and the vault read the bsv21 index.</p></div>
             <div class="truth-item"><strong>4 · React Query cache</strong><p>Optimizes current-session reads and applies optimistic/realtime updates.</p></div>
             <div class="truth-item"><strong>5 · sessionStorage</strong><p>Holds ephemeral unlocked wallet authority for the active browser session.</p></div>
           </aside>
@@ -773,7 +768,7 @@
         </div>
         <div class="module-grid">
           <div class="module-group"><span class="label">Application frame</span><ul><li><code>app/layout.tsx</code> — provider composition</li><li><code>app/providers.tsx</code> — Query + height state</li><li><code>SharedLayout.tsx</code> — responsive chrome</li><li><code>proxy.ts</code> — session refresh / route guard</li></ul></div>
-          <div class="module-group"><span class="label">Feed + social</span><ul><li><code>Feed.tsx</code> — NEW/TOP orchestration</li><li><code>Post/index.tsx</code> — post composition</li><li><code>PostActions.tsx</code> — social actions</li><li><code>supabase/posts.ts</code> — feed queries</li><li><code>useRealtimeUpdates.ts</code> — inserts</li></ul></div>
+          <div class="module-group"><span class="label">Feed + social</span><ul><li><code>Feed.tsx</code> — NEW/TOP orchestration</li><li><code>Post/index.tsx</code> — post composition</li><li><code>PostActions.tsx</code> — social actions</li><li><code>overlay/main-feed.ts</code> — feed queries</li><li><code>useMinterStream.ts</code> — new mints</li></ul></div>
           <div class="module-group"><span class="label">Wallet + identity</span><ul><li><code>use-wallet.tsx</code> — wallet state/actions</li><li><code>AuthContext.tsx</code> — BRC-100 session identity</li><li><code>brc100/</code> — connect, AIP, funding, baskets</li><li><code>wallet-payment.ts</code> — UTXO selection helpers</li></ul></div>
           <div class="module-group"><span class="label">Contract + mint</span><ul><li><code>LockLikeMintBSV21Parallel.ts</code> — on-chain rules</li><li><code>Post/lockActions.ts</code> — browser mint flow</li><li><code>lock-like-submit.ts</code> — submission</li><li><code>overlay-submit.ts</code> — overlay client</li><li><code>bsv21-minter-pool.ts</code> — candidate rules</li></ul></div>
           <div class="module-group"><span class="label">BEEF + chain</span><ul><li><code>beef-cache.ts</code> — ancestry retrieval</li><li><code>transaction-progress.ts</code> — status model</li><li><code>woc-retry-fetch.ts</code> — resilient WOC reads</li><li><code>block-height-poll.ts</code> — shared tip polling</li><li><code>unlockCoins.ts</code> — vault spends</li></ul></div>
@@ -793,8 +788,8 @@
         </div>
         <div class="boundary-grid">
           <article class="boundary"><span class="zone">Browser trust zone</span><h3>User wallet authority</h3><ul><li>Private keys stay in the BRC-100 wallet substrate.</li><li>Only public addresses are stored in <code>sessionStorage</code> and profiles.</li><li>Signing happens via wallet createSignature / createAction.</li><li class="warning">Wallet custody is outside this app — lost wallet access is not recoverable here.</li></ul></article>
-          <article class="boundary"><span class="zone">Application trust zone</span><h3>Identity and subsidy</h3><ul><li>Supabase cookies identify the app user.</li><li><code>APP_PAYMENT_KEY</code> subsidizes signed posts/replies.</li><li><code>SUPABASE_SERVICE_ROLE_KEY</code> and <code>ARC_API_KEY</code> are server-only.</li><li>API routes validate payloads and mediate external services.</li></ul></article>
-          <article class="boundary"><span class="zone">Consensus trust zone</span><h3>Economic truth</h3><ul><li>Contract code enforces reward, lock, fee, and successor outputs.</li><li>Blockchain determines UTXO existence and spendability.</li><li>Overlay is an index, not consensus.</li><li>Supabase may temporarily diverge and must be reconciled.</li></ul></article>
+          <article class="boundary"><span class="zone">Application trust zone</span><h3>Identity and subsidy</h3><ul><li>The <code>vzn_session</code> cookie identifies the signed-in wallet.</li><li><code>APP_PAYMENT_KEY</code> subsidizes signed posts/replies.</li><li><code>AUTH_SESSION_SECRET</code> and <code>ARC_API_KEY</code> are server-only.</li><li>API routes validate payloads and mediate external services.</li></ul></article>
+          <article class="boundary"><span class="zone">Consensus trust zone</span><h3>Economic truth</h3><ul><li>Contract code enforces reward, lock, fee, and successor outputs.</li><li>Blockchain determines UTXO existence and spendability.</li><li>Overlays are indexes, not consensus.</li><li>A lagging overlay refreshes from the chain; it is not a second ledger.</li></ul></article>
         </div>
       </section>
 
@@ -810,7 +805,7 @@
           <div class="stack">
             <div class="stack-item"><span>01</span><strong>Next.js 16 · React 19</strong><p>App Router, server components, route handlers, dynamic metadata, Suspense, and image optimization.</p></div>
             <div class="stack-item"><span>02</span><strong>SST 4 · OpenNext</strong><p>AWS deployment, streaming Lambda wrapper, production retention/protection, linked public bucket.</p></div>
-            <div class="stack-item"><span>03</span><strong>Supabase</strong><p>Auth, SSR cookie sessions, Postgres, Realtime, and profile media storage.</p></div>
+            <div class="stack-item"><span>03</span><strong>Session cookie</strong><p>HMAC <code>vzn_session</code> from a wallet challenge. No database account.</p></div>
             <div class="stack-item"><span>04</span><strong>BSV service mesh</strong><p>BSV21 overlay, TAAL ARC, WhatsOnChain, Bitails, and GorillaPool ordinal marketplace APIs.</p></div>
           </div>
           <div>
@@ -818,11 +813,11 @@
             <div class="env-grid" style="margin-top:16px">
               <div class="env public"><code>NEXT_PUBLIC_LLM21_ORIGIN_ID</code><small>Token / contract lineage</small></div>
               <div class="env public"><code>NEXT_PUBLIC_APP_NAME</code><small>MAP and BSocial app identifier</small></div>
-              <div class="env public"><code>NEXT_PUBLIC_SUPABASE_URL</code><small>Supabase project endpoint</small></div>
-              <div class="env public"><code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code><small>Browser-safe Supabase key</small></div>
+              <div class="env public"><code>BSOCIAL_OVERLAY_URL</code><small>bsocial overlay for posts and replies</small></div>
+              <div class="env public"><code>OVERLAY_URL</code><small>bsv21 overlay for lock-likes and minters</small></div>
               <div class="env"><code>OVERLAY_URL</code><small>BSV21 overlay base URL</small></div>
               <div class="env"><code>OVERLAY_TOPIC</code><small>Documented template value; runtime topics are derived from origin ID</small></div>
-              <div class="env secret"><code>SUPABASE_SERVICE_ROLE_KEY</code><small>Privileged database access</small></div>
+              <div class="env secret"><code>AUTH_SESSION_SECRET</code><small>HMAC key for the session cookie</small></div>
               <div class="env secret"><code>APP_PAYMENT_KEY</code><small>Server post/reply funding WIF</small></div>
               <div class="env secret"><code>ARC_API_KEY</code><small>TAAL ARC authorization</small></div>
               <div class="env"><code>ANALYZE</code><small>Optional Next bundle analyzer</small></div>
@@ -833,7 +828,7 @@
 
       <section class="closing">
         <blockquote>“The app is a coordinator around an on-chain social primitive.”</blockquote>
-        <p>Read the architecture from the center outward: the contract defines valid economic behavior; browser-held keys express user intent; chain gateways broadcast and index it; Supabase turns those immutable facts into responsive product experiences.</p>
+        <p>Read the architecture from the center outward: the contract defines valid economic behavior; browser-held keys express user intent; chain gateways broadcast it; the overlays turn those facts into feeds, locks, and profiles.</p>
       </section>
     </main>
   </div>

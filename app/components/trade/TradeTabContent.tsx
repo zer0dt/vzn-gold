@@ -303,7 +303,7 @@ export function TradeTabContent({
                 />
               </div>
               <div className="flex items-baseline gap-1.5">
-                <h3 className="font-vzn-headings text-lg font-normal tracking-tight text-foreground group-hover:underline">
+                <h3 className="font-nordwand text-lg font-bold tracking-tight text-foreground group-hover:underline">
                   Vision
                 </h3>
                 <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">({ticker})</span>
@@ -407,7 +407,7 @@ export function TradeTabContent({
                     aria-label="Vision"
                   />
                 </div>
-                <h3 className="font-vzn-headings text-xl font-normal tracking-tight text-foreground mb-2">
+                <h3 className="font-nordwand text-xl font-bold tracking-tight text-foreground mb-2">
                   No Listings Yet
                 </h3>
                 <p className="text-muted-foreground text-sm mb-4 max-w-sm mx-auto">
@@ -564,7 +564,7 @@ export function TradeTabContent({
                     aria-label="Vision"
                   />
                 </div>
-                <h3 className="font-vzn-headings text-xl font-normal tracking-tight text-foreground mb-2">
+                <h3 className="font-nordwand text-xl font-bold tracking-tight text-foreground mb-2">
                   No Sales Yet
                 </h3>
                 <p className="text-muted-foreground text-sm mb-4 max-w-sm mx-auto">
@@ -662,7 +662,7 @@ export function TradeTabContent({
                     aria-label="Vision"
                   />
                 </div>
-                <h3 className="font-vzn-headings text-xl font-normal tracking-tight text-foreground mb-2">
+                <h3 className="font-nordwand text-xl font-bold tracking-tight text-foreground mb-2">
                   No Active Listings
                 </h3>
                 <p className="text-muted-foreground text-sm mb-4 max-w-sm mx-auto">
@@ -814,7 +814,7 @@ export function TradeTabContent({
                     aria-label="Vision"
                   />
                 </div>
-                <h3 className="font-vzn-headings text-xl font-normal tracking-tight mb-2">
+                <h3 className="font-nordwand text-xl font-bold tracking-tight mb-2">
                   No Tokens Available
                 </h3>
                 <p className="text-muted-foreground text-sm">

@@ -25,12 +25,14 @@ import { components as tweetComponents, tweetEmbedClassName } from './embeds/X/t
 import { SafeTweet } from './embeds/X/SafeTweet';
 import { useWallet } from '@/app/hooks/use-wallet';
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { createClient } from '@/utils/supabase/client';
-import type { Post as PostType } from '@/types';
+import type { Post as PostType, Profile } from '@/types';
 import { signContentWithActiveWallet } from '@/app/lib/aip-signer';
 import { feedQueryKeys } from '@/app/lib/query-keys';
-import { createOptimisticPost, prependPostToInfiniteData, type HydratedPost } from '@/app/lib/supabase/posts';
-import { getProfileByUserId } from '@/app/lib/supabase/profiles';
+import {
+  createOptimisticPost,
+  prependPostToInfiniteData,
+  type MainFeedPage,
+} from '@/app/lib/posts';
 import {
   formatImageSize,
   POST_IMAGE_INPUT_ACCEPT,
@@ -153,9 +155,14 @@ export default function PostSheet({
   const { toast } = useToast();
   const { user, isLoading: isAuthLoading } = useAuth();
   const queryClient = useQueryClient();
-  const supabase = createClient();
   
-  const { ownerAddress, calculateUSDValue, isWalletReady } = useWallet();
+  const {
+    ownerAddress,
+    calculateUSDValue,
+    isWalletReady,
+    profileUsername,
+    profileAvatarUrl,
+  } = useWallet();
   const previewContent = useMemo(() => stripEmbeddedUrls(content), [content]);
   const previewLinkUrls = useMemo(
     () => extractGenericLinkUrls(content),
@@ -346,7 +353,7 @@ export default function PostSheet({
   }, [isOpen]);
 
   const handlePost = async () => {
-    // Check Supabase auth status instead of wallet
+    // Wait for the wallet session before posting.
     if (isAuthLoading) {
       // Optionally, show a loading indicator or disable the post button
       // For now, just prevent posting while auth state is loading
@@ -456,9 +463,16 @@ export default function PostSheet({
 
       // *** Optimistic Update: Add post to feed cache immediately ***
       try {
-        const profileData = await getProfileByUserId(supabase, user.id, {
-          fallbackUsername: 'You',
-        });
+        const now = new Date().toISOString()
+        const profileData: Profile = {
+          user_id: user.id,
+          username: profileUsername || user.bapId || null,
+          avatar_url: profileAvatarUrl,
+          cover_url: null,
+          bap_id: user.bapId,
+          created_at: now,
+          updated_at: now,
+        }
         const newPost = createOptimisticPost({
           txid,
           content: finalContent,
@@ -468,7 +482,7 @@ export default function PostSheet({
           app: process.env.NEXT_PUBLIC_APP_NAME || 'VZN.gold',
         });
 
-        queryClient.setQueryData<InfiniteData<HydratedPost[], number>>(
+        queryClient.setQueryData<InfiniteData<MainFeedPage, number>>(
           feedQueryKeys.new(),
           (oldData) => prependPostToInfiniteData(oldData, newPost)
         );
@@ -651,7 +665,7 @@ export default function PostSheet({
                     }, 0);
                   }
                 }}
-                className="min-h-[120px] resize-none relative z-[100] font-sans text-base
+                className="min-h-[120px] resize-none relative z-[100] font-nordwand font-normal text-base
                   rounded-xl border border-border/60 bg-background/60 backdrop-blur
                   focus-visible:border-amber-400/60 focus-visible:ring-2 focus-visible:ring-amber-400/30
                   focus-visible:outline-none focus-visible:ring-offset-0

@@ -4,7 +4,6 @@ import { useState, useEffect, memo, useMemo, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 
 import { useQueryClient } from '@tanstack/react-query'
-import { createClient } from '@/utils/supabase/client'
 
 // Hooks and Libs
 import { useBSVPrice } from '@/app/hooks/use-bsv-price'
@@ -26,6 +25,7 @@ import CommentSheet from '../CommentSheet' // Keep existing import
 import AuthModal from '../layout/AuthModal'
 
 // Utilities
+import { useBapMediaSrc } from '@/app/hooks/use-bap-media-src'
 import { wocAddressUrl } from '@/app/lib/explorer'
 import { appAvatarUrl } from '@/app/lib/overlay/app-avatar'
 import { profilePath } from '@/app/lib/profile-path'
@@ -55,7 +55,6 @@ function loadLockActions() {
  */
 export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDivider = true }: PostProps) {
   const queryClient = useQueryClient()
-  const supabase = createClient()
   const { toast } = useToast()
   const { bsvPrice, isError: isPriceError } = useBSVPrice()
   const walletContext = useWallet()
@@ -153,7 +152,6 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
         blocksToLock,
         post,
         blockHeight,
-        supabase,
         queryClient,
         toast,
         walletContext,
@@ -162,7 +160,7 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
         setProgress,
       });
     },
-    [post, blockHeight, supabase, queryClient, toast, walletContext, user]
+    [post, blockHeight, queryClient, toast, walletContext, user]
   ); 
 
 
@@ -181,9 +179,10 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
     }
   }, [attachedImageUrl]);
 
+  const bapAvatarSrc = useBapMediaSrc(post.profile?.avatar_url)
   // Profile avatar wins; otherwise brand by BSocial app (twetch / treechat) before the default.
-  const brandedAvatar = !post.profile?.avatar_url ? appAvatarUrl(post.app) : null
-  const avatarSrc = post.profile?.avatar_url || brandedAvatar || '/default-avy.png'
+  const brandedAvatar = !bapAvatarSrc ? appAvatarUrl(post.app) : null
+  const avatarSrc = bapAvatarSrc || brandedAvatar || '/default-avy.png'
 
   // --- Render ---
   return (
@@ -196,11 +195,11 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
             not the full post height (flex stretch would steal left-side clicks). */}
         <div 
           className={`flex-shrink-0 self-start${
-            post.user_id || post.author_address || post.wallet_address ? ' cursor-pointer' : ''
+            post.profile?.bap_id || post.user_id || post.author_address || post.wallet_address ? ' cursor-pointer' : ''
           }`}
           onClick={(e) => {
             e.stopPropagation();
-            if (post.user_id) {
+            if (post.profile?.bap_id || post.user_id) {
               const path = profilePath({
                 bap_id: post.profile?.bap_id,
                 username: post.profile?.username,
@@ -221,7 +220,7 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
           }}
         >
           <Avatar className="h-10 w-10 ring-1 ring-border/60 bg-muted hover:ring-2 hover:ring-amber-400/50 transition-all" title={
-            post.user_id
+            post.profile?.bap_id || post.user_id
               ? `View profile: ${post.profile?.username || ''}`
               : post.app?.toLowerCase() === 'twetch'
                 ? 'View on Twetch'
@@ -234,7 +233,7 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
               alt={post.profile?.username || post.app || 'Avatar'}
               className={brandedAvatar ? 'object-cover' : undefined}
             />
-            {!post.profile?.avatar_url && !brandedAvatar && (
+            {!bapAvatarSrc && !brandedAvatar && (
               <AvatarImage
                 src="/default-avy.png"
                 alt="Default Avatar"
@@ -247,13 +246,12 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
 
         {/* Right: Main column */}
         <div className="min-w-0 flex-1">
-          <PostHeader post={post} />
+          <PostHeader post={post} currentBlockHeight={blockHeight} />
           <PostContent post={post} />
           <PostImage post={post} onImageClick={handleImageClick} />
           <PostActions
             post={post}
             replyCount={replyCount}
-            likes={likes}
             blockHeight={blockHeight || 0}
             isAmountAnimating={isAmountAnimating}
             onShowComments={() => setShowCommentSheet(true)}
@@ -269,6 +267,7 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
           onClose={() => setShowCommentSheet(false)}
           postTxid={post.txid}
           ownerUserId={post.user_id ?? ''}
+          ownerBapId={post.profile?.bap_id}
           onReplyAdded={onReplyAdded}
         />
       )}
