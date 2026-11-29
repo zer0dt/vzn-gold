@@ -21,7 +21,6 @@ import { PostImage } from './PostImage'
 import { PostActions } from './PostActions'
 import { LockSheet } from './LockSheet'
 import { ImageFullscreenDialog } from './ImageFullscreenDialog'
-import CommentSheet from '../CommentSheet' // Keep existing import
 import AuthModal from '../layout/AuthModal'
 
 // Utilities
@@ -53,7 +52,7 @@ function loadLockActions() {
  * The main Post component, orchestrating sub-components for header,
  * content, image, actions, and interactive sheets/dialogs.
  */
-export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDivider = true }: PostProps) {
+export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDivider = true, disableCommentSheet = false }: PostProps) {
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const { bsvPrice, isError: isPriceError } = useBSVPrice()
@@ -63,7 +62,6 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
   const router = useRouter()
 
   // State for Sheets/Dialogs visibility
-  const [showCommentSheet, setShowCommentSheet] = useState(false)
   const [isLockSheetOpen, setIsLockSheetOpen] = useState(false)
   const [isLockSheetMounted, setIsLockSheetMounted] = useState(false)
   const [isImageFullscreen, setIsImageFullscreen] = useState(false)
@@ -186,9 +184,9 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
 
   // --- Render ---
   return (
-    <article className="px-4 font-post-sans">
+    <article className="font-post-sans">
       <div
-        className={`relative flex gap-3 pt-3 pb-1 cursor-pointer transition-colors hover:bg-muted/40${showDivider ? ' border-b border-border/60' : ''}`}
+        className={`relative flex gap-3 px-4 pt-3 pb-1 cursor-pointer transition-colors hover:bg-muted/55${showDivider ? ' border-b border-border/60' : ''}`}
         onClick={() => router.push(`/tx/${post.txid}`)}
       >
         {/* Left: Avatar — self-start so the hit target is only the avatar,
@@ -254,24 +252,23 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
             replyCount={replyCount}
             blockHeight={blockHeight || 0}
             isAmountAnimating={isAmountAnimating}
-            onShowComments={() => setShowCommentSheet(true)}
+            onShowComments={() => {
+              if (disableCommentSheet) {
+                const el = document.getElementById('inline-reply-textarea') as HTMLTextAreaElement | null
+                if (el) {
+                  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                  el.focus()
+                }
+                return
+              }
+              router.push(`/tx/${post.txid}`)
+            }}
             onShowLock={() => handleLockSheetOpenChange(true)}
           />
         </div>
       </div>
 
       {/* --- Sheets & Dialogs (Remain outside the flex layout) --- */}
-      {showCommentSheet && (
-        <CommentSheet
-          isOpen={showCommentSheet}
-          onClose={() => setShowCommentSheet(false)}
-          postTxid={post.txid}
-          ownerUserId={post.user_id ?? ''}
-          ownerBapId={post.profile?.bap_id}
-          onReplyAdded={onReplyAdded}
-        />
-      )}
-
       {/* Image Fullscreen Dialog */}
       {isImageFullscreen && (
         <ImageFullscreenDialog

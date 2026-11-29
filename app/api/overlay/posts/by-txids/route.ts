@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server'
 
-import { fetchOverlayPostsByTxids } from '@/app/lib/overlay/bsocial'
+import {
+  fetchOverlayPostsByTxids,
+  resolveUnconfirmedPostHeights,
+} from '@/app/lib/overlay/bsocial'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -22,7 +25,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const posts = await fetchOverlayPostsByTxids(txids)
+    const rawPosts = await fetchOverlayPostsByTxids(txids)
+    const posts = await resolveUnconfirmedPostHeights(rawPosts)
     return NextResponse.json({
       posts: posts.map((post) => ({
         txid: post.txid,

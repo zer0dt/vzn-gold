@@ -20,7 +20,7 @@ export default function WalletTokensTab({
   const ticker = formatTokenTicker(data?.symbol ?? 'VZN')
 
   return (
-    <div className="rounded-2xl border border-border/60 bg-background/60 backdrop-blur p-4 shadow-[0_0_0_1px_rgba(245,158,11,0.08)]">
+    <div className="rounded-2xl border border-border/80 dark:border-border/70 bg-card/95 backdrop-blur p-4 shadow-sm dark:shadow-[0_0_0_1px_rgba(245,158,11,0.08)]">
       <div className="flex items-center justify-between">
         <div
           className="flex items-center space-x-3 group cursor-pointer"

@@ -175,9 +175,29 @@ export function buildMinterTree(
   }
   const normalized = [...normalizedById.values()]
 
-  const root =
+  let root =
     normalized.find((output) => output.id === originId) ??
     normalized.find((output) => `${output.txid}_${output.outputIndex}` === originId)
+
+  // Two-tx BRC-162 deploy: originId is a P2PKH deploy output whose spend tx
+  // launches the first minter contract at vout 0 (no P2PKH address).
+  if (!root) {
+    const deployRow = rows.find((row) => {
+      const op = parseOutpoint(row)
+      return op && `${op.txid}_${op.outputIndex}` === originId
+    })
+    const launchTxid = deployRow
+      ? (txidFromSpend(deployRow.spendTxid) ??
+          txidFromSpend(deployRow.spentTxid) ??
+          txidFromSpend(deployRow.spend) ??
+          txidFromSpend(deployRow.spent))
+      : null
+    if (launchTxid) {
+      root =
+        normalizedById.get(`${launchTxid}_0`) ??
+        normalized.find((output) => output.txid === launchTxid)
+    }
+  }
 
   if (!root) {
     throw new Error(`Genesis minter output ${originId} was not found in overlay history`)

@@ -2,6 +2,7 @@ import {
   fetchOverlayReplies,
   resolveBlockTimes,
   resolveOverlayCreatedAt,
+  resolveUnconfirmedPostHeights,
 } from '@/app/lib/overlay/bsocial'
 import { resolveOverlayPostAuthors } from '@/app/lib/bap/identity'
 
@@ -13,6 +14,7 @@ export type HydratedOverlayReply = {
   content: string
   has_image: boolean
   created_at: string
+  block_height: number | null
   author_address: string | null
   profile: {
     username: string | null
@@ -28,10 +30,12 @@ export async function fetchHydratedOverlayReplies(
   postTxid: string,
   options?: { limit?: number }
 ): Promise<HydratedOverlayReply[]> {
-  const replies = await fetchOverlayReplies({ txid: postTxid, limit: options?.limit })
-  if (replies.length === 0) {
+  const rawReplies = await fetchOverlayReplies({ txid: postTxid, limit: options?.limit })
+  if (rawReplies.length === 0) {
     return []
   }
+
+  const replies = await resolveUnconfirmedPostHeights(rawReplies)
 
   const [authorsByAddress, blockTimes] = await Promise.all([
     resolveOverlayPostAuthors(replies),
@@ -50,6 +54,7 @@ export async function fetchHydratedOverlayReplies(
         content: reply.content,
         has_image: reply.hasImage,
         created_at: resolveOverlayCreatedAt(reply, blockTimes, nowIso),
+        block_height: typeof reply.height === 'number' ? reply.height : null,
         author_address: reply.address || null,
         profile: {
           username: author?.username ?? null,
@@ -58,5 +63,9 @@ export async function fetchHydratedOverlayReplies(
         },
       }
     })
-    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+    .sort((a, b) => {
+      const ha = typeof a.block_height === 'number' && a.block_height > 0 ? a.block_height : Number.MAX_SAFE_INTEGER
+      const hb = typeof b.block_height === 'number' && b.block_height > 0 ? b.block_height : Number.MAX_SAFE_INTEGER
+      return hb - ha || Date.parse(b.created_at) - Date.parse(a.created_at)
+    })
 }

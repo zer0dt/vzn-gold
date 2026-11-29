@@ -18,7 +18,7 @@ import {
   type ProfileFeedPage,
 } from '@/app/lib/posts'
 
-const Post = dynamic<{ post: PostProps['post']; blockHeight: number }>(() => import('./Post/index').then((mod) => mod.Post), {
+const Post = dynamic<{ post: PostProps['post']; blockHeight: number; showDivider?: boolean }>(() => import('./Post/index').then((mod) => mod.Post), {
   loading: () => <PostSkeleton />
 })
 
@@ -450,57 +450,55 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
         </div>
       ) : (
         <>
-          {/* Tabs */}
-          <div className="bg-inherit backdrop-blur supports-[backdrop-filter]:bg-inherit border-b border-border/60">
-            <div className="flex flex-col px-3 py-2 sm:px-4 max-w-2xl mx-auto">
-              <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as FeedType)}>
-                <TabsList className="mx-auto grid w-full max-w-[400px] grid-cols-2 rounded-full border border-border/60 bg-background/60 p-1 backdrop-blur">
-                  <TabsTrigger
-                    value="new"
-                    onClick={handleNewTabClick}
-                    className="relative rounded-full text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground transition-colors data-[state=active]:bg-amber-400/15 data-[state=active]:text-amber-600 data-[state=active]:shadow-none dark:data-[state=active]:text-amber-300"
-                  >
-                    {isShowingNewPosts ? (
-                      <Loader2 className="h-4 w-4 animate-spin mx-auto" />
-                    ) : (
-                      "New"
-                    )}
-                    {!isShowingNewPosts && hasNewPosts && (
-                      <span
-                        title="Show new posts"
-                        className="absolute top-1 right-1 h-2.5 w-2.5 rounded-full bg-amber-400 animate-pulse shadow-[0_0_10px_2px_rgba(245,158,11,0.5)]"
-                        aria-label="Show new posts"
-                      />
-                    )}
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value="top"
-                    className="rounded-full text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground transition-colors data-[state=active]:bg-amber-400/15 data-[state=active]:text-amber-600 data-[state=active]:shadow-none dark:data-[state=active]:text-amber-300"
-                  >
-                    Top
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-            </div>
+          {/* Floating Tabs (matching index feed) */}
+          <div className="py-3 px-3 sm:px-4">
+            <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as FeedType)}>
+              <TabsList className="mx-auto grid w-full max-w-[420px] grid-cols-2 isolate rounded-full border border-border/80 bg-card/95 p-1 shadow-sm backdrop-blur-md dark:border-border/70 dark:shadow-[0_2px_10px_rgba(0,0,0,0.4)]">
+                <TabsTrigger
+                  value="new"
+                  onClick={handleNewTabClick}
+                  className="relative rounded-full text-xs font-medium uppercase text-muted-foreground tracking-[0.12em] transition-[background-color,color,box-shadow] duration-200 ease-out hover:bg-primary/5 hover:text-foreground focus-visible:ring-amber-400/35 data-[state=active]:bg-primary/10 data-[state=active]:text-amber-700 data-[state=active]:shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.28)] dark:data-[state=active]:bg-primary/12 dark:data-[state=active]:text-amber-200"
+                >
+                  {isShowingNewPosts ? (
+                    <Loader2 className="h-4 w-4 animate-spin mx-auto" />
+                  ) : (
+                    "New"
+                  )}
+                  {!isShowingNewPosts && hasNewPosts && (
+                    <span
+                      title="Show new posts"
+                      className="absolute top-1 right-1 h-2.5 w-2.5 rounded-full bg-amber-400 animate-pulse shadow-[0_0_10px_2px_rgba(245,158,11,0.5)]"
+                      aria-label="Show new posts"
+                    />
+                  )}
+                </TabsTrigger>
+                <TabsTrigger
+                  value="top"
+                  className="relative rounded-full text-xs font-medium uppercase text-muted-foreground tracking-[0.12em] transition-[background-color,color,box-shadow] duration-200 ease-out hover:bg-primary/5 hover:text-foreground focus-visible:ring-amber-400/35 data-[state=active]:bg-primary/10 data-[state=active]:text-amber-700 data-[state=active]:shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.28)] dark:data-[state=active]:bg-primary/12 dark:data-[state=active]:text-amber-200"
+                >
+                  Top
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
           </div>
 
-          {/* Posts */}
-          <div className="">
+          {/* Feed Card (hugs content so short lists have no trailing white space) */}
+          <div className="pb-8">
             {/* === Conditional Rendering Logic using status === */}
             {status === 'pending' ? (
               // 1. Initial Load: Show spinner when status is 'pending'
-              <div className="flex flex-col justify-center items-center py-16 gap-3">
+              <div className="flex flex-col justify-center items-center py-12 gap-3 rounded-2xl border border-border/80 dark:border-border/70 bg-card shadow-sm dark:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85)]">
                 <Loader2 className="h-8 w-8 animate-spin text-amber-500 dark:text-amber-400" />
                 <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Loading posts…</p>
               </div>
             ) : status === 'error' ? (
               // 2. Error State: Show an error message
-              <div className="mx-4 mt-4 flex flex-col items-center justify-center py-8 rounded-2xl border border-destructive/30 bg-destructive/5 backdrop-blur text-destructive">
+              <div className="flex flex-col items-center justify-center py-8 rounded-2xl border border-destructive/30 bg-destructive/5 backdrop-blur text-destructive">
                 Error loading posts. Please try again later.
               </div>
             ) : posts?.length === 0 ? (
               // 3. Empty State: Show message only if status is 'success' and no posts
-              <div className="mx-4 mt-4 flex flex-col items-center justify-center py-10 rounded-2xl border border-border/60 bg-background/60 backdrop-blur text-center">
+              <div className="flex flex-col items-center justify-center py-10 rounded-2xl border border-border/80 dark:border-border/70 bg-card shadow-sm dark:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85)] text-center">
                 <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
                   {activeTab === "new" ? "No posts yet" : "No satoshis locked to posts yet"}
                 </div>
@@ -508,9 +506,16 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
             ) : (
               // 4. Posts Exist: Show posts (status === 'success' and posts.length > 0)
               <>
-                {posts?.map((post: HydratedPost) => (
-                  <Post key={post.txid} post={post} blockHeight={currentBlockHeight} />
-                ))}
+                <div className="rounded-2xl border border-border/80 dark:border-border/70 bg-card shadow-sm dark:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85)] overflow-hidden divide-y divide-border">
+                  {posts?.map((post: HydratedPost) => (
+                    <Post
+                      key={post.txid}
+                      post={post}
+                      blockHeight={currentBlockHeight}
+                      showDivider={false}
+                    />
+                  ))}
+                </div>
 
                 <div ref={observerTarget} className="h-4" />
 
@@ -519,8 +524,6 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
                     <Loader2 className="h-4 w-4 animate-spin text-amber-500 dark:text-amber-400" />
                   </div>
                 )}
-
-
               </>
             )}
           </div>

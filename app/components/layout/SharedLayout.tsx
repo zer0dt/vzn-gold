@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
@@ -11,16 +11,27 @@ import SidebarNavigation from "./SidebarNavigation";
 import HeaderActions from "./HeaderActions";
 import FloatingProfileButton from "./FloatingProfileButton";
 import MovableFabShell from "./MovableFabShell";
-import { vznGoldTitleGradientClassName } from "@/app/lib/vznGoldTitleGradient";
+import { VznGoldBarLogo } from "./VznGoldBarLogo";
+import { GoldDripOverlay, type GoldDripHandle } from "./GoldDripOverlay";
 
 // Routes that render edge-to-edge without the app chrome (sidebars / FAB).
 const STANDALONE_ROUTE_PREFIXES = ['/landing', '/tree'];
 
 const SharedLayout = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname();
+  const logoButtonRef = useRef<HTMLButtonElement | null>(null);
+  const goldDripRef = useRef<GoldDripHandle | null>(null);
+  const isHomePage = pathname === '/';
   const isStandalone = STANDALONE_ROUTE_PREFIXES.some((prefix) =>
     pathname === prefix || pathname?.startsWith(`${prefix}/`)
   );
+
+  const handleLogoClick = () => {
+    const rect = logoButtonRef.current?.getBoundingClientRect();
+    if (rect) {
+      goldDripRef.current?.trigger(rect);
+    }
+  };
 
   if (isStandalone) {
     return <>{children}</>;
@@ -34,14 +45,22 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
           {/* Left sidebar - starts below beta banner */}
           <aside className="hidden lg:block w-[275px] min-w-[275px] sticky top-0 self-start h-dvh">
             <div className="h-full px-4 pt-2 pb-4">
-              <div className="sm:px-3 py-0 mt-2 mr-2">
-                <Link href="/" className={`inline-block hover:opacity-80 transition-opacity`}>
-                  <span
-                    className={`text-5xl font-bold font-yeezy ${vznGoldTitleGradientClassName}`}
+              <div className="sm:px-3 py-0 mt-2 mr-2 flex justify-center">
+                {isHomePage ? (
+                  <button
+                    ref={logoButtonRef}
+                    type="button"
+                    onClick={handleLogoClick}
+                    className="inline-block cursor-pointer hover:opacity-90 hover:scale-[1.02] active:scale-[0.99] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 rounded-lg"
+                    aria-label="Drip gold from VZN.gold logo"
                   >
-                    VZN.gold
-                  </span>
-                </Link>
+                    <VznGoldBarLogo className="h-16 w-auto" />
+                  </button>
+                ) : (
+                  <Link href="/" className="inline-block hover:opacity-90 hover:scale-[1.02] transition-all" aria-label="VZN.gold Home">
+                    <VznGoldBarLogo className="h-16 w-auto" />
+                  </Link>
+                )}
               </div>
               <SidebarNavigation />
             </div>
@@ -62,13 +81,15 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
               <NetworkStatsPanel />
             </div>
           </aside>
-        </div>
-      </div>
+        </div >
+      </div >
 
       {/* Mobile FAB — safe-area lift + small drag radius for thumb placement */}
-      <MovableFabShell>
+      < MovableFabShell >
         <FloatingProfileButton />
-      </MovableFabShell>
+      </MovableFabShell >
+
+      <GoldDripOverlay ref={goldDripRef} />
     </>
   );
 };

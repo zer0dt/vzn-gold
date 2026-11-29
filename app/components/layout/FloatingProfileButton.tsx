@@ -24,7 +24,7 @@ import {
 import { formatCompactSupply } from "@/app/lib/formatCompactSupply"
 import { profilePath } from "@/app/lib/profile-path"
 import { formatTokenTicker } from "@/app/lib/formatTokenTicker"
-import { vznGoldTitleGradientClassName } from "@/app/lib/vznGoldTitleGradient"
+import { VznGoldBarLogo } from "@/app/components/layout/VznGoldBarLogo"
 import { useNetworkStats } from "@/app/hooks/use-network-stats"
 import { shouldSuppressFabMenuOpen } from '@/app/components/layout/fab-drag-gate'
 
@@ -192,11 +192,7 @@ export default function FloatingProfileButton() {
                 className="my-4 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 aria-label="Go to landing page"
               >
-                <span
-                  className={`text-xl font-bold font-yeezy ${vznGoldTitleGradientClassName}`}
-                >
-                  VZN.gold
-                </span>
+                <VznGoldBarLogo className="h-8 w-auto" />
               </button>
             </div>
             <div className="mx-2 border-t border-border/60" />
@@ -330,7 +326,7 @@ export default function FloatingProfileButton() {
               }}
             >
               <div className="mr-2 flex h-4 w-4 items-center justify-center">
-                 <ModeToggle ref={modeToggleRef} />
+                 <ModeToggle ref={modeToggleRef} variant="ghost" />
               </div>
               <span className="text-sm font-sans">Toggle</span>
             </DropdownMenuItem>

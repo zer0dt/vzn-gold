@@ -3,7 +3,7 @@
 import { useState, useRef } from "react"
 import { Wallet as WalletIcon, Loader2, Trophy } from "lucide-react"
 import { Button } from "@/app/components/ui/button"
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import Link from "next/link"
 import PostSheet from "@/app/components/PostSheet"
@@ -17,7 +17,7 @@ const ProfileBadge = dynamic(() => import("./ProfileBadge"), {
   loading: () => (
     <div className="px-3 py-2 mb-4">
       <div className="flex justify-center mb-1">
-        <div className="inline-flex items-center gap-3 rounded-full border-2 border-amber-400 px-3 py-1.5 animate-pulse">
+        <div className="inline-flex items-center gap-3 rounded-full border border-border/80 dark:border-border/70 bg-card px-3 py-1.5 shadow-sm dark:shadow-none animate-pulse">
           <div className="flex items-center gap-2">
             <div className="w-10 h-10 rounded-full bg-muted" />
             <div className="w-20 h-4 rounded bg-muted" />
@@ -47,6 +47,9 @@ export default function SidebarNavigation() {
   const postButtonRef = useRef<HTMLButtonElement>(null);
 
   const router = useRouter()
+  const pathname = usePathname()
+  const isBasketActive = pathname === '/basket' || pathname?.startsWith('/vault')
+  const isLeaderboardActive = pathname === '/leaderboard'
 
   let badgeColor = '';
   if (!isAuthLoading && user && !isFetchingProfile) { // Ensure user is logged in and profile is loaded
@@ -94,7 +97,11 @@ export default function SidebarNavigation() {
         {!isAuthLoading && user && (
           <Button
             variant="ghost"
-            className="w-full justify-start group relative"
+            className={`w-full justify-start group relative rounded-full transition-colors ${
+              isBasketActive
+                ? 'bg-card border border-border/80 dark:border-border/70 shadow-sm dark:shadow-none text-foreground font-semibold hover:bg-card'
+                : 'border border-transparent hover:bg-card/60'
+            }`}
             onClick={() => router.push('/basket')}
           >
             {/* Icon Wrapper for Badge Positioning */} 
@@ -103,7 +110,7 @@ export default function SidebarNavigation() {
                 <Loader2 className="h-5 w-5 animate-spin" />
               ) : (
                 <>
-                  <WalletIcon className="h-5 w-5" />
+                  <WalletIcon className={`h-5 w-5 ${isBasketActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
                   {/* Notification Badge */} 
                   {badgeColor && (
                     <span 
@@ -121,10 +128,14 @@ export default function SidebarNavigation() {
         {/* Leaderboard Button - Always visible */}
         <Button
           variant="ghost"
-          className="w-full justify-start group"
+          className={`w-full justify-start group rounded-full transition-colors ${
+            isLeaderboardActive
+              ? 'bg-card border border-border/80 dark:border-border/70 shadow-sm dark:shadow-none text-foreground font-semibold hover:bg-card'
+              : 'border border-transparent hover:bg-card/60'
+          }`}
           onClick={() => router.push('/leaderboard')}
         >
-          <Trophy className="mr-3 h-5 w-5" />
+          <Trophy className={`mr-3 h-5 w-5 ${isLeaderboardActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
           <span className="text-base font-sans">Leaderboard</span>
         </Button>
 
@@ -168,11 +179,12 @@ export default function SidebarNavigation() {
                   });
                 }
               }}
-              className={`w-fit min-w-[160px] mx-auto rounded-full py-3 bg-inherit text-base font-semibold font-sans flex items-center justify-center 
-                          border-2 border-amber-400 focus:border-amber-400
+              className={`w-fit min-w-[160px] mx-auto rounded-full py-3 bg-card hover:bg-card/85 text-base font-semibold font-sans flex items-center justify-center 
+                          border border-border/80 dark:border-border/70 shadow-sm dark:shadow-none
+                          hover:border-amber-500/60 focus:border-amber-400
                           focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0
-                          transition-colors duration-200 ease-in-out animate-pulse-orange 
-                          text-foreground` // Ensure text color matches login button
+                          transition-colors duration-200 ease-in-out
+                          text-foreground`
                         }
             >
               Post

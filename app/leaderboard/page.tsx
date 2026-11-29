@@ -8,7 +8,7 @@ const LeaderboardList = nextDynamic(() => import('./LeaderboardList'), {
   ssr: true,
   loading: () => <div className="space-y-3">
     {[...Array(5)].map((_, i) => (
-      <div key={i} className="flex items-center gap-4 p-4 rounded-2xl border border-border/60 bg-background/60 backdrop-blur">
+      <div key={i} className="flex items-center gap-4 p-4 rounded-2xl border border-border/80 dark:border-border/70 bg-card/95 backdrop-blur">
         <div className="h-12 w-12 rounded-full bg-gradient-to-r from-foreground/[0.05] via-foreground/[0.12] to-foreground/[0.05] animate-gradient-x" />
         <div className="flex-1 space-y-2">
           <div className="h-4 w-3/4 rounded-full bg-gradient-to-r from-foreground/[0.05] via-foreground/[0.12] to-foreground/[0.05] animate-gradient-x" />

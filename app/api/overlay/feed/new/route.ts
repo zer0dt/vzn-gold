@@ -21,7 +21,7 @@ export async function GET(request: Request) {
       offset,
       app,
     })
-    const posts = await hydrateOverlayFeed(batch, null)
+    const posts = await hydrateOverlayFeed(batch, null, { sortByRecency: true })
     const overlayExhausted = batch.length < limit
 
     return NextResponse.json({

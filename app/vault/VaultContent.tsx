@@ -797,10 +797,10 @@ export default function VaultContent({
           <div
             onClick={() => setActiveView("locked")}
             className={cn(
-              "p-1.5 sm:p-4 border rounded-2xl cursor-pointer transition-all duration-300 min-h-[80px] sm:min-h-[120px] flex flex-col backdrop-blur",
+              "p-1.5 sm:p-4 border rounded-2xl cursor-pointer transition-all duration-300 min-h-[80px] sm:min-h-[120px] flex flex-col backdrop-blur bg-card/95",
               activeView === "locked"
-                ? "border-border/80 bg-muted/60 shadow-[0_0_0_1px_rgba(245,158,11,0.12),0_10px_30px_-20px_rgba(0,0,0,0.45)]"
-                : "border-border/60 bg-background/50 hover:border-border hover:bg-muted/40",
+                ? "border-amber-400/50 shadow-[0_0_0_1px_rgba(245,158,11,0.16),0_10px_30px_-20px_rgba(0,0,0,0.35)]"
+                : "border-border/80 dark:border-border/70 shadow-sm dark:shadow-none hover:border-amber-400/40 hover:bg-card",
             )}
           >
             <div className="flex-1 space-y-0.5 sm:space-y-1">
@@ -826,12 +826,12 @@ export default function VaultContent({
               }
             }}
             className={cn(
-              "p-1.5 sm:p-4 border rounded-2xl cursor-pointer transition-all duration-300 min-h-[80px] sm:min-h-[120px] flex flex-col backdrop-blur",
+              "p-1.5 sm:p-4 border rounded-2xl cursor-pointer transition-all duration-300 min-h-[80px] sm:min-h-[120px] flex flex-col backdrop-blur bg-card/95",
               activeView === "unlockable"
                 ? "border-amber-400/60 bg-gradient-to-b from-amber-400/[0.12] to-amber-400/[0.02] shadow-[0_0_0_1px_rgba(245,158,11,0.3),0_18px_45px_-20px_rgba(245,158,11,0.45)]"
                 : unlockableSats > 0
-                  ? "border-amber-400/30 hover:border-amber-400/60 hover:bg-amber-400/5"
-                  : "border-border/60 bg-background/50 hover:border-border hover:bg-muted/40",
+                  ? "border-amber-400/40 shadow-sm dark:shadow-none hover:border-amber-400/60 hover:bg-card"
+                  : "border-border/80 dark:border-border/70 shadow-sm dark:shadow-none hover:border-amber-400/40 hover:bg-card",
             )}
           >
             <div className="flex-1 space-y-0.5 sm:space-y-1">
@@ -840,7 +840,7 @@ export default function VaultContent({
               </div>
               <div className={cn(
                 "text-sm sm:text-2xl font-bold font-mono tabular-nums",
-                unlockableSats > 0 ? "text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]" : "",
+                unlockableSats > 0 ? "text-transparent bg-clip-text bg-gradient-to-r from-[#B45309] via-[#D97706] to-[#B45309] dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#FBBF24]" : "",
               )}>
                 {formatSatsAbbreviated(unlockableSats)} sats
               </div>
@@ -877,7 +877,7 @@ export default function VaultContent({
 
         {/* Table Content */}
         <div
-          className="w-full rounded-xl border border-border/60 overflow-hidden bg-background/40 backdrop-blur"
+          className="w-full rounded-2xl border border-border/80 dark:border-border/70 overflow-hidden bg-card/95 backdrop-blur shadow-sm dark:shadow-none"
           style={{ height: VAULT_TABLE_HEIGHT_PX }}
         >
           <div className="h-full overflow-y-auto overflow-x-hidden">
@@ -900,7 +900,7 @@ export default function VaultContent({
                     unlockableLimit,
                   )}
                   {unlockableLikes.length > unlockableLimit && (
-                    <div className="p-2 sm:p-4 border-t border-border/60 bg-background/40 backdrop-blur">
+                    <div className="p-2 sm:p-4 border-t border-border/80 dark:border-border/70 bg-card/95 backdrop-blur">
                       <Button
                         variant="outline"
                         onClick={() =>
@@ -908,7 +908,7 @@ export default function VaultContent({
                             (prev) => prev + VAULT_TABLE_VISIBLE_ROWS,
                           )
                         }
-                        className="w-full rounded-full border-border/70 bg-background/60 backdrop-blur text-xs sm:text-sm hover:border-amber-400/60 hover:bg-amber-400/10 hover:text-amber-600 dark:hover:text-amber-300"
+                        className="w-full rounded-full border-border/80 dark:border-border/70 bg-card/95 backdrop-blur text-xs sm:text-sm hover:border-amber-400/60 hover:bg-amber-400/10 hover:text-amber-600 dark:hover:text-amber-300"
                       >
                         Show More ({unlockableLikes.length - unlockableLimit}{" "}
                         remaining)

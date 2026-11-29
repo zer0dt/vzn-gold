@@ -72,7 +72,7 @@ export default function ProfileBadge({
     <div className="px-3 py-2 mb-4">
       <div className="flex justify-center mb-1">
         {isFetchingProfile ? (
-          <div className="inline-flex items-center gap-3 rounded-full border-2 border-amber-400 px-3 py-1.5 animate-pulse">
+          <div className="inline-flex items-center gap-3 rounded-full border border-border/80 dark:border-border/70 bg-card px-3 py-1.5 shadow-sm dark:shadow-none animate-pulse">
             <div className="flex items-center gap-2">
               <div className="w-10 h-10 rounded-full bg-muted" />
               <div className="w-20 h-4 rounded bg-muted" />
@@ -82,7 +82,7 @@ export default function ProfileBadge({
         ) : (
           <button
             type="button"
-            className="inline-flex items-center gap-2.5 rounded-full border-2 border-amber-400 px-3 py-1.5 cursor-pointer transition-colors hover:bg-amber-400/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
+            className="inline-flex items-center gap-2.5 rounded-full border border-border/80 dark:border-border/70 bg-card px-3 py-1.5 shadow-sm dark:shadow-none cursor-pointer transition-colors hover:border-amber-500/60 hover:bg-card/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
             onClick={onNavigateProfile}
             title={fullLabel}
           >
@@ -110,7 +110,7 @@ export default function ProfileBadge({
                 />
               )}
             </div>
-            <span className="font-nordwand text-sm font-bold tracking-tight whitespace-nowrap">
+            <span className="font-nordwand text-base font-bold tracking-tight whitespace-nowrap">
               {label}
             </span>
             <Image

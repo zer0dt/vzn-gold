@@ -61,7 +61,9 @@ async function unpublishedProfilePage(params: {
     avatar_url: null,
     cover_url: null,
   }
-  const data = await hydrateOverlayFeed(kept.slice(0, params.limit), author)
+  const data = await hydrateOverlayFeed(kept.slice(0, params.limit), author, {
+    sortByRecency: true,
+  })
   return {
     data,
     nextPage: overlayExhausted ? null : cursor,
@@ -118,7 +120,9 @@ export async function fetchBapOverlayProfilePage(params: {
     if (kept.length >= limit) break
   }
 
-  const data = await hydrateOverlayFeed(kept.slice(0, limit), author)
+  const data = await hydrateOverlayFeed(kept.slice(0, limit), author, {
+    sortByRecency: true,
+  })
   return {
     data,
     nextPage: overlayExhausted ? null : overlayOffset,

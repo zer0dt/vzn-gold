@@ -61,7 +61,7 @@ function NetworkStatsPanelContent() {
   return (
     <div className="sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto pb-12">
       {/* Network info section - Enhanced card design */}
-      <div className="rounded-2xl border border-border/60 bg-background/60 backdrop-blur overflow-hidden shadow-[0_0_0_1px_rgba(245,158,11,0.06)] hover:shadow-[0_0_0_1px_rgba(245,158,11,0.12),0_18px_40px_-24px_rgba(245,158,11,0.2)] transition-all duration-300">
+      <div className="rounded-2xl border border-border/80 bg-card/95 backdrop-blur overflow-hidden shadow-[0_1px_2px_rgba(20,16,12,0.04),0_0_0_1px_rgba(245,158,11,0.08)] dark:border-border/70 dark:bg-card/95 dark:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85),0_0_0_1px_rgba(245,158,11,0.08)] hover:shadow-[0_0_0_1px_rgba(245,158,11,0.16),0_18px_40px_-24px_rgba(245,158,11,0.2)] transition-all duration-300">
 
         <div className="grid grid-cols-2 gap-0.5 p-0.5">
           {/* Block Height */}

@@ -23,7 +23,7 @@ export default function LeaderboardList({
 }: LeaderboardListProps) {
   if (!rankedProfiles || rankedProfiles.length === 0) {
     return (
-      <div className="rounded-2xl border border-border/60 bg-background/60 backdrop-blur p-8 text-center text-muted-foreground">
+      <div className="rounded-2xl border border-border/80 dark:border-border/70 bg-card/95 backdrop-blur p-8 text-center text-muted-foreground shadow-sm dark:shadow-none">
         No active lockers found yet
       </div>
     );
@@ -49,7 +49,7 @@ export default function LeaderboardList({
             rel={bapHref ? undefined : "noopener noreferrer"}
             className="block"
           >
-            <div className="group flex items-center gap-4 p-4 rounded-2xl border border-border/60 bg-background/60 backdrop-blur hover:border-amber-400/40 hover:bg-amber-400/[0.04] transition-colors">
+            <div className="group flex items-center gap-4 p-4 rounded-2xl border border-border/80 dark:border-border/70 bg-card/95 backdrop-blur shadow-sm dark:shadow-none hover:border-amber-400/50 hover:bg-card transition-colors">
               <div className="relative">
                 <Avatar className="h-12 w-12 ring-1 ring-border/60 group-hover:ring-amber-400/50 transition-all">
                   <AvatarImage
@@ -92,7 +92,7 @@ export default function LeaderboardList({
                   <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                     Sats
                   </div>
-                  <div className="text-sm font-medium font-mono tabular-nums text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">
+                  <div className="text-sm font-medium font-mono tabular-nums text-foreground">
                     {formatSatsAbbreviated(profile.totalLockedSats)}
                   </div>
                 </div>

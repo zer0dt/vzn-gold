@@ -119,7 +119,7 @@ export default async function RootLayout({
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${spaceGrotesk.variable} ${ibmPlexMono.variable} ${bitcountPropSingle.variable} ${yeezyFont.variable} ${vznHeadingsFont.variable}`}
     >
-      <body className="antialiased bg-background">
+      <body className="dark:antialiased bg-background">
         <Providers>
           <ThemeProvider
             attribute="class"

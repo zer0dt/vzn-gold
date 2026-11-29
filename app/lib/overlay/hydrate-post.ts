@@ -8,6 +8,7 @@ import {
   fetchOverlayPostsByTxids,
   resolveBlockTimes,
   resolveOverlayCreatedAt,
+  resolveUnconfirmedPostHeights,
   type OverlayFeedPost,
 } from '@/app/lib/overlay/bsocial'
 import { normalizePostRow, type HydratedPost } from '@/app/lib/posts'
@@ -69,20 +70,45 @@ export async function applyBapAuthorToPost(post: HydratedPost): Promise<Hydrated
   return { ...post, profile, profiles: profile }
 }
 
+/**
+ * Sort overlay posts newest-first after unconfirmed heights have been resolved:
+ * truly unconfirmed (`height <= 0`) posts stay on top, followed by confirmed posts
+ * ordered by descending block height and timestamp.
+ */
+export function sortOverlayPostsByRecency(posts: OverlayFeedPost[]): OverlayFeedPost[] {
+  return [...posts].sort((a, b) => {
+    const aUnconfirmed = !a.height || a.height <= 0
+    const bUnconfirmed = !b.height || b.height <= 0
+    if (aUnconfirmed !== bUnconfirmed) {
+      return aUnconfirmed ? -1 : 1
+    }
+    if (!aUnconfirmed && a.height !== b.height) {
+      return b.height - a.height
+    }
+    return (b.timestamp ?? 0) - (a.timestamp ?? 0)
+  })
+}
+
 export async function hydrateOverlayFeed(
   posts: OverlayFeedPost[],
-  author: BapAuthor | null
+  author: BapAuthor | null,
+  options?: { sortByRecency?: boolean }
 ): Promise<HydratedPost[]> {
   if (posts.length === 0) return []
 
+  const resolvedPosts = await resolveUnconfirmedPostHeights(posts)
+  const orderedPosts = options?.sortByRecency
+    ? sortOverlayPostsByRecency(resolvedPosts)
+    : resolvedPosts
+
   const needAuthors = !author
   const authors = needAuthors
-    ? await resolveOverlayPostAuthors(posts)
+    ? await resolveOverlayPostAuthors(orderedPosts)
     : new Map<string, BapAuthor>()
 
-  const blockTimes = await resolveBlockTimes(posts.map((post) => post.height))
+  const blockTimes = await resolveBlockTimes(orderedPosts.map((post) => post.height))
   const nowIso = new Date().toISOString()
-  return posts.map((post) =>
+  return orderedPosts.map((post) =>
     overlayPostToHydrated(
       post,
       author ?? (post.address ? authors.get(post.address) ?? null : null),
@@ -95,8 +121,10 @@ export async function fetchHydratedOverlayPostByTxid(
   txid: string
 ): Promise<HydratedPost | null> {
   const posts = await fetchOverlayPostsByTxids([txid])
-  const overlay = posts.find((post) => post.txid === txid) ?? posts[0]
-  if (!overlay) return null
+  const rawOverlay = posts.find((post) => post.txid === txid) ?? posts[0]
+  if (!rawOverlay) return null
+
+  const [overlay] = await resolveUnconfirmedPostHeights([rawOverlay])
 
   const [authors, blockTimes] = await Promise.all([
     overlay.address

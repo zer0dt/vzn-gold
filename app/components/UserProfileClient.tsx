@@ -84,28 +84,29 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
         </div>
       </div>
 
-      {/* Cover Image */}
-      <div className="max-w-2xl mx-auto px-4">
-        <div
-          className={`relative w-full h-48 rounded-2xl overflow-hidden border border-border/60 backdrop-blur shadow-[0_0_0_1px_rgba(245,158,11,0.06)] ${coverUrl ? 'cursor-pointer' : ''}`}
-          style={coverUrl ? {
-            backgroundImage: `url(${coverUrl})`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center'
-          } : {
-            background: 'linear-gradient(135deg, rgba(245,158,11,0.18) 0%, rgba(245,158,11,0.06) 50%, rgba(245,158,11,0.02) 100%)'
-          }}
-          onClick={() => openModal(coverUrl)}
-        />
-      </div>
+      {/* Separate Profile Info Card */}
+      <div className="max-w-2xl mx-auto rounded-2xl border border-border/80 dark:border-border/70 bg-card shadow-sm dark:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85)] overflow-hidden pt-4 pb-3">
+        {/* Cover Image */}
+        <div className="px-4">
+          <div
+            className={`relative w-full h-48 rounded-2xl overflow-hidden border border-border/60 backdrop-blur shadow-[0_0_0_1px_rgba(245,158,11,0.06)] ${coverUrl ? 'cursor-pointer' : ''}`}
+            style={coverUrl ? {
+              backgroundImage: `url(${coverUrl})`,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center'
+            } : {
+              background: 'linear-gradient(135deg, rgba(245,158,11,0.18) 0%, rgba(245,158,11,0.06) 50%, rgba(245,158,11,0.02) 100%)'
+            }}
+            onClick={() => openModal(coverUrl)}
+          />
+        </div>
 
-      {/* Profile section */}
-      <div className="max-w-2xl mx-auto">
+        {/* Profile section */}
         <div className="px-6 sm:px-6">
           <div className="relative -mt-16">
              {/* Wrap Avatar interaction */}
              <div className="cursor-pointer inline-block group" onClick={() => openModal(avatarUrl)}>
-               <Avatar className="h-32 w-32 ring-4 ring-background bg-muted shadow-[0_12px_32px_-12px_rgba(245,158,11,0.35)] transition-transform group-hover:scale-[1.02]">
+               <Avatar className="h-32 w-32 ring-4 ring-card bg-muted shadow-[0_12px_32px_-12px_rgba(245,158,11,0.35)] transition-transform group-hover:scale-[1.02]">
                  {avatarUrl ? (
                    <AvatarImage src={avatarUrl} alt={profile.username || 'User Avatar'} />
                  ) : (
@@ -157,8 +158,10 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
             </div>
           </div>
         </div>
+      </div>
 
-        {/* ProfileFeed might need profile data too */}
+      {/* Floating Tabs + Rounded-top Feed */}
+      <div className="max-w-2xl mx-auto">
         <ProfileFeed profile={profile} />
       </div>
 

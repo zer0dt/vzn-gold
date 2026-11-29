@@ -96,6 +96,7 @@ type Brc162TokenState = {
   config: ContractConfig
   remainingAmt: string
   totalRaw?: string
+  sym?: string
 }
 
 /**
@@ -123,9 +124,12 @@ async function readBrc162TokenState(
   })
 
   let totalRaw: string | undefined
+  let sym: string | undefined
   try {
     const deployTx = Transaction.fromHex(await getRawTransactionHexForTxid(originTxid))
-    totalRaw = decodeBrc162(deployTx.outputs[0]?.lockingScript.toHex() ?? '')?.amt
+    const decodedDeploy = decodeBrc162(deployTx.outputs[0]?.lockingScript.toHex() ?? '')
+    totalRaw = decodedDeploy?.amt
+    sym = decodedDeploy?.sym
   } catch {
     totalRaw = undefined
   }
@@ -139,6 +143,7 @@ async function readBrc162TokenState(
     },
     remainingAmt: minter.supply.toString(),
     totalRaw,
+    sym,
   }
 }
 
@@ -192,6 +197,7 @@ export async function GET() {
         contractConfig = brc162.config
         remainingAmt = brc162.remainingAmt
         brc162Total = brc162.totalRaw
+        if (brc162.sym && !tokenInfo?.sym) remainingSym = brc162.sym
       } else {
         const bsv21Data = await fetchBsv21Data(originId, latestContractTip.txid)
         if (bsv21Data) {

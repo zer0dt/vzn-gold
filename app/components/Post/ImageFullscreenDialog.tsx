@@ -9,12 +9,13 @@ type ImageFullscreenDialogProps = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   imageUrl: string | null; // Pass the determined media URL
+  imageClassName?: string;
 };
 
 /**
  * A dialog component to display an image (or video) in fullscreen mode.
  */
-export const ImageFullscreenDialog = ({ isOpen, onOpenChange, imageUrl }: ImageFullscreenDialogProps) => {
+export const ImageFullscreenDialog = ({ isOpen, onOpenChange, imageUrl, imageClassName }: ImageFullscreenDialogProps) => {
   const [mediaKind, setMediaKind] = useState<PostMediaKind>('image');
 
   useEffect(() => {
@@ -68,7 +69,7 @@ export const ImageFullscreenDialog = ({ isOpen, onOpenChange, imageUrl }: ImageF
               alt="Full screen post attachment"
               width={1920}
               height={1080}
-              className="w-auto h-auto max-w-[95vw] max-h-[95vh] object-contain select-none"
+              className={imageClassName ?? "w-auto h-auto max-w-[95vw] max-h-[95vh] object-contain select-none"}
               unoptimized
               priority
               onClick={stopPropagation}

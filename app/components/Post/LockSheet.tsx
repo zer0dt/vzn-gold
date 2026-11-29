@@ -1,7 +1,13 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Check, Lock, Loader2, LogIn } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/app/components/ui/sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/app/components/ui/dialog";
 import { ThinkingOrb } from "thinking-orbs";
 import { useToast } from "@/app/hooks/use-toast";
 import { useAuth } from "@/app/contexts/AuthContext";
@@ -48,7 +54,7 @@ function ContractValueSpinner({ label }: { label: string }) {
 }
 
 /**
- * A sheet component for users to input and confirm locking satoshis to a post.
+ * A modal dialog component for users to confirm locking satoshis to a post.
  */
 export const LockSheet = ({
   isOpen,
@@ -128,7 +134,7 @@ export const LockSheet = ({
   };
 
   const handleCancel = () => {
-     handleOpenChange(false);
+    handleOpenChange(false);
   }
 
   const isBroadcasting = isLocking && progress >= 80 && progress < 95;
@@ -190,11 +196,8 @@ export const LockSheet = ({
     isNetworkStatsLoading;
 
   return (
-    <Sheet open={isOpen} onOpenChange={handleOpenChange}>
-      <SheetContent
-        side="bottom"
-        className="z-[200] mx-auto w-full overflow-hidden rounded-t-2xl border-t border-border/60 bg-background/95 px-6 pt-6 shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_-20px_50px_-20px_rgba(0,0,0,0.55)] backdrop-blur-xl md:w-1/3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px)+3.5rem)] md:pb-6"
-      >
+    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
+      <DialogContent className="z-[200] gap-0 w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-2xl border border-border/60 bg-background/95 p-6 shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/60 to-transparent"
@@ -204,11 +207,14 @@ export const LockSheet = ({
           className="pointer-events-none absolute -top-24 left-1/2 h-48 w-48 -translate-x-1/2 rounded-full bg-amber-400/15 blur-3xl"
         />
 
-        <SheetHeader className="relative">
-          <SheetTitle className="font-nordwand text-2xl font-bold tracking-tight sm:text-3xl">
-            Lock, like, <span className={GOLD_TEXT}>mint</span>
-          </SheetTitle>
-        </SheetHeader>
+        <DialogHeader className="relative text-left">
+          <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight sm:text-3xl">
+            Lock Like <span>Mint</span>
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            Confirm locking satoshis to mint tokens for this post.
+          </DialogDescription>
+        </DialogHeader>
 
         {!user ? (
           <div className="relative mt-6 font-post-sans">
@@ -411,6 +417,7 @@ export const LockSheet = ({
                   <button
                     type="button"
                     onClick={handleCancel}
+                    autoFocus
                     className={GHOST_PILL}
                   >
                     Cancel
@@ -438,7 +445,7 @@ export const LockSheet = ({
             </AnimatePresence>
           </div>
         )}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 };

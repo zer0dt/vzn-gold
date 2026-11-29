@@ -13,6 +13,10 @@ export type Brc162Output = {
   /** Display `txid_vout`; null on the deploy output itself. */
   tokenId: string | null
   amt: string
+  /** Token symbol from deploy CBOR payload, if present. */
+  sym?: string
+  /** Token decimals from deploy CBOR payload, if present. */
+  dec?: number
   /** Lock after the prefix (e.g. the reward's P2PKH), lowercase hex. */
   restHex: string
 }
@@ -54,6 +58,67 @@ function wireToTokenId(wire: string): string {
   return `${txid}_${vout}`
 }
 
+function decodeCborDeployMeta(hex: string): { sym?: string; dec?: number } {
+  if (!hex || hex.length % 2 !== 0) return {}
+  const buf = new Uint8Array(hex.length / 2)
+  for (let i = 0; i < buf.length; i++) buf[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+  let pos = 0
+  const td = new TextDecoder()
+  const readArg = (addl: number): number => {
+    if (addl < 24) return addl
+    if (addl === 24) return buf[pos++]
+    if (addl === 25) {
+      const v = (buf[pos] << 8) | buf[pos + 1]
+      pos += 2
+      return v
+    }
+    if (addl === 26) {
+      const v = ((buf[pos] << 24) | (buf[pos + 1] << 16) | (buf[pos + 2] << 8) | buf[pos + 3]) >>> 0
+      pos += 4
+      return v
+    }
+    throw new Error('unsupported cbor')
+  }
+  const readVal = (): unknown => {
+    if (pos >= buf.length) throw new Error('eof')
+    const ib = buf[pos++]
+    const major = ib >> 5
+    const addl = ib & 0x1f
+    const n = readArg(addl)
+    if (major === 0) return n
+    if (major === 2) {
+      const out = buf.slice(pos, pos + n)
+      pos += n
+      return out
+    }
+    if (major === 3) {
+      const out = td.decode(buf.slice(pos, pos + n))
+      pos += n
+      return out
+    }
+    if (major === 5) {
+      const obj: Record<string, unknown> = {}
+      for (let i = 0; i < n; i++) {
+        const k = readVal()
+        const v = readVal()
+        if (typeof k === 'string') obj[k] = v
+      }
+      return obj
+    }
+    return undefined
+  }
+  try {
+    const val = readVal()
+    if (!val || typeof val !== 'object' || Array.isArray(val)) return {}
+    const m = val as Record<string, unknown>
+    const sym = typeof m.sym === 'string' && m.sym.trim() ? m.sym.trim() : undefined
+    const dec = typeof m.dec === 'number' && Number.isInteger(m.dec) && m.dec >= 0 && m.dec <= 18 ? m.dec : undefined
+    return { ...(sym ? { sym } : {}), ...(dec !== undefined ? { dec } : {}) }
+  } catch {
+    return {}
+  }
+}
+
 /** Decode a BRC-162 value or deploy output; null for anything else (incl. authority). */
 export function decodeBrc162(scriptHex: string): Brc162Output | null {
   const hex = scriptHex.toLowerCase()
@@ -70,9 +135,11 @@ export function decodeBrc162(scriptHex: string): Brc162Output | null {
   if (amount <= BigInt(0)) return null
   const payload = readPush(hex, amtEl.next)
   if (!payload || hex.slice(payload.next, payload.next + 2) !== '6d') return null
+  const meta = id.op === 0 && payload.data ? decodeCborDeployMeta(payload.data) : {}
   return {
     tokenId: id.op === 0 ? null : wireToTokenId(id.data),
     amt: amount.toString(),
+    ...meta,
     restHex: hex.slice(payload.next + 2),
   }
 }

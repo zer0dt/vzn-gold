@@ -18,11 +18,15 @@ import {
 } from "@/app/components/ui/sheet";
 import { Textarea } from "@/app/components/ui/textarea";
 import { useAuth } from "@/app/contexts/AuthContext";
+import { useBlockHeightContext } from "@/app/contexts/BlockHeightContext";
 import { useBapMediaSrc } from "@/app/hooks/use-bap-media-src";
 import { toast } from "@/app/hooks/use-toast";
 import { useWallet } from "@/app/hooks/use-wallet";
 import { signContentWithActiveWallet } from "@/app/lib/aip-signer";
-import { formatProfileDisplayName } from "@/app/lib/display-username";
+import {
+  formatProfileDisplayName,
+  isBapIdLikeUsername,
+} from "@/app/lib/display-username";
 import { wocTxUrl } from "@/app/lib/explorer";
 import { profilePath } from "@/app/lib/profile-path";
 import {
@@ -48,6 +52,7 @@ type Reply = {
   has_image?: boolean;
   hasImage?: boolean;
   created_at: string;
+  block_height?: number | null;
   author_address?: string | null;
   profile?: {
     username?: string | null;
@@ -56,6 +61,25 @@ type Reply = {
   } | null;
 };
 
+function formatBlocksOnChain(
+  replyBlockHeight: number | null | undefined,
+  currentBlockHeight?: number,
+): string | null {
+  if (replyBlockHeight === 0 || replyBlockHeight === null) {
+    return "0 blocks";
+  }
+  if (
+    typeof replyBlockHeight === "number" &&
+    replyBlockHeight > 0 &&
+    typeof currentBlockHeight === "number" &&
+    currentBlockHeight > 0
+  ) {
+    const blocks = Math.max(1, currentBlockHeight - replyBlockHeight + 1);
+    return `${blocks.toLocaleString()} ${blocks === 1 ? "block ago" : "blocks ago"}`;
+  }
+  return null;
+}
+
 type CommentSheetProps = {
   isOpen: boolean;
   onClose: () => void;
@@ -63,14 +87,17 @@ type CommentSheetProps = {
   ownerUserId: string;
   ownerBapId?: string | null;
   onReplyAdded?: () => void;
+  inline?: boolean;
 };
 
 function ReplyItem({
   reply,
   isOp,
+  currentBlockHeight,
 }: {
   reply: Reply;
   isOp: boolean;
+  currentBlockHeight?: number;
 }) {
   const router = useRouter();
   const avatarSrc = useBapMediaSrc(reply.profile?.avatar_url);
@@ -85,6 +112,18 @@ function ReplyItem({
       reply.profile?.bap_id ||
       (reply.user_id ? formatPublicKey(reply.user_id) : "Anon"),
   });
+  const hasBapName = Boolean(
+    reply.profile?.username &&
+      !isBapIdLikeUsername(reply.profile.username, reply.profile?.bap_id),
+  );
+  const blockAgeLabel =
+    formatBlocksOnChain(reply.block_height, currentBlockHeight) ??
+    formatTimeAgo(reply.created_at);
+  const minedAt = new Date(reply.created_at).toLocaleString();
+  const isUnconfirmed = reply.block_height === 0 || reply.block_height === null;
+  const hasBlockInfo =
+    (typeof reply.block_height === "number" && reply.block_height > 0) ||
+    isUnconfirmed;
 
   return (
     <div className="flex gap-3">
@@ -116,28 +155,45 @@ function ReplyItem({
       </Avatar>
       <div className="min-w-0 flex-1">
         <div className="flex w-full items-center justify-between gap-2">
-          <div className="flex min-w-0 items-baseline gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5">
             <span
-              className={`truncate font-nordwand text-[14px] font-bold tracking-[0.01em] text-foreground${href ? " cursor-pointer hover:underline" : ""}`}
+              className={`truncate font-nordwand text-[15px] font-bold tracking-[0.005em] text-foreground${href ? " cursor-pointer hover:underline" : ""}`}
               onClick={() => {
                 if (href) router.push(href);
               }}
             >
               {displayName}
             </span>
+            {hasBapName && (
+              <Image
+                src="/icons/orange-verified.svg"
+                alt="Verified"
+                title="Verified BAP profile"
+                width={14}
+                height={14}
+                className="inline-block align-middle flex-shrink-0"
+              />
+            )}
             {isOp && (
               <span className="inline-flex items-center rounded-full border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-amber-600 dark:text-amber-300">
                 OP
               </span>
             )}
-            <span className="text-xs text-muted-foreground/50">·</span>
+            <span className="text-xs text-muted-foreground/80">·</span>
             <a
               href={wocTxUrl(reply.txid)}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex-shrink-0 text-xs text-muted-foreground hover:text-foreground"
+              title={
+                hasBlockInfo
+                  ? isUnconfirmed
+                    ? `Unconfirmed · ${minedAt}`
+                    : `Block ${Number(reply.block_height).toLocaleString()} · ${minedAt}`
+                  : minedAt
+              }
+              className="flex-shrink-0 text-xs tabular-nums text-muted-foreground hover:text-foreground"
             >
-              {formatTimeAgo(reply.created_at)}
+              {blockAgeLabel}
             </a>
           </div>
           <a
@@ -193,13 +249,16 @@ export default function CommentSheet({
   ownerUserId,
   ownerBapId,
   onReplyAdded,
+  inline = false,
 }: CommentSheetProps) {
   const { user } = useAuth();
+  const { blockHeight } = useBlockHeightContext();
   const { isWalletReady, profileUsername, profileAvatarUrl } = useWallet();
+  const viewerAvatarSrc = useBapMediaSrc(profileAvatarUrl);
 
-  // Show toast when sheet opens without wallet
+  // Show toast when sheet opens without wallet (skip for inline tx-page view)
   React.useEffect(() => {
-    if (isOpen && user && !isWalletReady) {
+    if (!inline && isOpen && user && !isWalletReady) {
       const toastKey = `${user.id}:${postTxid}`;
       const now = Date.now();
       const lastShownAt = walletToastCooldowns.get(toastKey) ?? 0;
@@ -215,7 +274,7 @@ export default function CommentSheet({
         duration: 2000,
       });
     }
-  }, [isOpen, user, isWalletReady, postTxid]);
+  }, [inline, isOpen, user, isWalletReady, postTxid]);
 
   // Initialize comment from stored draft if available
   const [comment, setComment] = useState(
@@ -249,7 +308,7 @@ export default function CommentSheet({
   const { data: replies = [], isLoading } = useQuery({
     queryKey: replyQueryKeys.byPost(postTxid),
     queryFn: fetchRepliesWithProfiles,
-    enabled: isOpen,
+    enabled: inline || isOpen,
     staleTime: 15_000,
     gcTime: 1000 * 60 * 30, // 30 minutes
     refetchOnMount: "always",
@@ -494,9 +553,11 @@ export default function CommentSheet({
               for (const reply of local) {
                 if (!seen.has(reply.txid)) merged.push(reply);
               }
-              return merged.sort(
-                (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
-              );
+              return merged.sort((a, b) => {
+                const ha = typeof a.block_height === "number" && a.block_height > 0 ? a.block_height : Number.MAX_SAFE_INTEGER;
+                const hb = typeof b.block_height === "number" && b.block_height > 0 ? b.block_height : Number.MAX_SAFE_INTEGER;
+                return hb - ha || Date.parse(b.created_at) - Date.parse(a.created_at);
+              });
             },
           );
         })
@@ -540,6 +601,287 @@ export default function CommentSheet({
     }
   };
 
+  const repliesList = (
+    <div className="space-y-5 pb-3">
+      {isLoading ? (
+        <div className="flex justify-center py-6">
+          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+        </div>
+      ) : replies.length === 0 ? (
+        <div className="py-8 text-center font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
+          No replies yet
+        </div>
+      ) : (
+        replies.map((reply: Reply) => (
+          <ReplyItem
+            key={reply.txid}
+            reply={reply}
+            currentBlockHeight={blockHeight}
+            isOp={
+              (Boolean(ownerUserId) && reply.user_id === ownerUserId) ||
+              (Boolean(ownerBapId) &&
+                reply.profile?.bap_id === ownerBapId)
+            }
+          />
+        ))
+      )}
+    </div>
+  );
+
+  const composer = (
+    <div
+      className={
+        inline
+          ? "relative border-b border-border/60 bg-card px-4 py-4 font-post-sans"
+          : "relative border-t border-border/60 bg-background/60 px-6 pb-6 pt-4 font-post-sans backdrop-blur"
+      }
+    >
+      <Textarea
+        id={inline ? "inline-reply-textarea" : undefined}
+        placeholder={selectedImage ? "Add a caption…" : "Write a reply…"}
+        value={comment}
+        onChange={handleCommentChange}
+        className="min-h-[84px] resize-none rounded-xl border-border/70 bg-background/70 font-nordwand font-normal backdrop-blur focus-visible:border-amber-400/60 focus-visible:ring-amber-400/30"
+        disabled={!user || !isWalletReady}
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+      />
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept={POST_IMAGE_INPUT_ACCEPT}
+        className="hidden"
+        onChange={handleImageSelect}
+        disabled={isSubmitting || isImageProcessing || !user || !isWalletReady}
+      />
+
+      {selectedImage && (
+        <div className="mt-3 overflow-hidden rounded-xl border border-border/60 bg-background/60">
+          <div className="relative flex max-h-48 items-center justify-center bg-muted/30 p-2">
+            <Image
+              src={selectedImage.previewUrl}
+              alt="Selected reply attachment"
+              width={selectedImage.width}
+              height={selectedImage.height}
+              className="block h-auto max-h-44 w-auto max-w-full rounded-xl ring-1 ring-black/10 drop-shadow-[0_2px_10px_rgba(0,0,0,0.18)]"
+              unoptimized
+            />
+            <button
+              type="button"
+              onClick={handleRemoveImage}
+              className="absolute right-2 top-2 rounded-full bg-background/85 p-1 text-foreground shadow backdrop-blur transition hover:bg-background"
+              aria-label="Remove selected image"
+              disabled={isSubmitting}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="border-t border-border/60 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+            {selectedImage.mediaType.replace("image/", "")} · {formatImageSize(selectedImage.size)} / 1 MB
+          </div>
+        </div>
+      )}
+
+      {imageError && (
+        <p className="mt-2 text-sm text-destructive">{imageError}</p>
+      )}
+
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => imageInputRef.current?.click()}
+          disabled={isSubmitting || isImageProcessing || !user || !isWalletReady}
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-amber-400/10 hover:text-amber-600 disabled:pointer-events-none disabled:opacity-60 dark:hover:text-amber-300"
+          aria-label="Add image"
+          title="Add image"
+        >
+          {isImageProcessing ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <ImagePlus className="h-4 w-4" />
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={handleSubmit}
+          disabled={
+            isSubmitting ||
+            isImageProcessing ||
+            !user ||
+            !isWalletReady ||
+            (!comment.trim() && !selectedImage)
+          }
+          className={`${PRIMARY_CTA} min-w-[120px] sm:min-w-[180px]`}
+        >
+          <span className="flex items-center justify-center gap-2">
+            {isSubmitting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              "Reply"
+            )}
+          </span>
+        </button>
+      </div>
+      {progress > 0 && (
+        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-border/60">
+          <div
+            className="h-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 transition-[width] duration-150"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+      )}
+    </div>
+  );
+
+  if (inline) {
+    return (
+      <div className="border-t border-border font-post-sans">
+        {/* Minimal X-style inline reply composer */}
+        <div className="px-4 py-3 border-b border-border">
+          <div className="flex gap-3">
+            <Avatar className="h-9 w-9 flex-shrink-0 bg-muted ring-1 ring-border/60 mt-0.5">
+              {viewerAvatarSrc ? (
+                <AvatarImage src={viewerAvatarSrc} alt={profileUsername || "You"} />
+              ) : (
+                <AvatarImage src="/default-avy.png" alt="Avatar" />
+              )}
+              <AvatarFallback>
+                {(profileUsername?.charAt(0) || "U").toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <Textarea
+                id="inline-reply-textarea"
+                placeholder={selectedImage ? "Add a caption…" : "Post your reply"}
+                value={comment}
+                onChange={handleCommentChange}
+                rows={1}
+                className="min-h-[38px] w-full resize-none border-0 bg-transparent px-0 py-1.5 text-[15px] leading-6 shadow-none placeholder:text-muted-foreground/70 focus-visible:ring-0 focus-visible:ring-offset-0"
+                disabled={!user || !isWalletReady}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+              />
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept={POST_IMAGE_INPUT_ACCEPT}
+                className="hidden"
+                onChange={handleImageSelect}
+                disabled={isSubmitting || isImageProcessing || !user || !isWalletReady}
+              />
+
+              {selectedImage && (
+                <div className="mt-2 overflow-hidden rounded-xl border border-border/60 bg-background/60">
+                  <div className="relative flex max-h-48 items-center justify-center bg-muted/30 p-2">
+                    <Image
+                      src={selectedImage.previewUrl}
+                      alt="Selected reply attachment"
+                      width={selectedImage.width}
+                      height={selectedImage.height}
+                      className="block h-auto max-h-44 w-auto max-w-full rounded-xl ring-1 ring-black/10"
+                      unoptimized
+                    />
+                    <button
+                      type="button"
+                      onClick={handleRemoveImage}
+                      className="absolute right-2 top-2 rounded-full bg-background/85 p-1 text-foreground shadow backdrop-blur transition hover:bg-background"
+                      aria-label="Remove selected image"
+                      disabled={isSubmitting}
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {imageError && (
+                <p className="mt-1.5 text-xs text-destructive">{imageError}</p>
+              )}
+
+              <div className="mt-1 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => imageInputRef.current?.click()}
+                  disabled={isSubmitting || isImageProcessing || !user || !isWalletReady}
+                  className="-ml-2 inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-amber-400/10 hover:text-amber-600 disabled:pointer-events-none disabled:opacity-50 dark:hover:text-amber-300"
+                  aria-label="Add image"
+                  title="Add image"
+                >
+                  {isImageProcessing ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <ImagePlus className="h-4 w-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSubmit}
+                  disabled={
+                    isSubmitting ||
+                    isImageProcessing ||
+                    !user ||
+                    !isWalletReady ||
+                    (!comment.trim() && !selectedImage)
+                  }
+                  className="inline-flex h-8 items-center justify-center rounded-full border border-border/80 dark:border-border/70 bg-card px-4 text-xs font-semibold text-foreground shadow-sm dark:shadow-none transition-colors hover:border-amber-500/60 hover:bg-muted/40 disabled:pointer-events-none disabled:opacity-45"
+                >
+                  {isSubmitting ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    "Reply"
+                  )}
+                </button>
+              </div>
+
+              {progress > 0 && (
+                <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-border/60">
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 transition-[width] duration-150"
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Edge-to-edge replies thread */}
+        <div ref={commentsContainerRef}>
+          {isLoading ? (
+            <div className="flex justify-center py-6">
+              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+            </div>
+          ) : replies.length === 0 ? (
+            <div className="py-6 text-center font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground/80">
+              No replies yet
+            </div>
+          ) : (
+            <div className="divide-y divide-border">
+              {replies.map((reply: Reply) => (
+                <div
+                  key={reply.txid}
+                  className="px-4 py-3 transition-colors hover:bg-muted/40"
+                >
+                  <ReplyItem
+                    reply={reply}
+                    currentBlockHeight={blockHeight}
+                    isOp={
+                      (Boolean(ownerUserId) && reply.user_id === ownerUserId) ||
+                      (Boolean(ownerBapId) &&
+                        reply.profile?.bap_id === ownerBapId)
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <Sheet open={isOpen} onOpenChange={handleOpenChange}>
       <SheetContent
@@ -563,127 +905,10 @@ export default function CommentSheet({
           className="relative mt-12 flex-1 overflow-y-auto px-6 font-post-sans"
           ref={commentsContainerRef}
         >
-          <div className="space-y-5 pb-3">
-            {isLoading ? (
-              <div className="flex justify-center py-6">
-                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-              </div>
-            ) : replies.length === 0 ? (
-              <div className="py-8 text-center font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
-                No replies yet
-              </div>
-            ) : (
-              replies.map((reply: Reply) => (
-                <ReplyItem
-                  key={reply.txid}
-                  reply={reply}
-                  isOp={
-                    (Boolean(ownerUserId) && reply.user_id === ownerUserId) ||
-                    (Boolean(ownerBapId) &&
-                      reply.profile?.bap_id === ownerBapId)
-                  }
-                />
-              ))
-            )}
-          </div>
+          {repliesList}
         </div>
 
-        <div className="relative border-t border-border/60 bg-background/60 px-6 pb-6 pt-4 font-post-sans backdrop-blur">
-          <Textarea
-            placeholder={selectedImage ? "Add a caption…" : "Write a reply…"}
-            value={comment}
-            onChange={handleCommentChange}
-            className="min-h-[84px] resize-none rounded-xl border-border/70 bg-background/70 font-nordwand font-normal backdrop-blur focus-visible:border-amber-400/60 focus-visible:ring-amber-400/30"
-            disabled={!user || !isWalletReady}
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-          />
-          <input
-            ref={imageInputRef}
-            type="file"
-            accept={POST_IMAGE_INPUT_ACCEPT}
-            className="hidden"
-            onChange={handleImageSelect}
-            disabled={isSubmitting || isImageProcessing || !user || !isWalletReady}
-          />
-
-          {selectedImage && (
-            <div className="mt-3 overflow-hidden rounded-xl border border-border/60 bg-background/60">
-              <div className="relative flex max-h-48 items-center justify-center bg-muted/30 p-2">
-                <Image
-                  src={selectedImage.previewUrl}
-                  alt="Selected reply attachment"
-                  width={selectedImage.width}
-                  height={selectedImage.height}
-                  className="block h-auto max-h-44 w-auto max-w-full rounded-xl ring-1 ring-black/10 drop-shadow-[0_2px_10px_rgba(0,0,0,0.18)]"
-                  unoptimized
-                />
-                <button
-                  type="button"
-                  onClick={handleRemoveImage}
-                  className="absolute right-2 top-2 rounded-full bg-background/85 p-1 text-foreground shadow backdrop-blur transition hover:bg-background"
-                  aria-label="Remove selected image"
-                  disabled={isSubmitting}
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="border-t border-border/60 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                {selectedImage.mediaType.replace("image/", "")} · {formatImageSize(selectedImage.size)} / 1 MB
-              </div>
-            </div>
-          )}
-
-          {imageError && (
-            <p className="mt-2 text-sm text-destructive">{imageError}</p>
-          )}
-
-          <div className="mt-3 flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => imageInputRef.current?.click()}
-              disabled={isSubmitting || isImageProcessing || !user || !isWalletReady}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-amber-400/10 hover:text-amber-600 disabled:pointer-events-none disabled:opacity-60 dark:hover:text-amber-300"
-              aria-label="Add image"
-              title="Add image"
-            >
-              {isImageProcessing ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <ImagePlus className="h-4 w-4" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={
-                isSubmitting ||
-                isImageProcessing ||
-                !user ||
-                !isWalletReady ||
-                (!comment.trim() && !selectedImage)
-              }
-              className={`${PRIMARY_CTA} min-w-[120px] sm:min-w-[180px]`}
-            >
-              <span className="flex items-center justify-center gap-2">
-                {isSubmitting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  "Reply"
-                )}
-              </span>
-            </button>
-          </div>
-          {progress > 0 && (
-            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-border/60">
-              <div
-                className="h-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 transition-[width] duration-150"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-          )}
-        </div>
+        {composer}
       </SheetContent>
     </Sheet>
   );

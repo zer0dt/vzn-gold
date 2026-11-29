@@ -169,6 +169,90 @@ export async function fetchOverlayReplies(params: {
  */
 const blockTimeCache = new Map<number, string>()
 
+type ConfirmedTxInfo = {
+  height: number
+  blockTimeMs?: number
+}
+
+const UNCONFIRMED_RECHECK_MS = 15_000
+const confirmedTxCache = new Map<string, ConfirmedTxInfo>()
+const unconfirmedCheckedAt = new Map<string, number>()
+
+/**
+ * Fallback for posts that were admitted from mempool with `height: 0` and later mined
+ * (until 1sat-stack's `bsocial` lookup service updates `blk.i` on confirmation).
+ * Confirmed heights are cached permanently; unconfirmed checks are throttled to 15s.
+ */
+export async function resolveUnconfirmedPostHeights(
+  posts: OverlayFeedPost[]
+): Promise<OverlayFeedPost[]> {
+  const now = Date.now()
+  const toFetch: string[] = []
+
+  for (const post of posts) {
+    if (post.height > 0 || !post.txid) continue
+    if (confirmedTxCache.has(post.txid)) continue
+    const lastChecked = unconfirmedCheckedAt.get(post.txid)
+    if (lastChecked && now - lastChecked < UNCONFIRMED_RECHECK_MS) continue
+    toFetch.push(post.txid)
+  }
+
+  const uniqueToFetch = [...new Set(toFetch)]
+  if (uniqueToFetch.length > 0) {
+    const baseUrl = normalizeOverlayBaseUrl(BLOCK_HEADER_URL)
+    await Promise.all(
+      uniqueToFetch.map(async (txid) => {
+        try {
+          const response = await fetch(
+            `${baseUrl}/v1/transaction/get/${encodeURIComponent(txid)}`,
+            {
+              cache: 'no-store',
+              signal: AbortSignal.timeout(3000),
+            }
+          )
+          if (!response.ok) {
+            unconfirmedCheckedAt.set(txid, now)
+            return
+          }
+          const data = (await response.json()) as {
+            block_height?: number
+            block_time?: number
+          }
+          if (typeof data.block_height === 'number' && data.block_height > 0) {
+            confirmedTxCache.set(txid, {
+              height: data.block_height,
+              blockTimeMs:
+                typeof data.block_time === 'number' && data.block_time > 0
+                  ? data.block_time * 1000
+                  : undefined,
+            })
+            unconfirmedCheckedAt.delete(txid)
+          } else {
+            unconfirmedCheckedAt.set(txid, now)
+          }
+        } catch {
+          unconfirmedCheckedAt.set(txid, now)
+        }
+      })
+    )
+  }
+
+  let changed = false
+  const updated = posts.map((post) => {
+    if (post.height > 0) return post
+    const confirmed = confirmedTxCache.get(post.txid)
+    if (!confirmed) return post
+    changed = true
+    return {
+      ...post,
+      height: confirmed.height,
+      timestamp: confirmed.blockTimeMs ?? post.timestamp,
+    }
+  })
+
+  return changed ? updated : posts
+}
+
 export async function resolveBlockTimes(heights: number[]): Promise<Map<number, string>> {
   const resolved = new Map<number, string>()
   const pending: number[] = []

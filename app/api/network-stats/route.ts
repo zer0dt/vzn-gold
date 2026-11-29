@@ -175,15 +175,18 @@ async function fetchSupplyBreakdownFromOverlay(
   return { remainingFromMinters, mintedFromPayees, symbol }
 }
 
-/** Deploy output amount for a BRC-162 token GorillaPool does not index. */
-async function totalFromBrc162Deploy(originId: string): Promise<number | null> {
+/** Deploy output amount and symbol for a BRC-162 token GorillaPool does not index. */
+async function totalFromBrc162Deploy(
+  originId: string
+): Promise<{ totalTokens: number | null; symbol: string } | null> {
   const originTxid = originId.includes('_') ? originId.split('_')[0] : originId
   if (!originTxid) return null
   try {
     const raw = await getRawTransactionHexForTxid(originTxid)
     const script = Transaction.fromHex(raw).outputs[0]?.lockingScript.toHex() ?? ''
     const decoded = decodeBrc162(script)
-    return decoded?.amt ? parseAmount(decoded.amt) : null
+    const totalTokens = decoded?.amt ? parseAmount(decoded.amt) : null
+    return { totalTokens, symbol: decoded?.sym || '' }
   } catch (error) {
     console.warn('network-stats: BRC-162 deploy total unavailable', error)
     return null
@@ -216,7 +219,11 @@ async function fetchMintedSupply(options?: { refresh?: boolean }) {
 
   const gorillaTotal =
     tokenInfo?.amt !== undefined ? parseAmount(tokenInfo.amt) : null
-  const totalTokens = gorillaTotal ?? (await totalFromBrc162Deploy(originId))
+  const brc162Deploy =
+    gorillaTotal === null || !(typeof tokenInfo?.sym === 'string' && tokenInfo.sym.trim())
+      ? await totalFromBrc162Deploy(originId)
+      : null
+  const totalTokens = gorillaTotal ?? brc162Deploy?.totalTokens ?? null
   if (totalTokens === null) {
     throw new Error(
       `Failed to fetch token info: ${tokenInfoResponse.status}`
@@ -231,7 +238,9 @@ async function fetchMintedSupply(options?: { refresh?: boolean }) {
   const remainingTokens = Math.max(totalTokens - mintedTokens, 0)
 
   const rawSym =
-    (typeof tokenInfo?.sym === 'string' ? tokenInfo.sym.trim() : '') || supply.symbol
+    (typeof tokenInfo?.sym === 'string' ? tokenInfo.sym.trim() : '') ||
+    brc162Deploy?.symbol ||
+    supply.symbol
   const symbol = rawSym.startsWith('$') ? rawSym.slice(1).trim() : rawSym
 
   const mintLimit = (tokenInfo ? parseMintLimitPerLock(tokenInfo) : null) ?? 1000

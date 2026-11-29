@@ -1,8 +1,12 @@
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import React from "react";
 import { Button } from "@/app/components/ui/button";
 import { wocAddressUrl, wocTxUrl } from "@/app/lib/explorer";
-import { formatProfileDisplayName } from "@/app/lib/display-username";
+import {
+  formatProfileDisplayName,
+  isBapIdLikeUsername,
+} from "@/app/lib/display-username";
 import { shortenAddress } from "@/app/lib/overlay/address";
 import { profilePath } from "@/app/lib/profile-path";
 import { formatShortTxid, formatTimeAgo } from "@/app/lib/utils";
@@ -56,6 +60,9 @@ function formatBlocksOnChain(
         (authorAddress ? shortenAddress(authorAddress) : "") ||
         (post.user_id ? `User ${post.user_id.substring(0, 6)}...` : "Anonymous"),
     });
+    const hasBapName = Boolean(
+      profile?.username && !isBapIdLikeUsername(profile.username, profile?.bap_id)
+    );
     const titleName =
       profile?.username || profile?.bap_id || authorAddress || displayName;
     const isClickable = Boolean(profileLink || authorAddress);
@@ -103,7 +110,7 @@ function formatBlocksOnChain(
         <div className="flex items-center gap-2 min-w-0">
           <div className="flex items-center gap-1 min-w-0">
             <span
-              className={`font-nordwand font-bold text-[14px] tracking-[0.01em] truncate${isClickable ? " hover:underline cursor-pointer" : ""
+              className={`font-nordwand font-bold text-[16px] tracking-[0.005em] truncate${isClickable ? " hover:underline cursor-pointer" : ""
                 }`}
               onClick={handleUsernameClick}
               title={
@@ -114,7 +121,17 @@ function formatBlocksOnChain(
             >
               {displayName}
             </span>
-            <span className="text-sm text-muted-foreground/60">·</span>
+            {hasBapName && (
+              <Image
+                src="/icons/orange-verified.svg"
+                alt="Verified"
+                title="Verified BAP profile"
+                width={15}
+                height={15}
+                className="inline-block align-middle flex-shrink-0"
+              />
+            )}
+            <span className="text-sm text-muted-foreground/80">·</span>
             <span
               className="group/time relative inline-flex flex-shrink-0 cursor-pointer text-sm tabular-nums text-muted-foreground transition-colors hover:text-foreground"
               onClick={handleTimestampClick}

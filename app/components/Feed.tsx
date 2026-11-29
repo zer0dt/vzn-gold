@@ -28,7 +28,7 @@ type TimePeriod = MainFeedTimePeriod
 const NEW_FEED_QUERY_KEY = feedQueryKeys.new()
 
 const feedTabsListClassName =
-  "vzn-app-background isolate rounded-full border border-border/35 p-1 shadow-none"
+  "isolate rounded-full border border-border/80 bg-card/95 p-1 shadow-sm backdrop-blur-md dark:border-border/70 dark:shadow-[0_2px_10px_rgba(0,0,0,0.4)]"
 
 const feedTabsTriggerClassName =
   "relative rounded-full font-medium uppercase text-muted-foreground tracking-[0.12em] transition-[background-color,color,box-shadow] duration-200 ease-out hover:bg-primary/5 hover:text-foreground focus-visible:ring-amber-400/35 data-[state=active]:bg-primary/10 data-[state=active]:text-amber-700 data-[state=active]:shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.28)] dark:data-[state=active]:bg-primary/12 dark:data-[state=active]:text-amber-200"
@@ -399,7 +399,7 @@ export default function Feed() {
   )
 
   return (
-    <div className="relative lg:pt-0 -mt-2 bg-transparent">
+    <div className="relative bg-transparent lg:flex lg:h-screen lg:flex-col lg:pt-0">
       {/* --- Mobile Floating Tabs Header --- */}
       <div className="fixed top-2 left-1/2 transform -translate-x-1/2 z-40 block lg:hidden w-full px-3 pointer-events-none"> {/* Make parent full width and disable its pointer events */}
 
@@ -464,11 +464,11 @@ export default function Feed() {
         </div>
       </div>
 
-      {/* --- Desktop Sticky Header (TABS ONLY) --- */}
-      <div className="vzn-app-background sticky top-0 z-40 hidden border-b border-border/30 lg:block">
+      {/* --- Desktop Floating Tabs Header (over outer canvas) --- */}
+      <div className="hidden shrink-0 lg:block">
 
         {/* Container for tabs */}
-        <div className="flex flex-col px-3 pt-3 pb-2 sm:px-4 space-y-1 max-w-4xl mx-auto">
+        <div className="flex flex-col px-3 pt-4 pb-3 sm:px-4 space-y-1.5 max-w-4xl mx-auto">
           {/* Main Feed Tabs */}
           <Tabs value={activeTab} onValueChange={handleTabChange}>
              <TabsList className={cn(feedTabsListClassName, "mx-auto grid w-full max-w-[420px] grid-cols-2")}>
@@ -526,29 +526,33 @@ export default function Feed() {
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        className={`relative z-30 h-dvh overflow-y-scroll pb-16 lg:h-screen lg:pb-0 ${
+        className={`relative z-30 h-dvh overflow-y-scroll pb-16 lg:h-auto lg:min-h-0 lg:flex-1 lg:pb-8 ${
           activeTab === "top" ? "pt-24" : "pt-14"
         } lg:pt-0 mb-0 scrollbar-hide`}
       >
         {showLoadingSkeleton ? (
-          Array.from({ length: 9 }).map((_, i) => (
-            <PostSkeleton key={`skel-${i}`} delayMs={i * 100} />
-          ))
+          <div className="bg-card divide-y divide-border lg:rounded-2xl lg:border lg:border-border/80 dark:lg:border-border/70 lg:shadow-sm dark:lg:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85)] overflow-hidden">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <PostSkeleton key={`skel-${i}`} delayMs={i * 100} />
+            ))}
+          </div>
         ) : (
           <>
-            <div className="divide-y divide-border">
-              {posts?.map((post: HydratedPost) => (
-                <FeedPost
-                  key={post.txid}
-                  post={post}
-                  blockHeight={currentBlockHeight}
-                  showDivider={false}
-                />
-              ))}
-            </div>
+            {posts?.length > 0 && (
+              <div className="bg-card divide-y divide-border lg:rounded-2xl lg:border lg:border-border/80 dark:lg:border-border/70 lg:shadow-sm dark:lg:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85)] overflow-hidden">
+                {posts.map((post: HydratedPost) => (
+                  <FeedPost
+                    key={post.txid}
+                    post={post}
+                    blockHeight={currentBlockHeight}
+                    showDivider={false}
+                  />
+                ))}
+              </div>
+            )}
 
             {/* Observer Target and Loaders */}
-            <div ref={observerTarget} className="h-2 lg:h-10" />
+            <div ref={observerTarget} className="h-2 lg:h-6" />
 
             {isFetchingNextPage && (
               <div className="py-4 flex justify-center">
@@ -564,7 +568,7 @@ export default function Feed() {
               )}
 
              {!isLoading && !isFetching && !posts?.length && (
-                <div className="mx-4 mt-4 flex flex-col items-center justify-center py-10 rounded-2xl border border-border/60 bg-background/60 backdrop-blur text-center">
+                <div className="mx-4 lg:mx-0 flex flex-col items-center justify-center py-10 rounded-2xl border border-border/80 dark:border-border/70 bg-card shadow-sm dark:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85)] text-center">
                    <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
                      {activeTab === 'new' && newPostsCount > 0
                        ? "Tap New to show new posts"

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useWallet } from '@/app/hooks/use-wallet';
 import { useAuth } from '@/app/contexts/AuthContext';
 
@@ -17,7 +17,6 @@ import {
   DialogHeader,
   DialogTitle
 } from "@/app/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs";
 import dynamic from 'next/dynamic';
 import { useVznContractConfig } from '@/app/hooks/use-vzn-contract-config';
 import {
@@ -27,7 +26,7 @@ import {
 } from '@/app/lib/mint-funding';
 
 // Import the BackButton as a client component
-const BackButton = dynamic(() => import('@/app/components/BackButton'), { 
+const BackButton = dynamic(() => import('@/app/components/BackButton'), {
   loading: () => <div className="w-9 h-9"></div>
 });
 const ConnectBrc100View = dynamic(
@@ -45,7 +44,6 @@ const WalletDetailsTab = dynamic(
 
 export default function WalletPage() {
   // --- Hooks ---
-  const searchParams = useSearchParams();
   const router = useRouter();
   const { user: authUser, isLoading: isAuthLoading } = useAuth();
   const { toast } = useToast();
@@ -141,14 +139,18 @@ export default function WalletPage() {
   const maxMintSplits =
     mintOutputSatoshis !== null
       ? Math.min(
-          MAX_MINT_FUNDING_SPLIT_COUNT,
-          maxMintFundingSplitCount(prepareSourceBalance, mintOutputSatoshis)
-        )
+        MAX_MINT_FUNDING_SPLIT_COUNT,
+        maxMintFundingSplitCount(prepareSourceBalance, mintOutputSatoshis)
+      )
       : 0;
   const requestedMintSplits = (() => {
     const parsed = parseInt(mintSplitCount.replace(/,/g, ''), 10);
     return Number.isFinite(parsed) ? parsed : 0;
   })();
+  const totalMintMoveSats =
+    mintOutputSatoshis !== null && requestedMintSplits > 0
+      ? mintOutputSatoshis * requestedMintSplits
+      : 0;
 
   // Clamp the entered count when the affordable max becomes known.
   useEffect(() => {
@@ -159,9 +161,6 @@ export default function WalletPage() {
     }
   }, [isPrepareMintDialogOpen, maxMintSplits, mintSplitCount]);
 
-  // --- State for Wallet View Tabs ---
-  const [activeWalletView, setActiveWalletView] = useState<'tokens' | 'details'>('details');
-
   // --- State for VZN token balance ---
   const [vznBalance, setVznBalance] = useState<number>(0);
   const [isFetchingVznBalance, setIsFetchingVznBalance] = useState(false);
@@ -169,7 +168,7 @@ export default function WalletPage() {
   // --- Function to fetch VZN balance ---
   const fetchVznBalance = useCallback(async () => {
     if (!ownerAddress) return;
-    
+
     setIsFetchingVznBalance(true);
     try {
       const response = await fetch(
@@ -179,7 +178,7 @@ export default function WalletPage() {
       if (!response.ok) {
         throw new Error('Failed to fetch VZN balance');
       }
-      
+
       const data = await response.json();
       setVznBalance(data.balance || 0);
       console.log('VZN balance updated (overlay):', data.balance, '(utxos:', data.utxoCount, ')');
@@ -213,26 +212,12 @@ export default function WalletPage() {
 
   // Encryption dialog moved to component
 
+  // Fetch VZN balance when owner address changes
   useEffect(() => {
-    const viewParam = searchParams.get('view');
-    if (viewParam === 'tokens' && profileOwnerAddress && profilePaymentAddress) {
-      setActiveWalletView('tokens');
-    } else if (profileOwnerAddress && profilePaymentAddress) {
-      setActiveWalletView('details');
-      if (viewParam !== 'details') {
-        router.replace('/basket?view=details');
-      }
-    }
-  }, [searchParams, router, profileOwnerAddress, profilePaymentAddress]);
-
-
-
-  // Fetch VZN balance when owner address changes or tokens view is active
-  useEffect(() => {
-    if (ownerAddress && (activeWalletView === 'tokens' || activeWalletView === 'details')) {
+    if (ownerAddress) {
       fetchVznBalance();
     }
-  }, [ownerAddress, activeWalletView, fetchVznBalance]);
+  }, [ownerAddress, fetchVznBalance]);
 
   const handleSweepFundingToDefault = async () => {
     try {
@@ -335,10 +320,10 @@ export default function WalletPage() {
 
     try {
       console.log('Sending BSV:', { amount: amountInSats, address: sendAddress });
-      
+
       // Stage 1: Calculating optimal UTXOs
       setSendProgress({ stage: 'calculating', selectedUtxos: [] });
-      
+
       // Fetch real UTXOs for progress display
       let selectedUtxos: Array<{ txid: string; vout: number; satoshis: number }> = [];
       try {
@@ -355,47 +340,47 @@ export default function WalletPage() {
       }
 
       // Stage 2: Building transaction
-      setSendProgress({ 
-        stage: 'building', 
+      setSendProgress({
+        stage: 'building',
         selectedUtxos: selectedUtxos.slice(0, 3) // Show max 3 for UI elegance
       });
-      
+
       await new Promise(resolve => setTimeout(resolve, 500)); // Small delay for UX
 
       // Stage 3: Broadcasting
       setSendProgress(prev => ({ ...prev, stage: 'broadcasting' }));
-      
+
       const txid = await sendTransaction(amountInSats, sendAddress);
-      
+
       if (txid) {
         console.log('BSV sent successfully:', txid);
-        
+
         // Stage 4: Completed
         setSendProgress(prev => ({ ...prev, stage: 'completed', txid }));
-        
+
         // Show success for a moment before closing
         await new Promise(resolve => setTimeout(resolve, 1500));
-        
-        toast({ 
-          description: `BSV sent successfully! TXID: ${txid.substring(0, 12)}...`, 
-          duration: 4000 
+
+        toast({
+          description: `BSV sent successfully! TXID: ${txid.substring(0, 12)}...`,
+          duration: 4000
         });
-        
+
         // Close dialog and reset form
         setIsSendDialogOpen(false);
         setSendAmount('');
         setSendAddress('');
         setSendProgress({ stage: 'idle', selectedUtxos: [] });
-        
+
         // Balance refresh is triggered by the wallet hook after successful send
       }
-      
+
     } catch (error) {
       console.error('Error sending BSV:', error);
-      setSendProgress(prev => ({ 
-        ...prev, 
-        stage: 'idle', 
-        error: (error as Error).message 
+      setSendProgress(prev => ({
+        ...prev,
+        stage: 'idle',
+        error: (error as Error).message
       }));
       toast({
         variant: 'destructive',
@@ -503,66 +488,36 @@ export default function WalletPage() {
                   variant="outline"
                   size="sm"
                   onClick={() => router.push('/vault')}
-                  className="flex items-center gap-2 rounded-full border-border/70 bg-background/60 text-muted-foreground hover:border-amber-400/60 hover:bg-amber-400/10 hover:text-amber-600 dark:hover:text-amber-300 transition-colors backdrop-blur"
+                  className="flex items-center gap-2 rounded-full border-border/80 dark:border-border/70 bg-card/95 text-muted-foreground shadow-sm dark:shadow-none hover:border-amber-400/60 hover:bg-card hover:text-amber-600 dark:hover:text-amber-300 transition-colors backdrop-blur"
                 >
                   <Lock className="h-4 w-4" />
                   <span className="font-sans">Vault</span>
                 </Button>
               </div>
             </div>
-            
-            <Tabs value={activeWalletView} onValueChange={(value) => {
-              const view = value as 'tokens' | 'details';
-              setActiveWalletView(view);
-              if (view === 'tokens') {
-                router.push('/basket?view=tokens');
-              } else {
-                router.push('/basket?view=details');
-              }
-            }} className="w-full">
-              <TabsList className="grid w-full grid-cols-2 rounded-full border border-border/60 bg-background/60 p-1 backdrop-blur mb-2">
-                <TabsTrigger
-                  value="details"
-                  className="rounded-full text-sm data-[state=active]:bg-amber-400/15 data-[state=active]:text-amber-600 dark:data-[state=active]:text-amber-300 data-[state=active]:shadow-none"
-                >
-                  Basket
-                </TabsTrigger>
-                <TabsTrigger
-                  value="tokens"
-                  className="rounded-full text-sm data-[state=active]:bg-amber-400/15 data-[state=active]:text-amber-600 dark:data-[state=active]:text-amber-300 data-[state=active]:shadow-none"
-                >
-                  Tokens
-                </TabsTrigger>
-                {/* NFTs tab hidden to focus on VZN */}
-              </TabsList>
 
-              {activeWalletView === 'tokens' && (
-                <WalletTokensTab
-                  isFetchingVznBalance={isFetchingVznBalance}
-                  fetchVznBalance={fetchVznBalance}
-                  vznBalance={vznBalance}
-                  onTradeClick={() => router.push('/trade')}
-                />
-              )}
+            <div className="w-full space-y-4">
+              <WalletDetailsTab
+                isFetchingBalance={isFetchingBalance}
+                fetchDetailedBalance={fetchDetailedBalance}
+                walletBalance={walletBalance}
+                calculateUSDValue={calculateUSDValue}
+                confirmedBalance={confirmedBalance}
+                unconfirmedTxs={unconfirmedTxs}
+                isUpdatingProfile={isUpdatingProfile}
+                isSending={isSending}
+                setIsSendDialogOpen={setIsSendDialogOpen}
+                setIsPrepareMintDialogOpen={setIsPrepareMintDialogOpen}
+                setIsSweepDialogOpen={setIsSweepDialogOpen}
+              />
 
-
-              {activeWalletView === 'details' && (
-                <WalletDetailsTab
-                  isFetchingBalance={isFetchingBalance}
-                  fetchDetailedBalance={fetchDetailedBalance}
-                  walletBalance={walletBalance}
-                  calculateUSDValue={calculateUSDValue}
-                  confirmedBalance={confirmedBalance}
-                  unconfirmedTxs={unconfirmedTxs}
-                  isUpdatingProfile={isUpdatingProfile}
-                  isSending={isSending}
-                  setIsSendDialogOpen={setIsSendDialogOpen}
-                  setIsPrepareMintDialogOpen={setIsPrepareMintDialogOpen}
-                  setIsSweepDialogOpen={setIsSweepDialogOpen}
-                />
-              )}
-
-            </Tabs>
+              <WalletTokensTab
+                isFetchingVznBalance={isFetchingVznBalance}
+                fetchVznBalance={fetchVznBalance}
+                vznBalance={vznBalance}
+                onTradeClick={() => router.push('/trade')}
+              />
+            </div>
           </div>
         )}
 
@@ -682,13 +637,13 @@ export default function WalletPage() {
               <DialogHeader className="pb-4">
                 <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight">
                   Prepare{' '}
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">
-                    LLM
+                  <span className="">
+                    Lock Like Mint
                   </span>{' '}
                   UTXOs
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground">
-                  Move BSV from your BRC-100 wallet to this basket.
+                  Move BSV from your BRC-100 wallet to this basket
                 </DialogDescription>
               </DialogHeader>
 
@@ -717,14 +672,14 @@ export default function WalletPage() {
                     </p>
                     <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
                       {isFetchingBrc100SourceBalance ? (
-                          '…'
-                        ) : (
-                          <>
-                            {brc100SourceBalance.toLocaleString()}
-                            <span className="ml-1 text-[11px] font-sans font-medium text-muted-foreground">
-                              sats
-                            </span>
-                          </>
+                        '…'
+                      ) : (
+                        <>
+                          {brc100SourceBalance.toLocaleString()}
+                          <span className="ml-1 text-[11px] font-sans font-medium text-muted-foreground">
+                            sats
+                          </span>
+                        </>
                       )}
                     </p>
                   </div>
@@ -775,6 +730,37 @@ export default function WalletPage() {
                   </div>
                 </div>
 
+                {/* Live total summary */}
+                <div className="rounded-xl border border-amber-400/35 bg-gradient-to-b from-amber-400/[0.08] to-amber-400/[0.02] px-3.5 py-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                      Total to move
+                    </span>
+                    {mintOutputSatoshis !== null && requestedMintSplits > 0 && (
+                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                        {requestedMintSplits.toLocaleString()} × {mintOutputSatoshis.toLocaleString()}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1 flex items-baseline justify-between gap-2">
+                    <p className="font-mono text-lg font-bold tabular-nums text-foreground">
+                      {totalMintMoveSats.toLocaleString()}
+                      <span className="ml-1 text-xs font-sans font-medium text-muted-foreground">
+                        sats
+                      </span>
+                    </p>
+                    <p className="font-mono text-xs tabular-nums text-muted-foreground">
+                      {(totalMintMoveSats / 1e8).toLocaleString('en-US', {
+                        maximumFractionDigits: 8,
+                      })}{' '}
+                      BSV · ${calculateUSDValue(totalMintMoveSats)}
+                    </p>
+                  </div>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    + small network fee from your BRC-100 wallet
+                  </p>
+                </div>
+
                 {prepareMintProgress.stage !== 'idle' && (
                   <div className="rounded-2xl border border-border/60 bg-background/60 p-4 backdrop-blur space-y-2">
                     {[
@@ -790,13 +776,12 @@ export default function WalletPage() {
                       return (
                         <div
                           key={step.stage}
-                          className={`flex items-center gap-3 p-2 rounded-lg ${
-                            isActive
-                              ? 'bg-amber-400/10 text-amber-700 dark:text-amber-300'
-                              : isDone
-                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                : 'text-muted-foreground'
-                          }`}
+                          className={`flex items-center gap-3 p-2 rounded-lg ${isActive
+                            ? 'bg-amber-400/10 text-amber-700 dark:text-amber-300'
+                            : isDone
+                              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                              : 'text-muted-foreground'
+                            }`}
                         >
                           <span className="text-sm font-medium">{step.label}</span>
                           {isActive && prepareMintProgress.stage !== 'completed' && (
@@ -876,7 +861,7 @@ export default function WalletPage() {
                   Send BSV to any address securely
                 </DialogDescription>
               </DialogHeader>
-              
+
               <div className="space-y-5">
                 {/* Form Fields */}
                 <div className="space-y-4">
@@ -894,7 +879,7 @@ export default function WalletPage() {
                       disabled={sendProgress.stage !== 'idle'}
                     />
                   </div>
-                  
+
                   <div className="space-y-2">
                     <Label htmlFor="sendAmount" className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                       Amount (in sats)
@@ -912,7 +897,7 @@ export default function WalletPage() {
                       className="h-11 rounded-xl border-border/70 bg-background/70 text-base sm:text-sm backdrop-blur focus-visible:border-amber-400/60 focus-visible:ring-amber-400/30"
                       disabled={sendProgress.stage !== 'idle'}
                     />
-                    
+
                     {/* Amount Info */}
                     <div className="flex justify-between items-center text-xs">
                       {sendAmount && !isNaN(parseInt(sendAmount.replace(/,/g, ''))) && parseInt(sendAmount.replace(/,/g, '')) > 0 && (
@@ -970,15 +955,14 @@ export default function WalletPage() {
                           { stage: 'broadcasting', label: 'Broadcasting to network', icon: '📡' },
                           { stage: 'completed', label: 'Transaction completed', icon: '✅' }
                         ].map((step, index) => (
-                          <div 
+                          <div
                             key={step.stage}
-                            className={`flex items-center gap-3 p-2 rounded-lg transition-all ${
-                              sendProgress.stage === step.stage 
-                                ? 'bg-amber-400/10 text-amber-700 dark:text-amber-300' 
-                                : index < ['calculating', 'building', 'broadcasting', 'completed'].indexOf(sendProgress.stage)
+                            className={`flex items-center gap-3 p-2 rounded-lg transition-all ${sendProgress.stage === step.stage
+                              ? 'bg-amber-400/10 text-amber-700 dark:text-amber-300'
+                              : index < ['calculating', 'building', 'broadcasting', 'completed'].indexOf(sendProgress.stage)
                                 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                                 : 'text-muted-foreground'
-                            }`}
+                              }`}
                           >
                             <span className="text-sm">{step.icon}</span>
                             <span className="text-sm font-medium">{step.label}</span>
@@ -997,7 +981,7 @@ export default function WalletPage() {
                           </h4>
                           <div className="space-y-1">
                             {sendProgress.selectedUtxos.map((utxo, index) => (
-                              <div 
+                              <div
                                 key={`${utxo.txid}-${utxo.vout}`}
                                 className="flex items-center justify-between p-2 rounded-lg border border-border/60 bg-background/70 backdrop-blur"
                               >

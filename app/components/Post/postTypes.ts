@@ -23,4 +23,5 @@ export type PostProps = {
   blockHeight: number
   onReplyAdded?: () => void
   showDivider?: boolean
+  disableCommentSheet?: boolean
 }

@@ -40,7 +40,7 @@ export default function WalletDetailsTab(props: WalletDetailsTabProps) {
   const canSweepFunding = walletBalance > 0 && Boolean(setIsSweepDialogOpen);
 
   return (
-    <Card className="w-full rounded-2xl border-border/60 bg-background/60 backdrop-blur shadow-none">
+    <Card className="w-full rounded-2xl border-border/80 dark:border-border/70 bg-card/95 backdrop-blur shadow-sm dark:shadow-none">
       <CardContent className="space-y-4 mt-4">
         <div className="space-y-4">
           <div
@@ -52,7 +52,7 @@ export default function WalletDetailsTab(props: WalletDetailsTabProps) {
               Basket balance
             </p>
             <div className="flex items-center justify-center mt-1">
-              <p className="text-2xl font-bold font-mono tabular-nums text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">
+              <p className="text-2xl font-bold font-mono tabular-nums text-foreground">
                 {walletBalance.toLocaleString("en-US")}{" "}
                 <span className="text-lg font-sans -ml-2">sats</span>
               </p>
