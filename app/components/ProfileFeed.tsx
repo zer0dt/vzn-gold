@@ -5,22 +5,18 @@ import { Loader2 } from "lucide-react"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { useBlockHeightContext } from '@/app/contexts/BlockHeightContext'
-import dynamic from 'next/dynamic'
-import type { PostProps } from '@/app/components/Post/postTypes'
-import { PostSkeleton } from "./PostSkeleton"
+import { Post } from './Post/index'
 import { useSearchParams } from 'next/navigation'
 import { useMinterStream } from '@/app/hooks/useMinterStream'
 import { useOverlayNewPosts } from '@/app/hooks/useOverlayNewPosts'
 import { profileQueryKeys } from '@/app/lib/query-keys'
 import {
   PROFILE_FEED_LIMIT,
+  patchLockSummariesAcrossPostCaches,
   type HydratedPost,
+  type LockLikeSummary,
   type ProfileFeedPage,
 } from '@/app/lib/posts'
-
-const Post = dynamic<{ post: PostProps['post']; blockHeight: number; showDivider?: boolean }>(() => import('./Post/index').then((mod) => mod.Post), {
-  loading: () => <PostSkeleton />
-})
 
 type FeedType = "new" | "top" | "liked"
 
@@ -168,22 +164,29 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
 
   const posts = data?.pages.flatMap(page => page.data) ?? []
 
-  const previousBlockHeightRef = useRef(0)
+  const previousBlockHeightRef = useRef(currentBlockHeight)
 
   useEffect(() => {
-    if (!feedId || !currentBlockHeight || currentBlockHeight === previousBlockHeightRef.current) {
+    if (!feedId || currentBlockHeight <= 0) {
+      return
+    }
+    if (previousBlockHeightRef.current === 0) {
+      previousBlockHeightRef.current = currentBlockHeight
+      return
+    }
+    if (currentBlockHeight === previousBlockHeightRef.current) {
       return
     }
 
     queryClient.invalidateQueries({
       queryKey: profileQueryKeys.top(feedId),
       exact: true,
-      refetchType: 'all',
+      refetchType: 'active',
     })
     queryClient.invalidateQueries({
       queryKey: profileQueryKeys.liked(feedId),
       exact: true,
-      refetchType: 'all',
+      refetchType: 'active',
     })
 
     previousBlockHeightRef.current = currentBlockHeight
@@ -218,13 +221,51 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
     onNewPostTxid: handleOverlayNewPostTxid,
   })
 
+  const mountedProfileTxidsRef = useRef<string[]>([])
+  mountedProfileTxidsRef.current = knownProfileTxids
+
   const handleNewMint = useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: ['lock-likes'] })
-    if (feedId) {
-      queryClient.invalidateQueries({ queryKey: profileQueryKeys.top(feedId), exact: true })
-      queryClient.invalidateQueries({ queryKey: profileQueryKeys.liked(feedId), exact: true })
+    const txids = mountedProfileTxidsRef.current.slice(0, 100)
+    if (txids.length > 0) {
+      const params = new URLSearchParams({
+        post: txids.join(','),
+        summary: '1',
+        refresh: '1',
+      })
+      if (currentBlockHeight > 0) {
+        params.set('tip', String(currentBlockHeight))
+      }
+      void fetch(`/api/overlay/lock-likes?${params.toString()}`, { cache: 'no-store' })
+        .then(async (res) => {
+          if (!res.ok) return
+          const payload = (await res.json()) as {
+            summariesByPost?: Record<string, LockLikeSummary>
+          }
+          if (!payload.summariesByPost) return
+          const changed = patchLockSummariesAcrossPostCaches(
+            queryClient,
+            payload.summariesByPost
+          )
+          for (const txid of changed) {
+            void queryClient.invalidateQueries({ queryKey: ['lock-likes', txid] })
+          }
+        })
+        .catch(() => {})
     }
-  }, [feedId, queryClient])
+
+    if (feedId) {
+      void queryClient.invalidateQueries({
+        queryKey: profileQueryKeys.top(feedId),
+        exact: true,
+        refetchType: 'active',
+      })
+      void queryClient.invalidateQueries({
+        queryKey: profileQueryKeys.liked(feedId),
+        exact: true,
+        refetchType: 'active',
+      })
+    }
+  }, [feedId, queryClient, currentBlockHeight])
 
   useMinterStream({ enabled: Boolean(profile.bap_id), onMint: handleNewMint })
 

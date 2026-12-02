@@ -2,9 +2,6 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { NextResponse } from 'next/server'
 
-export const dynamic = 'force-dynamic'
-export const runtime = 'nodejs'
-
 const MAX_LOG_BODY_BYTES = 64 * 1024
 const fallbackSession = `manual-${new Date().toISOString().replaceAll(':', '-').replace(/\.\d{3}Z$/, 'Z')}`
 const mintWriteQueues = new Map<string, Promise<void>>()

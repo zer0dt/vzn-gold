@@ -1,11 +1,17 @@
+import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { HydrationBoundary, QueryClient, dehydrate } from '@tanstack/react-query'
+import { Loader2 } from 'lucide-react'
 
 import { UserProfileClient } from '@/app/components/UserProfileClient'
+import { getCachedBlockHeight } from '@/app/lib/block-height'
+import type { ProfileFeedPage } from '@/app/lib/posts'
 import { profileQueryKeys } from '@/app/lib/query-keys'
 import { fetchBapOverlayProfilePage } from '@/app/lib/overlay/profile-feed'
 import { getProfileByBapId } from '@/app/lib/server-loaders/profiles'
+
+export const dynamic = 'force-dynamic'
 
 export async function generateMetadata({
   params,
@@ -45,13 +51,16 @@ export async function generateMetadata({
   }
 }
 
-export default async function BapProfilePage({
+async function BapProfileContent({
   params,
 }: {
   params: Promise<{ bapId: string }>
 }) {
   const { bapId } = await params
-  const profile = await getProfileByBapId(bapId)
+  const [profile, tipHeight] = await Promise.all([
+    getProfileByBapId(bapId),
+    getCachedBlockHeight().catch(() => 0),
+  ])
 
   if (!profile) {
     notFound()
@@ -60,6 +69,10 @@ export default async function BapProfilePage({
   const queryClient = new QueryClient()
   const feedId = profile.bap_id || profile.user_id
 
+  if (tipHeight > 0) {
+    queryClient.setQueryData(['blockHeight'], tipHeight)
+  }
+
   if (profile.bap_id) {
     await queryClient.prefetchInfiniteQuery({
       queryKey: profileQueryKeys.new(feedId),
@@ -67,9 +80,10 @@ export default async function BapProfilePage({
         fetchBapOverlayProfilePage({
           bapId: profile.bap_id!,
           offset: pageParam as number,
+          tipHeight: tipHeight > 0 ? tipHeight : undefined,
         }),
       initialPageParam: 0,
-      getNextPageParam: (lastPage) => lastPage.nextPage,
+      getNextPageParam: (lastPage: ProfileFeedPage) => lastPage.nextPage,
     })
   }
 
@@ -77,5 +91,23 @@ export default async function BapProfilePage({
     <HydrationBoundary state={dehydrate(queryClient)}>
       <UserProfileClient profile={profile} />
     </HydrationBoundary>
+  )
+}
+
+export default function BapProfilePage({
+  params,
+}: {
+  params: Promise<{ bapId: string }>
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="h-6 w-6 animate-spin text-primary/70" />
+        </div>
+      }
+    >
+      <BapProfileContent params={params} />
+    </Suspense>
   )
 }

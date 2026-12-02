@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache'
 import { NextResponse } from 'next/server'
 
 import {
@@ -19,23 +20,23 @@ import {
   persistLockLikeForCurrentUser,
   type SubmitLockLikeRequest,
 } from '@/app/lib/lock-like-submit'
+import { invalidateLockLikesSnapshot } from '@/app/lib/overlay/lock-likes'
 import { submitBeefToOverlay } from '@/app/lib/overlay-submit'
 
-export const dynamic = 'force-dynamic'
-
 export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url)
+  const txid = searchParams.get('txid')?.trim()
+  const originId = searchParams.get('originId')?.trim()
+
+  if (!txid && !originId) {
+    return NextResponse.json({ error: 'Missing txid or originId' }, { status: 400 })
+  }
+
+  if (txid && originId) {
+    return NextResponse.json({ error: 'Provide either txid or originId, not both' }, { status: 400 })
+  }
+
   try {
-    const { searchParams } = new URL(request.url)
-    const txid = searchParams.get('txid')?.trim()
-    const originId = searchParams.get('originId')?.trim()
-
-    if (!txid && !originId) {
-      return NextResponse.json({ error: 'Missing txid or originId' }, { status: 400 })
-    }
-
-    if (txid && originId) {
-      return NextResponse.json({ error: 'Provide either txid or originId, not both' }, { status: 400 })
-    }
 
     if (originId) {
       const data = await getLatestContractTipRawTx(originId)
@@ -186,6 +187,12 @@ export async function POST(request: Request) {
           { status: submitResult.status }
         )
       }
+
+      // Immediately clear per-instance lock-like snapshot and trigger Next.js cache revalidation
+      // so newly admitted lock-likes reflect in TOP / NEW feeds right away.
+      invalidateLockLikesSnapshot()
+      revalidateTag('lock-likes', 'max')
+      revalidateTag('top-feed', 'max')
 
       if (wantsLikePersist) {
         const tLikePersist0 = Date.now()

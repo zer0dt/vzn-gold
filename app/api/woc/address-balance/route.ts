@@ -2,9 +2,6 @@ import { NextResponse } from 'next/server'
 
 import { fetchWhatsOnChain } from '@/app/lib/woc-retry-fetch'
 
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
-
 const WOC = 'https://api.whatsonchain.com/v1/bsv/main/address'
 
 function isAddress(value: string): boolean {

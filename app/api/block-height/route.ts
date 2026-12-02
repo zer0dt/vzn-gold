@@ -1,62 +1,57 @@
-import { type NextRequest, NextResponse } from 'next/server';
-import { BLOCK_HEIGHT_POLL_INTERVAL_MS } from '@/app/lib/block-height-poll';
+import { type NextRequest, NextResponse } from 'next/server'
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+import { fetchLiveBlockHeight } from '@/app/lib/block-height'
+import { BLOCK_HEIGHT_POLL_INTERVAL_MS } from '@/app/lib/block-height-poll'
 
-const WOC_CHAIN_INFO =
-  'https://api.whatsonchain.com/v1/bsv/main/chain/info';
+type CachedChain = { height: number; fetchedAt: number }
 
-type CachedChain = { height: number; fetchedAt: number };
+const globalHeightCache = globalThis as typeof globalThis & {
+  __vznBlockHeightRouteCache?: CachedChain
+}
 
-let chainInfoCache: CachedChain | null = null;
-
-function jsonResponse(height: number) {
+function jsonResponse(height: number, fresh: boolean) {
   return NextResponse.json(
     { height, blockHeight: height, blocks: height },
     {
       headers: {
-        'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        'Cache-Control': fresh
+          ? 'no-store, no-cache, must-revalidate, max-age=0'
+          : 'public, s-maxage=5, stale-while-revalidate=15',
       },
     }
-  );
+  )
 }
 
 export async function GET(request: NextRequest) {
-  const fresh = request.nextUrl.searchParams.get('fresh') === '1';
-  const now = Date.now();
+  const fresh = request.nextUrl.searchParams.get('fresh') === '1'
+  const now = Date.now()
+  const cached = globalHeightCache.__vznBlockHeightRouteCache
 
-  if (
-    !fresh &&
-    chainInfoCache &&
-    now - chainInfoCache.fetchedAt < BLOCK_HEIGHT_POLL_INTERVAL_MS
-  ) {
-    return jsonResponse(chainInfoCache.height);
+  if (!fresh && cached && now - cached.fetchedAt < BLOCK_HEIGHT_POLL_INTERVAL_MS) {
+    return jsonResponse(cached.height, false)
   }
 
   try {
-    const response = await fetch(WOC_CHAIN_INFO, {
-      cache: 'no-store',
-    });
-    if (!response.ok) {
-      if (!fresh && response.status === 429 && chainInfoCache) {
-        return jsonResponse(chainInfoCache.height);
-      }
-      throw new Error(`Upstream error: ${response.status} ${response.statusText}`);
+    const height = await fetchLiveBlockHeight({ noStore: true })
+    if (height > 0) {
+      globalHeightCache.__vznBlockHeightRouteCache = { height, fetchedAt: now }
+      return jsonResponse(height, fresh)
     }
-    const data = await response.json();
-    const height = typeof data?.blocks === 'number' ? data.blocks : 0;
-    chainInfoCache = { height, fetchedAt: now };
-
-    return jsonResponse(height);
+    if (!fresh && cached) {
+      return jsonResponse(cached.height, false)
+    }
+    return NextResponse.json(
+      { error: 'Failed to fetch block height' },
+      { status: 502 }
+    )
   } catch (error) {
-    console.error('Error fetching block height:', error);
-    if (!fresh && chainInfoCache) {
-      return jsonResponse(chainInfoCache.height);
+    console.error('Error fetching block height:', error)
+    if (!fresh && cached) {
+      return jsonResponse(cached.height, false)
     }
     return NextResponse.json(
       { error: 'Failed to fetch block height' },
       { status: 500 }
-    );
+    )
   }
 }

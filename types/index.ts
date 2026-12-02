@@ -12,6 +12,10 @@ export type Post = {
   has_image: boolean
   created_at: string
   reply_count?: number
+  /** Active locked satoshis hydrated from the overlay at feed load time. */
+  locked_sats?: number
+  /** Count of active locks hydrated from the overlay at feed load time. */
+  lock_count?: number
   profiles?: Profile
   likes?: Like[]
 }

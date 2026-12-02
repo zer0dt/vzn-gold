@@ -3,7 +3,11 @@ import { LockLikeMintBSV21Parallel } from '@/src/contracts/LockLikeMintBSV21Para
 import { LockLikeMintBRC162Parallel } from '@/src/contracts/LockLikeMintBRC162Parallel';
 import { isBrc162Script } from '@/app/lib/brc162';
 import type { Post as PostType } from '@/types';
-import { syncLikeAcrossPostCaches, type HydratedPost } from '@/app/lib/posts';
+import {
+  patchLockSummariesAcrossPostCaches,
+  syncLikeAcrossPostCaches,
+  type HydratedPost,
+} from '@/app/lib/posts';
 import { debugLog } from '@/app/lib/debug-log';
 import { LocalSigningProvider } from '@/app/lib/local-signing-provider';
 import { installMintLogCapture } from '@/app/lib/mint-log-capture';
@@ -14,7 +18,11 @@ import {
   startOverlayMinterBeefPrefetch,
   takePrefetchedOverlayMinter,
 } from '@/app/lib/mint-prefetch';
-import { MINT_FUNDING_INPUT_HEADROOM_SATS } from '@/app/lib/mint-funding';
+import {
+  MINT_FUNDING_INPUT_HEADROOM_SATS,
+  mintFundingOutputSatoshis,
+  parseFeeOutputSatoshis,
+} from '@/app/lib/mint-funding';
 
 type ToastFunction = typeof import('@/app/hooks/use-toast').toast;
 
@@ -650,6 +658,7 @@ export async function handleConfirmLockAction(params: {
     const appName = toByteString(process.env.NEXT_PUBLIC_APP_NAME || 'bitcoin', true);
     const contractSats = Number(latestContract.sats);
     const contractBlocks = Number(latestContract.blocks);
+    const contractServiceFeeSats = parseFeeOutputSatoshis(latestContract.feeOutput);
 
     if (satsToLock !== contractSats || blocksToLock !== contractBlocks) {
       console.warn('Lock config mismatch; using contract values', {
@@ -705,12 +714,20 @@ export async function handleConfirmLockAction(params: {
         timing: mintTiming(undefined, { mark: false }),
       });
       const outputSatoshis = builtTx.outputs.reduce((sum: number, output: any) => sum + output.satoshis, 0);
-      // Same target as Prepare UTXOs / preliminary select (lock + headroom). Adding
-      // service-fee/dust on top of headroom was overshooting exact packs by a few hundred sats
-      // and forcing a useless second funding input + large change.
-      const requiredFundingSatoshis = Math.max(
+      const contractInputSatoshis = Number(selectedMinter.satoshis ?? 1);
+      // Match Prepare UTXOs (lock + contract service fee + miner headroom) while also
+      // guaranteeing we never underfund actual built outputs + miner fee.
+      const exactPackTargetSatoshis = mintFundingOutputSatoshis(
+        contractSats,
+        contractServiceFeeSats
+      );
+      const minOutputFundingSatoshis = Math.max(
         1,
-        satsToLock + MINT_FUNDING_INPUT_HEADROOM_SATS
+        outputSatoshis - contractInputSatoshis + Math.max(1, MINT_FUNDING_INPUT_HEADROOM_SATS - 100)
+      );
+      const requiredFundingSatoshis = Math.max(
+        exactPackTargetSatoshis,
+        minOutputFundingSatoshis
       );
       const availableFundingUtxosResult = await availableFundingUtxosPromise;
       if ('error' in availableFundingUtxosResult) {
@@ -1019,33 +1036,66 @@ export async function handleConfirmLockAction(params: {
         throw new Error('No persisted like returned from overlay submit');
       }
 
+      // Optimistically update the post's visible locked sat count right away (0ms latency)
+      // without firing a stale cached refetch that could race the refresh=1 readback below.
+      syncLikeAcrossPostCaches(
+        queryClient,
+        post.txid,
+        newLikeData as NonNullable<HydratedPost['likes']>[number]
+      );
+
       // Read back the freshly admitted lock-likes directly from 1sat-stack (bypassing CloudFront
-      // and Lambda's 5s snapshot) so the post updates immediately with real overlay state.
-      void fetch(
-        `/api/overlay/lock-likes?post=${encodeURIComponent(post.txid)}&refresh=1`,
-        { cache: 'no-store' },
-      )
+      // and Lambda's 5s snapshot) so both the Lock Terminal popover and exact sat totals sync.
+      const refreshParams = new URLSearchParams({
+        post: post.txid,
+        refresh: '1',
+      });
+      if (latestBlockHeight > 0) {
+        refreshParams.set('tip', String(latestBlockHeight));
+      }
+      void fetch(`/api/overlay/lock-likes?${refreshParams.toString()}`, {
+        cache: 'no-store',
+      })
         .then(async (refreshRes) => {
           if (!refreshRes.ok) throw new Error(`refresh failed (${refreshRes.status})`);
           const body = (await refreshRes.json()) as {
-            likesByPost?: Record<string, unknown[]>;
+            likesByPost?: Record<string, Array<{ sats_amount: number; unlock_height: number }>>;
           };
           const freshLikes = body.likesByPost?.[post.txid.toLowerCase()];
           if (Array.isArray(freshLikes)) {
             queryClient.setQueryData(['lock-likes', post.txid], freshLikes);
-          } else {
-            void queryClient.invalidateQueries({ queryKey: ['lock-likes', post.txid] });
+            const activeFresh =
+              latestBlockHeight > 0
+                ? freshLikes.filter((row) => row.unlock_height > latestBlockHeight)
+                : freshLikes;
+            patchLockSummariesAcrossPostCaches(queryClient, {
+              [post.txid.toLowerCase()]: {
+                totalSats: activeFresh.reduce((sum, row) => sum + row.sats_amount, 0),
+                count: activeFresh.length,
+              },
+            });
           }
         })
         .catch(() => {
           void queryClient.invalidateQueries({ queryKey: ['lock-likes', post.txid] });
         });
+
+      // Refresh any active TOP feed in the background so rankings reflect the new lock.
+      void queryClient.invalidateQueries({
+        queryKey: ['posts', 'top'],
+        refetchType: 'active',
+      });
       keepFundingReservations = true;
       keepContractReservation = true;
       // Reservations are now held, so the re-warmed prefetch will skip the outpoints this mint
       // consumed and a follow-up lock can start from a hit instead of a cold overlay lookup.
       // Keyed on satsToLock to match what the next lock looks the funding snapshot up by.
-      reprimeLockMintPrefetch({ originId, fundingAddress, contractSats: satsToLock });
+      reprimeLockMintPrefetch({
+        originId,
+        fundingAddress,
+        contractSats: satsToLock,
+        serviceFeeSats: contractServiceFeeSats,
+      });
       const balanceRefresh = walletContext.fetchDetailedBalance?.();
       if (balanceRefresh) {
         void balanceRefresh.catch((balanceError: unknown) => {
@@ -1083,12 +1133,6 @@ export async function handleConfirmLockAction(params: {
     if (!newLikeData) {
       throw new Error('Failed to save like');
     }
-
-    syncLikeAcrossPostCaches(
-      queryClient,
-      post.txid,
-      newLikeData as NonNullable<HydratedPost['likes']>[number]
-    );
 
     setProgress(100);
     console.log('[mint-beef] mint complete', {

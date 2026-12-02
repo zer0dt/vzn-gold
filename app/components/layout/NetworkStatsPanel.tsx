@@ -19,31 +19,35 @@ function NetworkStatsPanelContent() {
     data,
     isLoading: isMintedSupplyLoading,
     refetch,
-  } = useNetworkStats({ refreshOnMount: true });
+  } = useNetworkStats({ refreshOnMount: false });
   const refreshMintedSupply = React.useCallback(() => refetch({ refresh: true }), [refetch]);
   const reconciliationTimersRef = React.useRef<Array<ReturnType<typeof setTimeout>>>([]);
 
-  const reconcileMintedSupply = React.useCallback(() => {
+  const reconcileMintedSupplyFresh = React.useCallback(() => {
     void refetch({ refresh: true, silent: true });
+  }, [refetch]);
+
+  const reconcileMintedSupplyCached = React.useCallback(() => {
+    void refetch({ refresh: false, silent: true });
   }, [refetch]);
 
   const handleNewMint = React.useCallback(() => {
     reconciliationTimersRef.current.forEach(clearTimeout);
     reconciliationTimersRef.current = [
-      setTimeout(reconcileMintedSupply, 750),
-      setTimeout(reconcileMintedSupply, 2500),
+      setTimeout(reconcileMintedSupplyFresh, 750),
+      setTimeout(reconcileMintedSupplyFresh, 2500),
     ];
-  }, [reconcileMintedSupply]);
+  }, [reconcileMintedSupplyFresh]);
 
   useMinterStream({ enabled: true, onMint: handleNewMint });
 
   React.useEffect(() => {
     const refreshWhenVisible = () => {
       if (document.visibilityState === 'visible') {
-        reconcileMintedSupply();
+        reconcileMintedSupplyCached();
       }
     };
-    const interval = window.setInterval(refreshWhenVisible, 10_000);
+    const interval = window.setInterval(refreshWhenVisible, 60_000);
     window.addEventListener('focus', refreshWhenVisible);
     document.addEventListener('visibilitychange', refreshWhenVisible);
 
@@ -54,7 +58,7 @@ function NetworkStatsPanelContent() {
       reconciliationTimersRef.current.forEach(clearTimeout);
       reconciliationTimersRef.current = [];
     };
-  }, [reconcileMintedSupply]);
+  }, [reconcileMintedSupplyCached]);
 
   const tokenTicker = data ? formatTokenTicker(data.symbol) : '';
   

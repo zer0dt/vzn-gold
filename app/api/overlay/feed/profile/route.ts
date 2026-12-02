@@ -1,28 +1,12 @@
 import { NextResponse } from 'next/server'
 
+import { getCachedBlockHeight } from '@/app/lib/block-height'
 import {
   fetchBapOverlayProfileLikedPage,
   fetchBapOverlayProfilePage,
   fetchBapOverlayProfileTopPage,
 } from '@/app/lib/overlay/profile-feed'
 import { PROFILE_FEED_LIMIT } from '@/app/lib/posts'
-
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
-
-async function tipHeight(): Promise<number> {
-  try {
-    const response = await fetch(
-      'https://api.whatsonchain.com/v1/bsv/main/chain/info',
-      { cache: 'no-store' }
-    )
-    if (!response.ok) return 0
-    const data = (await response.json()) as { blocks?: number }
-    return typeof data.blocks === 'number' ? data.blocks : 0
-  } catch {
-    return 0
-  }
-}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
@@ -42,10 +26,8 @@ export async function GET(request: Request) {
   const offset = Math.max(Number(searchParams.get('offset') ?? 0) || 0, 0)
 
   try {
-    const tip =
-      tab === 'new'
-        ? 0
-        : Number(searchParams.get('blockHeight') ?? 0) || (await tipHeight())
+    const queryTip = Math.max(Number(searchParams.get('blockHeight') ?? 0) || 0, 0)
+    const tip = queryTip > 0 ? queryTip : await getCachedBlockHeight().catch(() => 0)
 
     const page =
       tab === 'top'
@@ -62,7 +44,12 @@ export async function GET(request: Request) {
               tipHeight: tip,
               limit,
             })
-          : await fetchBapOverlayProfilePage({ bapId, offset, limit })
+          : await fetchBapOverlayProfilePage({
+              bapId,
+              offset,
+              limit,
+              tipHeight: tip > 0 ? tip : undefined,
+            })
 
     return NextResponse.json(
       {

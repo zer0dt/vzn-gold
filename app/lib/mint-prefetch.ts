@@ -1,5 +1,5 @@
 import { debugLog } from '@/app/lib/debug-log';
-import { MINT_FUNDING_INPUT_HEADROOM_SATS } from '@/app/lib/mint-funding';
+import { mintFundingOutputSatoshis } from '@/app/lib/mint-funding';
 
 const LOG_PREFIX = '[mint-prefetch]';
 const PENDING_MINT_FUNDING_UTXOS_KEY = 'pendingMintFundingOutpoints';
@@ -124,6 +124,7 @@ type StartLockMintPrefetchParams = {
   originId?: string | null;
   fundingAddress?: string | null;
   contractSats?: number | null;
+  serviceFeeSats?: number | null;
 };
 
 type TakePrefetchedOverlayMinterParams = {
@@ -134,6 +135,7 @@ type TakePrefetchedOverlayMinterParams = {
 type FundingPrefetchParams = {
   fundingAddress: string;
   satsToLock: number;
+  serviceFeeSats?: number | null;
   excludeKeys: string[];
 };
 
@@ -415,6 +417,7 @@ export function reprimeLockMintPrefetch({
   originId,
   fundingAddress,
   contractSats,
+  serviceFeeSats,
 }: StartLockMintPrefetchParams): void {
   const normalizedOriginId = originId?.trim();
   if (normalizedOriginId) {
@@ -427,6 +430,7 @@ export function reprimeLockMintPrefetch({
     startFundingPrefetch({
       fundingAddress,
       satsToLock: contractSats,
+      serviceFeeSats,
       excludeKeys: getPendingFundingOutpointKeys(),
     });
   }
@@ -623,7 +627,7 @@ function startFundingPrefetch(params: FundingPrefetchParams): PrefetchedFundingS
 
       const preliminaryRequiredSatoshis = Math.max(
         1,
-        params.satsToLock + MINT_FUNDING_INPUT_HEADROOM_SATS
+        mintFundingOutputSatoshis(params.satsToLock, params.serviceFeeSats ?? 0)
       );
       const preliminaryUtxos = selectPaymentUTXOs(
         params.fundingAddress,
@@ -713,6 +717,7 @@ export function startLockMintPrefetch({
   originId,
   fundingAddress,
   contractSats,
+  serviceFeeSats,
 }: StartLockMintPrefetchParams): void {
   const normalizedOriginId = originId?.trim();
   if (normalizedOriginId) {
@@ -723,6 +728,7 @@ export function startLockMintPrefetch({
     startFundingPrefetch({
       fundingAddress,
       satsToLock: contractSats,
+      serviceFeeSats,
       excludeKeys: getPendingFundingOutpointKeys(),
     });
   }

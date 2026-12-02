@@ -1,62 +1,43 @@
+import { unstable_cache } from 'next/cache'
+import { getCachedBlockHeight } from '@/app/lib/block-height'
 import { loadLockLeaderboard } from '@/app/lib/overlay/lock-likes'
 import { Suspense } from 'react'
 import { Loader2, ArrowLeft } from "lucide-react"
 import { TotalValueLockedDisplay } from './TotalValueLockedDisplay'
-import nextDynamic from 'next/dynamic'
+import BackButton from '@/app/components/BackButton'
+import LeaderboardList from './LeaderboardList'
 
-const LeaderboardList = nextDynamic(() => import('./LeaderboardList'), { 
-  ssr: true,
-  loading: () => <div className="space-y-3">
-    {[...Array(5)].map((_, i) => (
-      <div key={i} className="flex items-center gap-4 p-4 rounded-2xl border border-border/80 dark:border-border/70 bg-card/95 backdrop-blur">
-        <div className="h-12 w-12 rounded-full bg-gradient-to-r from-foreground/[0.05] via-foreground/[0.12] to-foreground/[0.05] animate-gradient-x" />
-        <div className="flex-1 space-y-2">
-          <div className="h-4 w-3/4 rounded-full bg-gradient-to-r from-foreground/[0.05] via-foreground/[0.12] to-foreground/[0.05] animate-gradient-x" />
-          <div className="h-3 w-1/2 rounded-full bg-gradient-to-r from-foreground/[0.05] via-foreground/[0.12] to-foreground/[0.05] animate-gradient-x" />
-        </div>
-        <div className="space-y-2">
-          <div className="h-4 w-20 rounded-full bg-gradient-to-r from-foreground/[0.05] via-foreground/[0.12] to-foreground/[0.05] animate-gradient-x" />
-          <div className="h-3 w-16 rounded-full bg-gradient-to-r from-foreground/[0.05] via-foreground/[0.12] to-foreground/[0.05] animate-gradient-x" />
-        </div>
-      </div>
-    ))}
-  </div>
-})
+export const dynamic = 'force-dynamic'
 
-const BackButton = nextDynamic(() => import('@/app/components/BackButton'), { 
-  loading: () => <div className="w-9 h-9"></div>
-})
+const getCachedBsvPrice = unstable_cache(
+  async (): Promise<number> => {
+    const priceResponse = await fetch('https://api.whatsonchain.com/v1/bsv/main/exchangerate', {
+      cache: 'no-store',
+    })
+    if (!priceResponse.ok) {
+      console.error("Failed to fetch BSV price:", priceResponse.statusText)
+      throw new Error("Failed to fetch BSV price")
+    }
+    const priceData = await priceResponse.json()
+    return parseFloat(priceData.rate)
+  },
+  ['vzn-bsv-price'],
+  { revalidate: 60, tags: ['bsv-price'] }
+)
 
 async function getLeaderboardData() {
-  const priceResponse = await fetch('https://api.whatsonchain.com/v1/bsv/main/exchangerate', {
-    next: { revalidate: 60 }
-  })
-  if (!priceResponse.ok) {
-    console.error("Failed to fetch BSV price:", priceResponse.statusText);
-    throw new Error("Failed to fetch BSV price");
-  }
-  const priceData = await priceResponse.json()
-  const bsvPrice = parseFloat(priceData.rate)
-
-  const blockResponse = await fetch('https://api.whatsonchain.com/v1/bsv/main/chain/info', {
-    next: { revalidate: 60 }
-  })
-   if (!blockResponse.ok) {
-    console.error("Failed to fetch block height:", blockResponse.statusText);
-    throw new Error("Failed to fetch block height");
-  }
-  const blockData = await blockResponse.json()
-  const blockHeight = blockData.blocks
+  const [bsvPrice, blockHeight] = await Promise.all([
+    getCachedBsvPrice(),
+    getCachedBlockHeight(),
+  ])
 
   // Lock-likes come from the bsv21 overlay; locker names and avatars from the bsocial overlay.
   const { entries, totalSatsLocked } = await loadLockLeaderboard(blockHeight)
   return { rankedProfiles: entries, bsvPrice, totalSatsLocked }
 }
 
-export const dynamic = 'force-dynamic'
-
-// Rendered on every request so new locks show up immediately; only the two
-// whatsonchain fetches are cached for 60s to avoid hammering the public API.
+// Rendered on request inside Suspense so new locks show up immediately;
+// exchange rate and block height use shared incremental cache.
 async function LeaderboardDisplay() {
   const { rankedProfiles, bsvPrice, totalSatsLocked } = await getLeaderboardData();
 

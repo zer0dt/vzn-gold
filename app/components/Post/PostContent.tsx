@@ -1,13 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
-import 'katex/dist/katex.min.css';
 import dynamic from 'next/dynamic';
 
 import { components as tweetComponents, tweetEmbedClassName } from '../embeds/X/tweet-components'; // Assuming path
-import { SafeTweet } from '../embeds/X/SafeTweet';
 import { LazyYouTubeEmbed, LazyDexScreenerEmbed } from './LazyEmbeds';
 import {
   TWITTER_PATTERN,
@@ -21,6 +17,16 @@ import type { PostProps } from './postTypes';
 // NFT listing feature removed
 
 const CHARACTER_LIMIT = 280; // X/Twitter-like limit
+const MATH_DELIM_PATTERN = /\$\$[\s\S]+?\$\$|\$[^$\n]+\$|\\\(|\\\[/;
+
+const DynamicPostMathMarkdown = dynamic(() => import('./PostMathMarkdown'), {
+  ssr: false,
+});
+
+const DynamicSafeTweet = dynamic(
+  () => import('../embeds/X/SafeTweet').then((mod) => mod.SafeTweet),
+  { ssr: false }
+);
 
 // Dynamic import for LinkCard
 const DynamicLinkCard = dynamic(() => import('../LinkCard'), { // Assuming path
@@ -116,32 +122,40 @@ export const PostContent = React.memo(({ post }: PostContentProps) => {
     setIsExpanded(!isExpanded);
   };
 
+  const hasMathSyntax = useMemo(
+    () => Boolean(displayContent && MATH_DELIM_PATTERN.test(displayContent)),
+    [displayContent]
+  );
+
   return (
     <div
       onClick={handleContentClick}
       className="relative z-[1] cursor-pointer break-words overflow-wrap-anywhere text-[15px] leading-6 font-post-sans"
     >
-      {/* Render original text content with links via Markdown */}
-      {displayContent && (
-         <ReactMarkdown
-          remarkPlugins={[remarkMath]}
-          rehypePlugins={[rehypeKatex]}
-          components={{
-            a: ({ node, ...props }) => (
-              <a
-                {...props}
-                className="text-primary hover:underline"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={stopPropagation} // Prevent navigation when clicking links within content
-              />
-            ),
-            // Add other custom renderers if needed
-          }}
-        >
-          {displayContent}
-        </ReactMarkdown>
-      )}
+      {/* Render original text content with links via Markdown (load KaTeX only when math is present) */}
+      {displayContent &&
+        (hasMathSyntax ? (
+          <DynamicPostMathMarkdown
+            content={displayContent}
+            onLinkClick={stopPropagation}
+          />
+        ) : (
+          <ReactMarkdown
+            components={{
+              a: ({ node: _node, ...props }) => (
+                <a
+                  {...props}
+                  className="text-primary hover:underline"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={stopPropagation}
+                />
+              ),
+            }}
+          >
+            {displayContent}
+          </ReactMarkdown>
+        ))}
 
       {/* Show more/less toggle */}
       {shouldShowToggle && (
@@ -156,7 +170,7 @@ export const PostContent = React.memo(({ post }: PostContentProps) => {
       {/* Twitter Embed */}
       {tweetId && (
         <div className={`${tweetEmbedClassName} px-2`} onClick={stopPropagation}>
-          <SafeTweet id={tweetId} components={tweetComponents} />
+          <DynamicSafeTweet id={tweetId} components={tweetComponents} />
         </div>
       )}
 

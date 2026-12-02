@@ -1,25 +1,26 @@
 import { Suspense, cache } from 'react'
 import { HydrationBoundary, QueryClient, dehydrate } from '@tanstack/react-query'
 import type { Metadata } from 'next'
-import { loadTxPagePost } from '@/app/lib/overlay/hydrate-post'
+import { getCachedBlockHeight } from '@/app/lib/block-height'
+import { fetchHydratedOverlayPostByTxid } from '@/app/lib/overlay/hydrate-post'
 import { singlePostQueryKeys } from '@/app/lib/query-keys'
 
 import { notFound } from 'next/navigation'
-import NextDynamic from 'next/dynamic'
+import BackButton from '@/app/components/BackButton'
 import { PostSkeleton } from '@/app/components/PostSkeleton'
 import { ClientPost } from '@/app/components/ClientPost'
 import { ScrollToTop } from '@/app/components/ScrollToTop'
 import { ArrowLeft } from 'lucide-react'
 import TxPageTitle from './TxPageTitle'
 
-// Import the BackButton as a client component
-const BackButton = NextDynamic(() => import('@/app/components/BackButton'), { 
-  loading: () => <div className="w-9 h-9"></div>
-})
-
 export const dynamic = 'force-dynamic'
 
-const getPostData = cache(async (txid: string) => loadTxPagePost(txid))
+const getPostData = cache(async (txid: string) => {
+  const tipHeight = await getCachedBlockHeight().catch(() => 0)
+  return fetchHydratedOverlayPostByTxid(txid, {
+    tipHeight: tipHeight > 0 ? tipHeight : undefined,
+  }).catch(() => null)
+})
 
 // Generate metadata for SEO
 export async function generateMetadata(
@@ -66,7 +67,8 @@ export async function generateMetadata(
 }
 
 // Update the PostWithData component
-async function PostWithData({ txid }: { txid: string }) {
+async function PostWithData({ params }: { params: Promise<{ txid: string }> }) {
+  const { txid } = await params
   const queryClient = new QueryClient()
   const post = await getPostData(txid)
   
@@ -120,11 +122,10 @@ function TxPageSkeleton() {
 }
 
 // Main page component (server)
-export default async function PostPage({ params }: { params: Promise<{ txid: string }> }) {
-  const { txid } = await params
+export default function PostPage({ params }: { params: Promise<{ txid: string }> }) {
   return (
     <Suspense fallback={<TxPageSkeleton />}>
-      <PostWithData txid={txid} />
+      <PostWithData params={params} />
     </Suspense>
-  );
+  )
 }

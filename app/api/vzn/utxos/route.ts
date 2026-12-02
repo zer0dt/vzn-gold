@@ -29,23 +29,24 @@ export interface TokenUtxoResponse {
 }
 
 export async function GET(request: NextRequest) {
+    const { searchParams } = new URL(request.url);
+    const ownerAddress = searchParams.get('owner_address');
+
+    if (!ownerAddress) {
+        return NextResponse.json(
+            { error: 'owner_address parameter is required' },
+            { status: 400 }
+        );
+    }
+
+    if (!VZN_TOKEN_ID) {
+        return NextResponse.json(
+            { error: 'VZN Token ID not configured' },
+            { status: 500 }
+        );
+    }
+
     try {
-        const { searchParams } = new URL(request.url);
-        const ownerAddress = searchParams.get('owner_address');
-
-        if (!ownerAddress) {
-            return NextResponse.json(
-                { error: 'owner_address parameter is required' },
-                { status: 400 }
-            );
-        }
-
-        if (!VZN_TOKEN_ID) {
-            return NextResponse.json(
-                { error: 'VZN Token ID not configured' },
-                { status: 500 }
-            );
-        }
 
         // Fetch token UTXOs for the specific address and token ID.
         // Use includePending=true to see pending transactions.

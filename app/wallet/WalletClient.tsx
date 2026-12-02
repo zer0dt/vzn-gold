@@ -21,6 +21,7 @@ import dynamic from 'next/dynamic';
 import { useVznContractConfig } from '@/app/hooks/use-vzn-contract-config';
 import {
   MAX_MINT_FUNDING_SPLIT_COUNT,
+  MINT_FUNDING_INPUT_HEADROOM_SATS,
   maxMintFundingSplitCount,
   mintFundingOutputSatoshis,
 } from '@/app/lib/mint-funding';
@@ -104,6 +105,10 @@ export default function WalletPage() {
   const [isFetchingBrc100SourceBalance, setIsFetchingBrc100SourceBalance] = useState(false);
   const {
     contractSats,
+    contractBlocks,
+    contractServiceFeeSats,
+    contractLim,
+    tokenSymbol,
     isLoading: isContractConfigLoading,
     isError: isContractConfigError,
   } = useVznContractConfig(isPrepareMintDialogOpen);
@@ -132,9 +137,15 @@ export default function WalletPage() {
   }, [isPrepareMintDialogOpen]);
 
   const mintOutputSatoshis =
-    typeof contractSats === 'number' && contractSats > 0
-      ? mintFundingOutputSatoshis(contractSats)
+    typeof contractSats === 'number' &&
+    contractSats > 0 &&
+    typeof contractServiceFeeSats === 'number'
+      ? mintFundingOutputSatoshis(contractSats, contractServiceFeeSats)
       : null;
+  const formattedContractLim =
+    contractLim && /^\d+$/.test(contractLim)
+      ? Number(contractLim).toLocaleString()
+      : contractLim;
   const prepareSourceBalance = brc100SourceBalance;
   const maxMintSplits =
     mintOutputSatoshis !== null
@@ -632,26 +643,26 @@ export default function WalletPage() {
             }
           }}
         >
-          <DialogContent className="max-w-[420px] rounded-2xl z-[200] border border-border/60 bg-background/95 p-0 backdrop-blur-xl shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)]">
-            <div className="p-6">
+          <DialogContent className="max-w-[440px] max-h-[90vh] flex flex-col rounded-2xl z-[200] border border-border/60 bg-background/95 p-0 backdrop-blur-xl shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)]">
+            <div className="p-6 overflow-y-auto">
               <DialogHeader className="pb-4">
                 <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight">
                   Prepare{' '}
-                  <span className="">
+                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#FBBF24]">
                     Lock Like Mint
                   </span>{' '}
                   UTXOs
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground">
-                  Move BSV from your BRC-100 wallet to this basket
+                  Split BSV from your BRC-100 wallet into single-mint UTXOs sized from the live contract for instant Lock Like Mints.
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="space-y-5">
+              <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-2.5">
                   <div className="rounded-xl border border-amber-400/30 bg-gradient-to-b from-amber-400/[0.10] to-amber-400/[0.02] px-3 py-2.5">
                     <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                      Per UTXO
+                      Per Mint UTXO
                     </p>
                     <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300">
                       {mintOutputSatoshis !== null
@@ -682,6 +693,68 @@ export default function WalletPage() {
                         </>
                       )}
                     </p>
+                  </div>
+                </div>
+
+                {/* Live contract mint breakdown */}
+                <div className="rounded-xl border border-border/60 bg-muted/25 px-3.5 py-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                      Per Lock Like Mint (from contract)
+                    </span>
+                    {formattedContractLim && (
+                      <span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                        +{formattedContractLim} {tokenSymbol}
+                      </span>
+                    )}
+                  </div>
+                  <div className="space-y-1.5 text-xs">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-muted-foreground">
+                        Lock amount
+                        {contractBlocks !== null ? (
+                          <span className="ml-1 text-[11px] text-muted-foreground/80">
+                            ({contractBlocks.toLocaleString()} blocks)
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="font-mono tabular-nums text-foreground">
+                        {contractSats !== null
+                          ? `${contractSats.toLocaleString()} sats`
+                          : isContractConfigLoading
+                            ? '…'
+                            : '—'}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-muted-foreground">Contract service fee</span>
+                      <span className="font-mono tabular-nums text-foreground">
+                        {contractServiceFeeSats !== null
+                          ? `${contractServiceFeeSats.toLocaleString()} sats`
+                          : isContractConfigLoading
+                            ? '…'
+                            : '—'}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-muted-foreground">
+                        Miner fee buffer
+                        <span className="ml-1 text-[11px] text-muted-foreground/80">
+                          (change returned)
+                        </span>
+                      </span>
+                      <span className="font-mono tabular-nums text-foreground">
+                        {MINT_FUNDING_INPUT_HEADROOM_SATS.toLocaleString()} sats
+                      </span>
+                    </div>
+                    {mintOutputSatoshis !== null && (
+                      <div className="flex items-baseline justify-between gap-2 border-t border-border/50 pt-1.5 font-medium">
+                        <span className="text-foreground">UTXO size</span>
+                        <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
+                          {mintOutputSatoshis.toLocaleString()} sats · ${calculateUSDValue(mintOutputSatoshis)}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 

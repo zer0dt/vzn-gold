@@ -3,9 +3,6 @@ import { NextResponse } from 'next/server'
 import { loadMinterTree } from '@/app/lib/overlay/bsv21-minter-tree'
 import type { MintTreeResponse } from '@/app/tree/types'
 
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
-
 /** Serve the LLM21 fractal tree, rebuilt from BSV-21 overlay history on every request. */
 export async function GET() {
   const originId = process.env.NEXT_PUBLIC_LLM21_ORIGIN_ID?.trim()

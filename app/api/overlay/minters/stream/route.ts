@@ -1,8 +1,5 @@
 import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
-
 function isAbortError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false
   const name = (error as { name?: string }).name

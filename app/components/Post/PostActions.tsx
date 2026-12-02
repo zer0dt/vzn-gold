@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ExternalLink, Link2, MessageSquare } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown, ExternalLink, Link2, Loader2, MessageSquare } from "lucide-react";
 import Link from "next/link";
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Avatar,
   AvatarFallback,
@@ -16,7 +16,6 @@ import {
 } from "@/app/components/ui/popover";
 import { useToast } from "@/app/hooks/use-toast";
 import { formatProfileDisplayName } from "@/app/lib/display-username";
-import { wocTxUrl } from "@/app/lib/explorer";
 import { profilePath } from "@/app/lib/profile-path";
 import type { OverlayLockLikeWithLocker } from "@/app/lib/overlay/lock-likes";
 import { cn, formatSatsAbbreviated, formatShortTxid } from "@/app/lib/utils";
@@ -25,10 +24,15 @@ import type { PostProps } from "./postTypes";
 /** Query key for a post's lock-likes; invalidate it after a lock lands on the overlay. */
 export const lockLikesQueryKey = (postTxid: string) => ["lock-likes", postTxid] as const;
 
-async function fetchLockLikes(postTxid: string): Promise<OverlayLockLikeWithLocker[]> {
-  const response = await fetch(
-    `/api/overlay/lock-likes?post=${encodeURIComponent(postTxid)}`,
-  );
+async function fetchLockLikes(
+  postTxid: string,
+  blockHeight?: number,
+): Promise<OverlayLockLikeWithLocker[]> {
+  const params = new URLSearchParams({ post: postTxid });
+  if (blockHeight && blockHeight > 0) {
+    params.set("tip", String(Math.floor(blockHeight)));
+  }
+  const response = await fetch(`/api/overlay/lock-likes?${params.toString()}`);
   const body = (await response.json().catch(() => ({}))) as {
     likesByPost?: Record<string, OverlayLockLikeWithLocker[]>;
     error?: string;
@@ -43,7 +47,6 @@ type PostActionsProps = {
   post: PostProps["post"];
   replyCount: number;
   blockHeight: number;
-  isAmountAnimating: boolean;
   onShowComments: () => void;
   onShowLock: () => void;
 };
@@ -57,25 +60,41 @@ export const PostActions = React.memo(
     post,
     replyCount,
     blockHeight,
-    isAmountAnimating,
     onShowComments,
     onShowLock,
   }: PostActionsProps) => {
     const { toast } = useToast();
+    const queryClient = useQueryClient();
+    const [isPopoverOpen, setIsPopoverOpen] = useState(false);
     const [expandedLockers, setExpandedLockers] = useState<Record<string, boolean>>({});
+    const [isAmountAnimating, setIsAmountAnimating] = useState(false);
+    const prevTotalRef = useRef<number | null>(null);
 
     const toggleLocker = (key: string) => {
       setExpandedLockers((prev) => ({ ...prev, [key]: !prev[key] }));
     };
 
+    const hasHydratedSummary = typeof post.locked_sats === "number";
+
     const { data: likes, isPending: likesPending } = useQuery({
       queryKey: lockLikesQueryKey(post.txid),
-      queryFn: () => fetchLockLikes(post.txid),
+      queryFn: () => fetchLockLikes(post.txid, blockHeight),
       staleTime: 30_000,
+      enabled: isPopoverOpen || !hasHydratedSummary,
     });
 
+    const prefetchLockDetails = useCallback(() => {
+      if (!hasHydratedSummary) return;
+      void queryClient.prefetchQuery({
+        queryKey: lockLikesQueryKey(post.txid),
+        queryFn: () => fetchLockLikes(post.txid, blockHeight),
+        staleTime: 30_000,
+      });
+    }, [queryClient, post.txid, blockHeight, hasHydratedSummary]);
+
     const hasResolvedBlockHeight = blockHeight > 0;
-    const isReady = hasResolvedBlockHeight && !likesPending;
+    const hasDetailData = likes !== undefined && hasResolvedBlockHeight;
+    const isReady = hasDetailData || hasHydratedSummary;
 
     const activeLikes = useMemo(
       () =>
@@ -84,10 +103,33 @@ export const PostActions = React.memo(
           : [],
       [hasResolvedBlockHeight, likes, blockHeight],
     );
-    const totalLockedSats = useMemo(
-      () => activeLikes.reduce((sum, like) => sum + like.sats_amount, 0),
-      [activeLikes],
-    );
+    const totalLockedSats = useMemo(() => {
+      if (hasDetailData) {
+        return activeLikes.reduce((sum, like) => sum + like.sats_amount, 0);
+      }
+      if (hasHydratedSummary) {
+        return post.locked_sats ?? 0;
+      }
+      return 0;
+    }, [hasDetailData, activeLikes, hasHydratedSummary, post.locked_sats]);
+
+    const activeLocksCount = hasDetailData
+      ? activeLikes.length
+      : (post.lock_count ?? (totalLockedSats > 0 ? 1 : 0));
+
+    useEffect(() => {
+      if (!isReady) return;
+      if (prevTotalRef.current === null) {
+        prevTotalRef.current = totalLockedSats;
+        return;
+      }
+      if (totalLockedSats !== prevTotalRef.current) {
+        prevTotalRef.current = totalLockedSats;
+        setIsAmountAnimating(true);
+        const timer = setTimeout(() => setIsAmountAnimating(false), 600);
+        return () => clearTimeout(timer);
+      }
+    }, [isReady, totalLockedSats]);
 
     // Aggregate active locks by locker so the popover shows one row per user
     // (top lockers), with individual locks expandable in an accordion.
@@ -233,7 +275,7 @@ export const PostActions = React.memo(
               size="icon"
               className={cn(
                 "h-6 w-6 rounded-full hover:bg-foreground/10 transition-colors group",
-                hasResolvedBlockHeight && activeLikes.length > 0
+                isReady && activeLocksCount > 0
                   ? "text-foreground"
                   : "text-muted-foreground hover:text-foreground",
               )}
@@ -241,8 +283,8 @@ export const PostActions = React.memo(
               title={
                 !isReady
                   ? "Loading active likes"
-                  : activeLikes.length > 0
-                    ? `View ${activeLikes.length} like${activeLikes.length === 1 ? "" : "s"}`
+                  : activeLocksCount > 0
+                    ? `View ${activeLocksCount} like${activeLocksCount === 1 ? "" : "s"}`
                     : "Like with locked sats"
               }
             >
@@ -252,26 +294,28 @@ export const PostActions = React.memo(
                 speed={0.7}
                 theme="auto"
                 aria-label={
-                  hasResolvedBlockHeight && totalLockedSats > 0
+                  isReady && totalLockedSats > 0
                     ? `${totalLockedSats.toLocaleString()} sats locked`
                     : "Like with locked sats"
                 }
               />
             </Button>
-            <Popover>
+            <Popover open={isPopoverOpen} onOpenChange={setIsPopoverOpen}>
               <PopoverTrigger asChild>
                 <button
                   className={cn(
                     "flex w-[4.75rem] items-baseline justify-start gap-1 whitespace-nowrap text-xs transition-colors",
-                    hasResolvedBlockHeight && totalLockedSats > 0
+                    isReady && totalLockedSats > 0
                       ? "text-muted-foreground hover:text-foreground"
                       : "text-muted-foreground/85 hover:text-foreground",
                   )}
                   onClick={stopPropagation}
-                  disabled={!hasResolvedBlockHeight || totalLockedSats === 0}
+                  onPointerEnter={totalLockedSats > 0 ? prefetchLockDetails : undefined}
+                  onFocus={totalLockedSats > 0 ? prefetchLockDetails : undefined}
+                  disabled={!isReady || totalLockedSats === 0}
                   title={
-                    !hasResolvedBlockHeight
-                      ? "Waiting for block height"
+                    !isReady
+                      ? "Loading active locks"
                       : totalLockedSats > 0
                         ? `${totalLockedSats.toLocaleString()} sats locked`
                         : "No active locks"
@@ -280,7 +324,7 @@ export const PostActions = React.memo(
                   <span
                     className={cn(
                       "transition-transform font-medium font-post-mono tabular-nums",
-                      hasResolvedBlockHeight && totalLockedSats > 0
+                      isReady && totalLockedSats > 0
                         ? "text-foreground"
                         : "",
                       isAmountAnimating && "animate-scale-bounce",
@@ -307,7 +351,11 @@ export const PostActions = React.memo(
                 </div>
 
                 <div className="p-3">
-                  {topLockers.length === 0 ? (
+                  {likesPending || !hasResolvedBlockHeight ? (
+                    <div className="flex items-center justify-center py-6">
+                      <Loader2 className="h-4 w-4 animate-spin text-amber-500/80" />
+                    </div>
+                  ) : topLockers.length === 0 ? (
                     <div className="py-4 text-center text-sm text-muted-foreground">
                       No active locks yet.
                     </div>
@@ -459,11 +507,11 @@ export const PostActions = React.memo(
                                             {formatSatsAbbreviated(lock.sats_amount)} sats
                                           </span>
                                           <a
-                                            href={wocTxUrl(lock.txid)}
+                                            href={`https://bananablocks.com/tx/${lock.txid}`}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             onClick={stopPropagation}
-                                            title={`View ${lock.txid} on Whatsonchain`}
+                                            title={`View ${lock.txid} on BananaBlocks`}
                                             className="inline-flex items-center gap-1 font-post-mono text-[10px] tabular-nums text-muted-foreground transition-colors hover:text-amber-600 dark:hover:text-amber-300"
                                           >
                                             <span>

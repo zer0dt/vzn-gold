@@ -69,6 +69,7 @@ export const LockSheet = ({
   const {
     contractSats,
     contractBlocks,
+    contractServiceFeeSats,
     isLoading: isContractConfigLoading,
     isError: isContractConfigError,
   } = useVznContractConfig(isOpen);
@@ -177,8 +178,9 @@ export const LockSheet = ({
       originId: process.env.NEXT_PUBLIC_LLM21_ORIGIN_ID,
       fundingAddress: walletAddress,
       contractSats,
+      serviceFeeSats: contractServiceFeeSats,
     });
-  }, [contractSats, isOpen, isWalletReady, user, walletAddress]);
+  }, [contractSats, contractServiceFeeSats, isOpen, isWalletReady, user, walletAddress]);
 
   const handleLoginClick = () => {
     handleOpenChange(false);

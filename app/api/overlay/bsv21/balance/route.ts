@@ -2,9 +2,6 @@ import { NextResponse } from 'next/server'
 
 import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
-
 type OverlayBalanceResponse = {
   balance?: number
   utxoCount?: number

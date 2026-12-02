@@ -3,9 +3,6 @@ import { Transaction as SdkTransaction } from '@bsv/sdk'
 
 import { submitBeefToOverlay } from '@/app/lib/overlay-submit'
 
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
-
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }

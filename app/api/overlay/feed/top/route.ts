@@ -4,9 +4,6 @@ import { fetchOverlayTopFeed } from '@/app/lib/overlay/top-feed'
 import { MAIN_FEED_PAGE_SIZE } from '@/app/lib/posts'
 import type { MainFeedTimePeriod } from '@/app/lib/query-keys'
 
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
-
 const PERIODS = new Set<MainFeedTimePeriod>(['100', '1k', '5k', '50k', 'all'])
 const LEGACY_PERIOD_MAP: Record<string, MainFeedTimePeriod> = {
   '24h': '100',
@@ -29,13 +26,15 @@ export async function GET(request: Request) {
     Number(searchParams.get('limit') ?? MAIN_FEED_PAGE_SIZE) || MAIN_FEED_PAGE_SIZE,
     50
   )
+  const refresh = searchParams.get('refresh') === '1'
 
   try {
     const result = await fetchOverlayTopFeed({
       timePeriod,
-      blockHeight,
+      blockHeight: blockHeight > 0 ? blockHeight : undefined,
       page,
       pageSize,
+      refresh,
     })
     return NextResponse.json(
       {
@@ -44,7 +43,9 @@ export async function GET(request: Request) {
       },
       {
         headers: {
-          'Cache-Control': 'public, s-maxage=5, stale-while-revalidate=30',
+          'Cache-Control': refresh
+            ? 'no-store, no-cache, must-revalidate, max-age=0'
+            : 'public, s-maxage=5, stale-while-revalidate=30',
         },
       }
     )

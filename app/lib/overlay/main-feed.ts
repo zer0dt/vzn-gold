@@ -31,19 +31,22 @@ export async function fetchMainFeedPosts(params: {
   blockHeight: number
   timePeriod: MainFeedTimePeriod
   page?: number
+  refresh?: boolean
 }): Promise<MainFeedPage> {
-  const { feedType, blockHeight, timePeriod, page = 0 } = params
+  const { feedType, blockHeight, timePeriod, page = 0, refresh = false } = params
 
   if (feedType === 'top') {
-    if (!blockHeight) {
-      throw new Error('Block height required for top feed')
-    }
     const search = new URLSearchParams({
       period: timePeriod,
-      blockHeight: String(blockHeight),
       page: String(page),
       limit: String(MAIN_FEED_PAGE_SIZE),
     })
+    if (blockHeight > 0) {
+      search.set('blockHeight', String(blockHeight))
+    }
+    if (refresh) {
+      search.set('refresh', '1')
+    }
     return fetchOverlayFeedPage(`/api/overlay/feed/top?${search}`)
   }
 
@@ -51,5 +54,11 @@ export async function fetchMainFeedPosts(params: {
     limit: String(MAIN_FEED_PAGE_SIZE),
     offset: String(page),
   })
+  if (blockHeight > 0) {
+    search.set('blockHeight', String(blockHeight))
+  }
+  if (refresh) {
+    search.set('refresh', '1')
+  }
   return fetchOverlayFeedPage(`/api/overlay/feed/new?${search}`)
 }

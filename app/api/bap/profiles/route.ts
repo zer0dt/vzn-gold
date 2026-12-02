@@ -7,8 +7,6 @@ import {
   type IndexedBapProfile,
 } from '@/app/lib/bap/identity'
 
-export const dynamic = 'force-dynamic'
-
 const MAX = 50
 
 /** Published BAP name and avatar, same `identity/get` lookup as `/bap/[bapId]`. */

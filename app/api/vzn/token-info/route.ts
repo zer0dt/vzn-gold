@@ -1,13 +1,18 @@
-import { Transaction } from '@bsv/sdk'
+import { Beef, Transaction } from '@bsv/sdk'
 import { NextResponse } from 'next/server'
 
-import { getLatestContractTip, getRawTransactionHexForTxid } from '@/app/lib/beef-cache'
+import {
+  getLatestContractTipCandidates,
+  getRawTransactionHexForTxid,
+  prefetchOverlayBsv21ParentBeefBase64,
+} from '@/app/lib/beef-cache'
 import { decodeBrc162, isBrc162Script } from '@/app/lib/brc162'
-import artifact from '@/artifacts/LockLikeMintBRC162Parallel.json'
+import { parseFeeOutputSatoshis } from '@/app/lib/mint-funding'
+import brc162Artifact from '@/artifacts/LockLikeMintBRC162Parallel.json'
+import bsv21Artifact from '@/artifacts/LockLikeMintBSV21Parallel.json'
 import { LockLikeMintBRC162Parallel } from '@/src/contracts/LockLikeMintBRC162Parallel'
+import { LockLikeMintBSV21Parallel } from '@/src/contracts/LockLikeMintBSV21Parallel'
 import type { TokenMeta } from '@/types'
-
-export const dynamic = 'force-dynamic'
 
 const IMMUTABLE_TOKEN_INFO_REVALIDATE_SECONDS = 60 * 60 * 24 * 365
 
@@ -19,6 +24,7 @@ type Bsv21Data = {
 type ContractConfig = {
   sats: number
   blocks: number
+  serviceFeeSats?: number
   lim?: string
   lastHeight?: string
 }
@@ -82,68 +88,124 @@ function extractContractConfig(tokenMeta: TokenMeta): ContractConfig | null {
   }
 }
 
-async function fetchLatestContractTipMeta(originId: string): Promise<{ txid: string; outputIndex: number } | null> {
+async function fetchLatestContractTipCandidates(
+  originId: string
+): Promise<Array<{ txid: string; outputIndex: number }>> {
   try {
-    return await getLatestContractTip(originId)
+    return await getLatestContractTipCandidates(originId, 10)
+  } catch {
+    return []
+  }
+}
+
+let brc162ArtifactLoaded = false
+let bsv21ArtifactLoaded = false
+
+type MinterContractState = {
+  config: ContractConfig
+  remainingAmt: string
+  totalRaw?: string
+  sym?: string
+  isBrc162: boolean
+}
+
+async function loadTransactionForOverlayTip(
+  originId: string,
+  txid: string
+): Promise<Transaction | null> {
+  // Prefer the overlay's own BEEF first: unconfirmed or freshly-admitted tips
+  // exist on the overlay before WhatsOnChain / Bitails index them.
+  try {
+    const { beefBase64 } = await prefetchOverlayBsv21ParentBeefBase64({ originId, txid })
+    if (beefBase64) {
+      const beef = Beef.fromBinary(Array.from(Buffer.from(beefBase64, 'base64')))
+      const tx = beef.findTxid(txid)?.tx
+      if (tx) {
+        return tx
+      }
+    }
+  } catch {
+    // Fall through to rawtx lookup.
+  }
+
+  try {
+    return Transaction.fromHex(await getRawTransactionHexForTxid(txid))
   } catch {
     return null
   }
 }
 
-let brc162ArtifactLoaded = false
-
-type Brc162TokenState = {
-  config: ContractConfig
-  remainingAmt: string
-  totalRaw?: string
-  sym?: string
-}
-
 /**
- * A BRC-162 origin has no JSON genesis to read the mint terms from; they are
- * the live minter's contract state, and the supply is the deploy's amount.
+ * Decodes live mint terms (lock sats, lock blocks, reward limit, and per-mint
+ * service fee output) directly from the deployed minter contract UTXO.
  */
-async function readBrc162TokenState(
+async function readMinterContractState(
+  originId: string,
   originTxid: string,
   tip: { txid: string; outputIndex: number }
-): Promise<Brc162TokenState | null> {
-  const tipTx = Transaction.fromHex(await getRawTransactionHexForTxid(tip.txid))
+): Promise<MinterContractState | null> {
+  const tipTx = await loadTransactionForOverlayTip(originId, tip.txid)
+  if (!tipTx) return null
   const output = tipTx.outputs[tip.outputIndex]
   const script = output?.lockingScript.toHex() ?? ''
-  if (!isBrc162Script(script)) return null
+  if (!script) return null
 
-  if (!brc162ArtifactLoaded) {
-    LockLikeMintBRC162Parallel.loadArtifact(artifact as never)
-    brc162ArtifactLoaded = true
-  }
-  const minter = LockLikeMintBRC162Parallel.fromMinterUtxo({
+  const utxo = {
     txId: tip.txid,
     outputIndex: tip.outputIndex,
     script,
     satoshis: Number(output.satoshis ?? 0),
-  })
-
-  let totalRaw: string | undefined
-  let sym: string | undefined
-  try {
-    const deployTx = Transaction.fromHex(await getRawTransactionHexForTxid(originTxid))
-    const decodedDeploy = decodeBrc162(deployTx.outputs[0]?.lockingScript.toHex() ?? '')
-    totalRaw = decodedDeploy?.amt
-    sym = decodedDeploy?.sym
-  } catch {
-    totalRaw = undefined
   }
+
+  if (isBrc162Script(script)) {
+    if (!brc162ArtifactLoaded) {
+      LockLikeMintBRC162Parallel.loadArtifact(brc162Artifact as never)
+      brc162ArtifactLoaded = true
+    }
+    const minter = LockLikeMintBRC162Parallel.fromMinterUtxo(utxo)
+
+    let totalRaw: string | undefined
+    let sym: string | undefined
+    try {
+      const deployTx = Transaction.fromHex(await getRawTransactionHexForTxid(originTxid))
+      const decodedDeploy = decodeBrc162(deployTx.outputs[0]?.lockingScript.toHex() ?? '')
+      totalRaw = decodedDeploy?.amt
+      sym = decodedDeploy?.sym
+    } catch {
+      totalRaw = undefined
+    }
+
+    return {
+      config: {
+        sats: Number(minter.sats),
+        blocks: Number(minter.blocks),
+        serviceFeeSats: parseFeeOutputSatoshis(minter.feeOutput),
+        lim: minter.lim.toString(),
+        lastHeight: minter.lastHeight.toString(),
+      },
+      remainingAmt: minter.supply.toString(),
+      totalRaw,
+      sym,
+      isBrc162: true,
+    }
+  }
+
+  if (!bsv21ArtifactLoaded) {
+    LockLikeMintBSV21Parallel.loadArtifact(bsv21Artifact as never)
+    bsv21ArtifactLoaded = true
+  }
+  const minter = LockLikeMintBSV21Parallel.fromUTXO(utxo)
 
   return {
     config: {
       sats: Number(minter.sats),
       blocks: Number(minter.blocks),
+      serviceFeeSats: parseFeeOutputSatoshis(minter.feeOutput),
       lim: minter.lim.toString(),
       lastHeight: minter.lastHeight.toString(),
     },
     remainingAmt: minter.supply.toString(),
-    totalRaw,
-    sym,
+    isBrc162: false,
   }
 }
 
@@ -169,9 +231,9 @@ export async function GET() {
     const originTxid = originId.includes('_') ? originId.split('_')[0] : originId
 
     // Fetch all data in parallel where possible.
-    const [tokenInfo, latestContractTip] = await Promise.all([
+    const [tokenInfo, contractTipCandidates] = await Promise.all([
       fetchTokenInfo(originId),
-      fetchLatestContractTipMeta(originId),
+      fetchLatestContractTipCandidates(originId),
     ])
 
     const tokenMeta = (tokenInfo?.data?.insc?.json ?? {}) as TokenMeta
@@ -183,23 +245,42 @@ export async function GET() {
     let latestOutpointTxid = ''
     let brc162Total: string | undefined
 
-    if (latestContractTip) {
-      latestOutpointTxid = latestContractTip.txid
-      latestOutpointStr = `${latestContractTip.txid}_${latestContractTip.outputIndex}`
+    let resolvedTip = contractTipCandidates[0] ?? null
+    let minterState: MinterContractState | null = null
+    for (const candidate of contractTipCandidates) {
+      const decoded = await readMinterContractState(
+        originId,
+        originTxid.trim(),
+        candidate
+      ).catch((error) => {
+        console.warn('vzn-token-info: minter contract decode failed', {
+          txid: candidate.txid,
+          error,
+        })
+        return null
+      })
+      if (decoded) {
+        resolvedTip = candidate
+        minterState = decoded
+        break
+      }
+    }
 
-      const brc162 = contractConfig
-        ? null
-        : await readBrc162TokenState(originTxid.trim(), latestContractTip).catch((error) => {
-            console.warn('vzn-token-info: BRC-162 minter decode failed', error)
-            return null
-          })
-      if (brc162) {
-        contractConfig = brc162.config
-        remainingAmt = brc162.remainingAmt
-        brc162Total = brc162.totalRaw
-        if (brc162.sym && !tokenInfo?.sym) remainingSym = brc162.sym
-      } else {
-        const bsv21Data = await fetchBsv21Data(originId, latestContractTip.txid)
+    if (resolvedTip) {
+      latestOutpointTxid = resolvedTip.txid
+      latestOutpointStr = `${resolvedTip.txid}_${resolvedTip.outputIndex}`
+
+      if (minterState) {
+        contractConfig = {
+          ...(contractConfig ?? {}),
+          ...minterState.config,
+        }
+        remainingAmt = minterState.remainingAmt
+        brc162Total = minterState.totalRaw
+        if (minterState.sym && !tokenInfo?.sym) remainingSym = minterState.sym
+      }
+      if (!minterState?.isBrc162) {
+        const bsv21Data = await fetchBsv21Data(originId, resolvedTip.txid)
         if (bsv21Data) {
           remainingAmt = bsv21Data.amt
           remainingSym = bsv21Data.sym || '$VZN'
@@ -232,6 +313,7 @@ export async function GET() {
       remainingSym,
       sats: contractConfig?.sats,
       blocks: contractConfig?.blocks,
+      serviceFeeSats: contractConfig?.serviceFeeSats,
       lim: contractConfig?.lim,
       contractStart: contractConfig?.lastHeight,
     })

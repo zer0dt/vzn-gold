@@ -2,20 +2,19 @@ import { NextResponse } from 'next/server'
 
 import { getLatestContractTip } from '@/app/lib/beef-cache'
 
-export const dynamic = 'force-dynamic'
-
 export async function GET(request: Request) {
-  try {
-    const { searchParams } = new URL(request.url)
-    const originIdOverride = searchParams.get('originId')?.trim()
-    const originId = originIdOverride || process.env.NEXT_PUBLIC_LLM21_ORIGIN_ID?.trim()
+  const { searchParams } = new URL(request.url)
+  const originIdOverride = searchParams.get('originId')?.trim()
+  const originId = originIdOverride || process.env.NEXT_PUBLIC_LLM21_ORIGIN_ID?.trim()
 
-    if (!originId) {
-      return NextResponse.json(
-        { error: 'LLM-21 origin not configured' },
-        { status: 500 }
-      )
-    }
+  if (!originId) {
+    return NextResponse.json(
+      { error: 'LLM-21 origin not configured' },
+      { status: 500 }
+    )
+  }
+
+  try {
 
     const { txid, outputIndex } = await getLatestContractTip(originId)
 

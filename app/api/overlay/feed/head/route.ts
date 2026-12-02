@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server'
 
 import { fetchRecentOverlayPosts } from '@/app/lib/overlay/bsocial'
 
-export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 /**

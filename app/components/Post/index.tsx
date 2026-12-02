@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, memo, useMemo, useCallback, useRef } from 'react'
+import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 
 import { useQueryClient } from '@tanstack/react-query'
@@ -11,7 +12,6 @@ import { useToast } from "@/app/hooks/use-toast"
 import { useWallet } from '@/app/hooks/use-wallet'
 import { useAuth } from '@/app/contexts/AuthContext'
 
-import type { Like } from '@/types'
 import type { PostProps } from './postTypes'
 
 // Sub-Components
@@ -19,18 +19,26 @@ import { PostHeader } from './PostHeader'
 import { PostContent } from './PostContent'
 import { PostImage } from './PostImage'
 import { PostActions } from './PostActions'
-import { LockSheet } from './LockSheet'
-import { ImageFullscreenDialog } from './ImageFullscreenDialog'
-import AuthModal from '../layout/AuthModal'
 
 // Utilities
 import { useBapMediaSrc } from '@/app/hooks/use-bap-media-src'
 import { wocAddressUrl } from '@/app/lib/explorer'
 import { appAvatarUrl } from '@/app/lib/overlay/app-avatar'
 import { profilePath } from '@/app/lib/profile-path'
-import { getTotalLockedSats } from '@/app/lib/utils' // Adjust path
 import { getPostMediaUrl } from '@/app/lib/post-image-utils'
 import { Avatar, AvatarImage, AvatarFallback } from "@/app/components/ui/avatar";
+
+const DynamicLockSheet = dynamic(
+  () => import('./LockSheet').then((mod) => mod.LockSheet),
+  { ssr: false }
+)
+const DynamicImageFullscreenDialog = dynamic(
+  () => import('./ImageFullscreenDialog').then((mod) => mod.ImageFullscreenDialog),
+  { ssr: false }
+)
+const DynamicAuthModal = dynamic(() => import('../layout/AuthModal'), {
+  ssr: false,
+})
 
 export type { PostProps }
 
@@ -72,45 +80,8 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
   const [isProcessing, setIsProcessing] = useState(false)
   const [progress, setProgress] = useState(0)
 
-  const hasResolvedBlockHeight = blockHeight > 0
-
-  // State for Lock Amount Animation
-  const [prevTotalLockedSats, setPrevTotalLockedSats] = useState(() =>
-    hasResolvedBlockHeight
-      ? getTotalLockedSats(post.likes?.filter((like) => like.unlock_height > blockHeight) || [])
-      : 0
-  );
-  const [isAmountAnimating, setIsAmountAnimating] = useState(false);
-
-   // Reply count comes from post data (lazy loaded - full replies fetched only when CommentSheet opens)
-   const replyCount = post.reply_count ?? 0;
-
-  // Normalize likes data
-  const likes: Like[] = useMemo(() => post.likes || [], [post.likes]); // Ensure likes is always an array
-  const activeLikes = useMemo(
-    () => (hasResolvedBlockHeight ? likes.filter((like) => like.unlock_height > blockHeight) : []),
-    [hasResolvedBlockHeight, likes, blockHeight]
-  ); // Only derive active likes once block height is known
-
-  // --- Effects ---
-
-  // Animate lock amount change
-   useEffect(() => {
-      const currentTotal = getTotalLockedSats(activeLikes); // Use calculated activeLikes
-      if (currentTotal !== prevTotalLockedSats) {
-          setIsAmountAnimating(true);
-          // Update previous total after a short delay to allow animation to start
-          const timer = setTimeout(() => setPrevTotalLockedSats(currentTotal), 100);
-          // End animation after it completes
-          const animTimer = setTimeout(() => setIsAmountAnimating(false), 600); // Match animation duration
-           return () => {
-              clearTimeout(timer);
-              clearTimeout(animTimer);
-           };
-      }
-       // Ensure animation state is false if totals match
-       setIsAmountAnimating(false);
-  }, [activeLikes, prevTotalLockedSats]); // Depends on calculated activeLikes
+  // Reply count comes from post data (lazy loaded - full replies fetched only when CommentSheet opens)
+  const replyCount = post.reply_count ?? 0;
 
   // --- Event Handlers ---
 
@@ -251,7 +222,6 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
             post={post}
             replyCount={replyCount}
             blockHeight={blockHeight || 0}
-            isAmountAnimating={isAmountAnimating}
             onShowComments={() => {
               if (disableCommentSheet) {
                 const el = document.getElementById('inline-reply-textarea') as HTMLTextAreaElement | null
@@ -271,7 +241,7 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
       {/* --- Sheets & Dialogs (Remain outside the flex layout) --- */}
       {/* Image Fullscreen Dialog */}
       {isImageFullscreen && (
-        <ImageFullscreenDialog
+        <DynamicImageFullscreenDialog
           isOpen={isImageFullscreen}
           onOpenChange={setIsImageFullscreen}
           imageUrl={attachedImageUrl}
@@ -280,7 +250,7 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
 
       {/* Lock Sheet */}
       {isLockSheetMounted && (
-        <LockSheet
+        <DynamicLockSheet
           isOpen={isLockSheetOpen}
           onOpenChange={handleLockSheetOpenChange}
           bsvPrice={bsvPrice}
@@ -292,7 +262,9 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
         />
       )}
 
-      <AuthModal open={showAuthModal} onOpenChange={setShowAuthModal} />
+      {showAuthModal && (
+        <DynamicAuthModal open={showAuthModal} onOpenChange={setShowAuthModal} />
+      )}
 
     </article>
   )

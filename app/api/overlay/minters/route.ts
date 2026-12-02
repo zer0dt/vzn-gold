@@ -6,9 +6,6 @@ import { isBsv21MinterPoolOp } from '@/app/lib/bsv21-minter-pool'
 import { debugLog } from '@/app/lib/debug-log'
 import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
-
 type OverlayOutputData = {
   txid?: string
   vout?: number

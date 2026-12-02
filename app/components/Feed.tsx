@@ -6,11 +6,10 @@ import { Loader2 } from "lucide-react"
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { useBlockHeightContext } from '@/app/contexts/BlockHeightContext'
-import dynamic from 'next/dynamic'
 
 import { cn } from '@/app/lib/utils'
 import { PostSkeleton } from "./PostSkeleton"
-import type { PostProps } from './Post/index'
+import { Post as FeedPost } from './Post/index'
 import { useMinterStream } from '@/app/hooks/useMinterStream'
 import { useOverlayNewPosts } from '@/app/hooks/useOverlayNewPosts'
 import {
@@ -20,10 +19,20 @@ import {
   type MainFeedType,
 } from '@/app/lib/query-keys'
 import { fetchMainFeedPosts } from '@/app/lib/overlay/main-feed'
-import type { HydratedPost, MainFeedPage } from '@/app/lib/posts'
+import {
+  patchLockSummariesAcrossPostCaches,
+  type HydratedPost,
+  type LockLikeSummary,
+  type MainFeedPage,
+} from '@/app/lib/posts'
 
 type FeedType = MainFeedType
 type TimePeriod = MainFeedTimePeriod
+
+type FeedProps = {
+  initialTab?: FeedType
+  initialBlockHeight?: number
+}
 
 const NEW_FEED_QUERY_KEY = feedQueryKeys.new()
 
@@ -42,26 +51,27 @@ const fetchPosts = async (
   type: FeedType,
   blockHeight: number,
   timePeriod?: TimePeriod,
-  page = 0
+  page = 0,
+  refresh = false
 ) =>
   fetchMainFeedPosts({
     feedType: type,
     blockHeight,
     timePeriod: timePeriod ?? 'all',
     page,
+    refresh,
   })
 
-const FeedPost = dynamic<{ post: PostProps['post']; blockHeight: number; showDivider?: boolean }>(() => import('./Post/index').then((mod) => mod.Post), {
-  loading: () => <PostSkeleton />
-})
-
-export default function Feed() {
+export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: FeedProps = {}) {
   const searchParams = useSearchParams()
-  const initialTab: FeedType = searchParams?.get('tab') === 'top' ? 'top' : 'new'
+  const initialTab: FeedType =
+    ssrInitialTab ?? (searchParams?.get('tab') === 'top' ? 'top' : 'new')
   const [activeTab, setActiveTab] = useState<FeedType>(initialTab)
   const [timePeriod, setTimePeriod] = useState<TimePeriod>("100")
-  const { blockHeight: currentBlockHeight } = useBlockHeightContext()
+  const { blockHeight: contextBlockHeight } = useBlockHeightContext()
+  const currentBlockHeight = contextBlockHeight || initialBlockHeight || 0
   const queryClient = useQueryClient()
+  const forceNextRefreshRef = useRef(false)
 
   const [newPostsCount, setNewPostsCount] = useState(0)
   const [isRefreshingNewFeed, setIsRefreshingNewFeed] = useState(false)
@@ -88,6 +98,7 @@ export default function Feed() {
       // Switching TOP → NEW: load the tip and clear the pending indicator.
       setNewPostsCount(0)
       scrollFeedToTop()
+      forceNextRefreshRef.current = true
       queryClient.refetchQueries({ queryKey: NEW_FEED_QUERY_KEY, exact: true })
     }
     previousActiveTabRef.current = activeTab
@@ -107,8 +118,12 @@ export default function Feed() {
     isFetching,
   } = useInfiniteQuery({
     queryKey: postsQueryKey,
-    queryFn: ({ pageParam = 0 }): Promise<MainFeedPage> =>
-      fetchPosts(activeTab, currentBlockHeight, timePeriod, pageParam as number),
+    queryFn: ({ pageParam = 0 }): Promise<MainFeedPage> => {
+      const page = pageParam as number
+      const shouldRefresh = page === 0 && forceNextRefreshRef.current
+      if (shouldRefresh) forceNextRefreshRef.current = false
+      return fetchPosts(activeTab, currentBlockHeight, timePeriod, page, shouldRefresh)
+    },
     getNextPageParam: (lastPage): number | undefined =>
       lastPage.nextPage ?? undefined,
     initialPageParam: 0 as number,
@@ -214,16 +229,49 @@ export default function Feed() {
   }, []);
 
 
+  const mountedPostTxidsRef = useRef<string[]>([])
+  mountedPostTxidsRef.current = posts.map((post) => post.txid).filter(Boolean)
+
   const handleNewMint = useCallback(() => {
-    // Lock-like totals and TOP ranking come from the overlay index.
-    queryClient.invalidateQueries({ queryKey: ['lock-likes'] })
+    // Batch-refresh active lock totals for mounted posts in ONE lightweight summary request,
+    // then only invalidate Lock Terminal details for posts whose totals actually changed.
+    const txids = mountedPostTxidsRef.current.slice(0, 100)
+    if (txids.length > 0) {
+      const params = new URLSearchParams({
+        post: txids.join(','),
+        summary: '1',
+        refresh: '1',
+      })
+      if (currentBlockHeight > 0) {
+        params.set('tip', String(currentBlockHeight))
+      }
+      void fetch(`/api/overlay/lock-likes?${params.toString()}`, { cache: 'no-store' })
+        .then(async (res) => {
+          if (!res.ok) return
+          const payload = (await res.json()) as {
+            summariesByPost?: Record<string, LockLikeSummary>
+          }
+          if (!payload.summariesByPost) return
+          const changed = patchLockSummariesAcrossPostCaches(
+            queryClient,
+            payload.summariesByPost
+          )
+          for (const txid of changed) {
+            void queryClient.invalidateQueries({ queryKey: ['lock-likes', txid] })
+          }
+        })
+        .catch(() => {})
+    }
+
+    // Mark all TOP tabs stale, but only refetch the currently active tab immediately.
     for (const period of TOP_TIME_PERIODS) {
-      queryClient.invalidateQueries({
+      void queryClient.invalidateQueries({
         queryKey: getPostsQueryKey('top', period),
         exact: true,
+        refetchType: 'active',
       })
     }
-  }, [queryClient])
+  }, [queryClient, currentBlockHeight])
 
   useMinterStream({ enabled: true, onMint: handleNewMint })
 
@@ -282,6 +330,7 @@ export default function Feed() {
       const refreshStartTime = Date.now();
       
       try {
+        forceNextRefreshRef.current = true
         await queryClient.refetchQueries({ queryKey: postsQueryKey, exact: true });
         
         // Reset new posts count if on 'new' tab
@@ -310,13 +359,19 @@ export default function Feed() {
     }
   }, [isPulling, pullDistance, isRefreshing, postsQueryKey, activeTab, queryClient]);
 
-  const previousBlockHeightRef = useRef<number>(0);
+  const previousBlockHeightRef = useRef<number>(currentBlockHeight);
 
   useEffect(() => {
-    if (currentBlockHeight > 0 && currentBlockHeight !== previousBlockHeightRef.current) {
+    if (currentBlockHeight <= 0) return;
+    if (previousBlockHeightRef.current === 0) {
+      // First resolution from 0 → tip: seed without triggering a spurious refetch storm.
+      previousBlockHeightRef.current = currentBlockHeight;
+      return;
+    }
+    if (currentBlockHeight !== previousBlockHeightRef.current) {
       queryClient.invalidateQueries({
         queryKey: ['posts', 'top'],
-        refetchType: 'all',
+        refetchType: 'active',
       });
       previousBlockHeightRef.current = currentBlockHeight;
     }
@@ -358,6 +413,7 @@ export default function Feed() {
     scrollFeedToTop()
 
     try {
+      forceNextRefreshRef.current = true
       await queryClient.refetchQueries({ queryKey: NEW_FEED_QUERY_KEY, exact: true })
     } catch (error) {
       console.error("Error refetching 'new' feed:", error)

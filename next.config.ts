@@ -44,13 +44,12 @@ const nextConfig = async (phase: string, defaultConfig: NextConfig = {}): Promis
         'scrypt-ts': './app/lib/scrypt-ts-facade.ts',
         'scrypt-ord': './app/lib/scrypt-ord-facade.ts',
         'scrypt-ts-lib': './app/lib/empty-node-module.ts',
-        fs: './app/lib/empty-node-module.ts',
-        os: './app/lib/empty-node-module.ts',
-        // Real path polyfill — Next metadata SSR calls path.posix.join; an empty
-        // stub made that throw "Cannot read properties of undefined (reading 'join')".
-        path: 'path-browserify',
-        module: './app/lib/empty-node-module.ts',
-        worker_threads: './app/lib/empty-node-module.ts',
+        // Browser-only stubs so Node.js SSR keeps real built-ins (e.g. module.findSourceMap, path.posix).
+        fs: { browser: './app/lib/empty-node-module.ts' },
+        os: { browser: './app/lib/empty-node-module.ts' },
+        path: { browser: 'path-browserify' },
+        module: { browser: './app/lib/empty-node-module.ts' },
+        worker_threads: { browser: './app/lib/empty-node-module.ts' },
       },
     },
   };

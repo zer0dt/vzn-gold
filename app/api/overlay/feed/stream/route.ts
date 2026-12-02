@@ -1,8 +1,5 @@
 import { getBsocialStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
-
 /**
  * Proxies bsocial-overlay Redis SSE (`/v1/subscribe/tm_bsocial`) so the browser can
  * listen for newly admitted root posts without talking to the overlay host directly.

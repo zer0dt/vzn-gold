@@ -5,9 +5,6 @@ import {
   resolveUnconfirmedPostHeights,
 } from '@/app/lib/overlay/bsocial'
 
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
-
 /**
  * Batch lookup for feed enrichment: reply counts, app, and signing address.
  */

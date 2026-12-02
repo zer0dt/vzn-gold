@@ -26,8 +26,13 @@ export type MainFeedPage = {
   nextPage: number | null
 }
 
-export const MAIN_FEED_PAGE_SIZE = 5
+export const MAIN_FEED_PAGE_SIZE = 10
 export const PROFILE_FEED_LIMIT = 10
+
+export type LockLikeSummary = {
+  totalSats: number
+  count: number
+}
 
 export function normalizePostRow(post: Record<string, any>): HydratedPost {
   const authorAddress =
@@ -47,10 +52,21 @@ export function normalizePostRow(post: Record<string, any>): HydratedPost {
       ? post.replies[0].count
       : post.reply_count ?? 0
 
+  const lockedSats =
+    typeof post.locked_sats === 'number' && Number.isFinite(post.locked_sats)
+      ? post.locked_sats
+      : undefined
+  const lockCount =
+    typeof post.lock_count === 'number' && Number.isFinite(post.lock_count)
+      ? post.lock_count
+      : undefined
+
   return {
     ...post,
     likes: Array.isArray(post.likes) ? post.likes : [],
     reply_count: replyCount,
+    ...(lockedSats !== undefined ? { locked_sats: lockedSats } : {}),
+    ...(lockCount !== undefined ? { lock_count: lockCount } : {}),
     profile,
     profiles: profile,
     hasImage: Boolean(post.hasImage ?? post.has_image),
@@ -201,9 +217,19 @@ function appendLikeToPost(
   if (post.txid !== postTxid) return post
   const existing = post.likes ?? []
   if (existing.some((row) => row.txid === like.txid)) return post
+  const addedSats =
+    typeof like.sats_amount === 'number' && Number.isFinite(like.sats_amount)
+      ? like.sats_amount
+      : 0
   return {
     ...post,
     likes: [like, ...existing],
+    locked_sats:
+      typeof post.locked_sats === 'number'
+        ? post.locked_sats + addedSats
+        : post.locked_sats,
+    lock_count:
+      typeof post.lock_count === 'number' ? post.lock_count + 1 : post.lock_count,
   }
 }
 
@@ -244,8 +270,81 @@ export function syncLikeAcrossPostCaches(
     singlePostQueryKeys.byTxid(postTxid),
     (oldData) => (oldData ? appendLikeToPost(oldData, postTxid, like) : oldData)
   )
+}
 
-  queryClient.invalidateQueries({ queryKey: ['lock-likes', postTxid] })
+/**
+ * Patch server-fetched active lock summaries into cached feeds in place and return
+ * the subset of post txids whose totals actually changed (so only affected detail
+ * popovers need to refresh).
+ */
+export function patchLockSummariesAcrossPostCaches(
+  queryClient: QueryClient,
+  summariesByPost: Record<string, LockLikeSummary>
+): string[] {
+  const changedTxids = new Set<string>()
+
+  const applySummary = (post: HydratedPost): HydratedPost => {
+    const summary = summariesByPost[post.txid.toLowerCase()]
+    if (!summary) return post
+    if (post.locked_sats === summary.totalSats && post.lock_count === summary.count) {
+      return post
+    }
+    changedTxids.add(post.txid)
+    return {
+      ...post,
+      locked_sats: summary.totalSats,
+      lock_count: summary.count,
+    }
+  }
+
+  queryClient.setQueriesData<InfiniteData<MainFeedPage, number>>(
+    { queryKey: ['posts'] },
+    (oldData) => {
+      if (!oldData) return oldData
+      let mutated = false
+      const pages = oldData.pages.map((page) => {
+        let pageMutated = false
+        const data = page.data.map((post) => {
+          const next = applySummary(post)
+          if (next !== post) pageMutated = true
+          return next
+        })
+        if (!pageMutated) return page
+        mutated = true
+        return { ...page, data }
+      })
+      return mutated ? { ...oldData, pages } : oldData
+    }
+  )
+
+  queryClient.setQueriesData<InfiniteData<ProfileFeedPage, number>>(
+    { queryKey: ['user-posts'] },
+    (oldData) => {
+      if (!oldData) return oldData
+      let mutated = false
+      const pages = oldData.pages.map((page) => {
+        let pageMutated = false
+        const data = page.data.map((post) => {
+          const next = applySummary(post)
+          if (next !== post) pageMutated = true
+          return next
+        })
+        if (!pageMutated) return page
+        mutated = true
+        return { ...page, data }
+      })
+      return mutated ? { ...oldData, pages } : oldData
+    }
+  )
+
+  for (const txid of Object.keys(summariesByPost)) {
+    queryClient.setQueryData<HydratedPost | null>(
+      singlePostQueryKeys.byTxid(txid),
+      (oldData) => (oldData ? applySummary(oldData) : oldData)
+    )
+  }
+
+  return [...changedTxids]
 }
 
 export function timeWindowBlocks(timePeriod: MainFeedTimePeriod): number {

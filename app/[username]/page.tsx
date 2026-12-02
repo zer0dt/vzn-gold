@@ -1,7 +1,10 @@
+import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 
 import { getProfileByUsername } from '@/app/lib/server-loaders/profiles'
+
+export const dynamic = 'force-dynamic'
 
 const isValidUsernameSegment = (username: string) => {
   return !username.includes('.')
@@ -53,11 +56,11 @@ export async function generateMetadata({
   }
 }
 
-export default async function UserProfilePage({
+async function UserProfileRedirect({
   params,
 }: {
   params: Promise<{ username: string }>
-}) {
+}): Promise<React.ReactNode> {
   const { username } = await params
   if (!isValidUsernameSegment(username)) {
     notFound()
@@ -69,4 +72,16 @@ export default async function UserProfilePage({
   }
 
   redirect(`/bap/${profile.bap_id}`)
+}
+
+export default function UserProfilePage({
+  params,
+}: {
+  params: Promise<{ username: string }>
+}) {
+  return (
+    <Suspense fallback={null}>
+      <UserProfileRedirect params={params} />
+    </Suspense>
+  )
 }

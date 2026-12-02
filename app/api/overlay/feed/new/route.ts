@@ -1,37 +1,41 @@
 import { NextResponse } from 'next/server'
 
 import { DEFAULT_APP_NAME } from '@/app/lib/bsocial-payload'
-import { hydrateOverlayFeed } from '@/app/lib/overlay/hydrate-post'
-import { fetchRecentOverlayPosts } from '@/app/lib/overlay/bsocial'
-
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
+import { fetchOverlayNewFeed } from '@/app/lib/overlay/new-feed'
+import { MAIN_FEED_PAGE_SIZE } from '@/app/lib/posts'
 
 const MAX_LIMIT = 50
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
-  const limit = Math.min(Number(searchParams.get('limit') ?? 5) || 5, MAX_LIMIT)
+  const limit = Math.min(
+    Number(searchParams.get('limit') ?? MAIN_FEED_PAGE_SIZE) || MAIN_FEED_PAGE_SIZE,
+    MAX_LIMIT
+  )
   const offset = Math.max(Number(searchParams.get('offset') ?? 0) || 0, 0)
   const app = searchParams.get('app')?.trim() || DEFAULT_APP_NAME
+  const blockHeight = Math.max(Number(searchParams.get('blockHeight') ?? 0) || 0, 0)
+  const refresh = searchParams.get('refresh') === '1'
 
   try {
-    const batch = await fetchRecentOverlayPosts({
+    const result = await fetchOverlayNewFeed({
       limit,
       offset,
       app,
+      blockHeight: blockHeight > 0 ? blockHeight : undefined,
+      refresh,
     })
-    const posts = await hydrateOverlayFeed(batch, null, { sortByRecency: true })
-    const overlayExhausted = batch.length < limit
 
     return NextResponse.json(
       {
-        posts,
-        nextOffset: overlayExhausted ? null : offset + batch.length,
+        posts: result.data,
+        nextOffset: result.nextPage,
       },
       {
         headers: {
-          'Cache-Control': 'public, s-maxage=5, stale-while-revalidate=30',
+          'Cache-Control': refresh
+            ? 'no-store, no-cache, must-revalidate, max-age=0'
+            : 'public, s-maxage=5, stale-while-revalidate=30',
         },
       }
     )

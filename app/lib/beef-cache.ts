@@ -443,7 +443,10 @@ async function fetchOverlayBsv21ParentBeef(parent: OverlayBsv21Parent): Promise<
   }
 }
 
-async function fetchLatestOverlayMinterOutpoint(originId: string): Promise<{ txid: string; outputIndex: number }> {
+async function fetchOverlayMinterOutpointCandidates(
+  originId: string,
+  limit = 10
+): Promise<Array<{ txid: string; outputIndex: number }>> {
   const stackUrl = getOneSatStackUrl()
   const response = await fetch(
     `${stackUrl}/1sat/bsv21/${encodeURIComponent(originId)}/unspent?limit=1000`,
@@ -463,7 +466,7 @@ async function fetchLatestOverlayMinterOutpoint(originId: string): Promise<{ txi
     throw new Error('Overlay minter lookup returned an unexpected response')
   }
 
-  const [latestMinter] = payload
+  return payload
     .map((output) => output as OverlayUnspentOutput)
     .filter((output) => isOverlayMinterOutput(output, originId))
     .map((output) => {
@@ -477,15 +480,18 @@ async function fetchLatestOverlayMinterOutpoint(originId: string): Promise<{ txi
       if (a.amount === b.amount) return 0
       return a.amount > b.amount ? -1 : 1
     })
+    .slice(0, Math.max(1, limit))
+    .map(({ txid, outputIndex }) => ({ txid, outputIndex }))
+}
+
+async function fetchLatestOverlayMinterOutpoint(originId: string): Promise<{ txid: string; outputIndex: number }> {
+  const [latestMinter] = await fetchOverlayMinterOutpointCandidates(originId, 1)
 
   if (!latestMinter) {
     throw new Error('Overlay returned no live BSV21 minter outpoints')
   }
 
-  return {
-    txid: latestMinter.txid,
-    outputIndex: latestMinter.outputIndex,
-  }
+  return latestMinter
 }
 
 function convertTSCtoBUMP(tsc: TscProof, header: BlockHeader): MerklePath {
@@ -643,6 +649,13 @@ export async function getRawTransactionHexForTxid(txid: string): Promise<string>
 
 export async function getLatestContractTip(originId: string): Promise<{ txid: string; outputIndex: number }> {
   return fetchLatestOverlayMinterOutpoint(originId)
+}
+
+export async function getLatestContractTipCandidates(
+  originId: string,
+  limit = 10
+): Promise<Array<{ txid: string; outputIndex: number }>> {
+  return fetchOverlayMinterOutpointCandidates(originId, limit)
 }
 
 async function hydrateTransaction(

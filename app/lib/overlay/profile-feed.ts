@@ -5,6 +5,7 @@ import {
   fetchIndexedBapIdentity,
   type BapAuthor,
 } from '@/app/lib/bap/identity'
+import { getCachedBlockHeight } from '@/app/lib/block-height'
 import { DEFAULT_APP_NAME } from '@/app/lib/bsocial-payload'
 import {
   fetchOverlayPostsByTxids,
@@ -12,7 +13,10 @@ import {
   type OverlayFeedPost,
 } from '@/app/lib/overlay/bsocial'
 import { hydrateOverlayFeed } from '@/app/lib/overlay/hydrate-post'
-import { loadOverlayLockLikes } from '@/app/lib/overlay/lock-likes'
+import {
+  loadOverlayLockLikes,
+  type OverlayPostLockSummary,
+} from '@/app/lib/overlay/lock-likes'
 import { PROFILE_FEED_LIMIT, type ProfileFeedPage } from '@/app/lib/posts'
 
 const MAX_OVERLAY_PAGES = 8
@@ -23,6 +27,7 @@ async function unpublishedProfilePage(params: {
   offset: number
   limit: number
   author: BapAuthor | null
+  tipHeight?: number
 }): Promise<ProfileFeedPage> {
   let cursor = params.offset
   const kept: OverlayFeedPost[] = []
@@ -61,8 +66,13 @@ async function unpublishedProfilePage(params: {
     avatar_url: null,
     cover_url: null,
   }
+  const tip =
+    params.tipHeight && params.tipHeight > 0
+      ? params.tipHeight
+      : await getCachedBlockHeight().catch(() => 0)
   const data = await hydrateOverlayFeed(kept.slice(0, params.limit), author, {
     sortByRecency: true,
+    tipHeight: tip > 0 ? tip : undefined,
   })
   return {
     data,
@@ -74,9 +84,15 @@ export async function fetchBapOverlayProfilePage(params: {
   bapId: string
   offset: number
   limit?: number
+  tipHeight?: number
 }): Promise<ProfileFeedPage> {
   const limit = Math.min(params.limit ?? PROFILE_FEED_LIMIT, 50)
-  const identity = await fetchIndexedBapIdentity(params.bapId)
+  const [identity, resolvedTip] = await Promise.all([
+    fetchIndexedBapIdentity(params.bapId),
+    params.tipHeight && params.tipHeight > 0
+      ? Promise.resolve(params.tipHeight)
+      : getCachedBlockHeight().catch(() => 0),
+  ])
   const addressSet = new Set(addressesFromIdentity(identity))
   const author = authorFromIdentity(identity)
 
@@ -86,6 +102,7 @@ export async function fetchBapOverlayProfilePage(params: {
       offset: Math.max(params.offset, 0),
       limit,
       author,
+      tipHeight: resolvedTip,
     })
   }
 
@@ -122,6 +139,7 @@ export async function fetchBapOverlayProfilePage(params: {
 
   const data = await hydrateOverlayFeed(kept.slice(0, limit), author, {
     sortByRecency: true,
+    tipHeight: resolvedTip > 0 ? resolvedTip : undefined,
   })
   return {
     data,
@@ -139,7 +157,10 @@ export async function fetchBapOverlayProfileTopPage(params: {
   const limit = Math.min(params.limit ?? PROFILE_FEED_LIMIT, 50)
   const page = Math.max(Math.floor(params.offset / limit), 0)
 
-  const identity = await fetchIndexedBapIdentity(params.bapId)
+  const [identity, activeLikes] = await Promise.all([
+    fetchIndexedBapIdentity(params.bapId),
+    loadOverlayLockLikes({ tip: params.tipHeight }),
+  ])
   const addressSet = new Set(addressesFromIdentity(identity))
   const author = authorFromIdentity(identity)
   if (addressSet.size === 0) return { data: [], nextPage: null }
@@ -161,21 +182,23 @@ export async function fetchBapOverlayProfileTopPage(params: {
     if (batch.length < 50) break
   }
 
-  const active = (await loadOverlayLockLikes()).filter(
-    (like) => like.unlock_height > params.tipHeight
-  )
-  const satsByPost = new Map<string, number>()
+  const active = activeLikes.filter((like) => like.unlock_height > params.tipHeight)
+  const summaryByPost: Record<string, OverlayPostLockSummary> = {}
   for (const like of active) {
-    satsByPost.set(
-      like.post_txid,
-      (satsByPost.get(like.post_txid) ?? 0) + like.sats_amount
-    )
+    const key = like.post_txid.toLowerCase()
+    const existing = summaryByPost[key]
+    if (existing) {
+      existing.totalSats += like.sats_amount
+      existing.count += 1
+    } else {
+      summaryByPost[key] = { totalSats: like.sats_amount, count: 1 }
+    }
   }
 
   const ranked = posts
     .map((post) => ({
       post,
-      sats: satsByPost.get(post.txid) ?? 0,
+      sats: summaryByPost[post.txid.toLowerCase()]?.totalSats ?? 0,
     }))
     .filter((row) => row.sats > 0)
     .sort((a, b) => b.sats - a.sats)
@@ -183,7 +206,8 @@ export async function fetchBapOverlayProfileTopPage(params: {
   const slice = ranked.slice(page * limit, page * limit + limit)
   const data = await hydrateOverlayFeed(
     slice.map((row) => row.post),
-    author
+    author,
+    { lockSummaryByPost: summaryByPost }
   )
   return {
     data,
@@ -201,11 +225,14 @@ export async function fetchBapOverlayProfileLikedPage(params: {
   const limit = Math.min(params.limit ?? PROFILE_FEED_LIMIT, 50)
   const page = Math.max(Math.floor(params.offset / limit), 0)
 
-  const identity = await fetchIndexedBapIdentity(params.bapId)
+  const [identity, allActive] = await Promise.all([
+    fetchIndexedBapIdentity(params.bapId),
+    loadOverlayLockLikes({ tip: params.tipHeight }),
+  ])
   const addressSet = new Set(addressesFromIdentity(identity))
   if (addressSet.size === 0) return { data: [], nextPage: null }
 
-  const active = (await loadOverlayLockLikes()).filter(
+  const active = allActive.filter(
     (like) =>
       like.unlock_height > params.tipHeight &&
       (addressSet.has(like.locker_address) ||
@@ -216,11 +243,27 @@ export async function fetchBapOverlayProfileLikedPage(params: {
   const sliceTxids = postTxids.slice(page * limit, page * limit + limit)
   if (sliceTxids.length === 0) return { data: [], nextPage: null }
 
+  const sliceSet = new Set(sliceTxids.map((txid) => txid.toLowerCase()))
+  const summaryByPost: Record<string, OverlayPostLockSummary> = {}
+  for (const txid of sliceSet) {
+    summaryByPost[txid] = { totalSats: 0, count: 0 }
+  }
+  for (const like of allActive) {
+    if (like.unlock_height <= params.tipHeight) continue
+    const key = like.post_txid.toLowerCase()
+    const entry = summaryByPost[key]
+    if (!entry) continue
+    entry.totalSats += like.sats_amount
+    entry.count += 1
+  }
+
   const overlays = await fetchOverlayPostsByTxids(sliceTxids)
   overlays.sort(
     (a, b) => sliceTxids.indexOf(a.txid) - sliceTxids.indexOf(b.txid)
   )
-  const data = await hydrateOverlayFeed(overlays, null)
+  const data = await hydrateOverlayFeed(overlays, null, {
+    lockSummaryByPost: summaryByPost,
+  })
   return {
     data,
     nextPage: (page + 1) * limit < postTxids.length ? (page + 1) * limit : null,

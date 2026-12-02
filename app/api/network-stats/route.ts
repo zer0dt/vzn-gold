@@ -256,9 +256,10 @@ async function fetchMintedSupply(options?: { refresh?: boolean }) {
 }
 
 export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url)
+  const shouldRefresh = searchParams.get('refresh') === '1'
+
   try {
-    const { searchParams } = new URL(request.url)
-    const shouldRefresh = searchParams.get('refresh') === '1'
     const mintedSupply = shouldRefresh
       ? await fetchMintedSupply({ refresh: true })
       : await fetchMintedSupply()

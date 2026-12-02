@@ -11,7 +11,8 @@ import {
 import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
 const DECODE_CONCURRENCY = 8
-/** Feed pages mount one PostActions per post; share one tree walk across that burst. */
+const INDEXED_POST_BATCH_SIZE = 50
+/** Feed pages / bursts share one snapshot per (origin, tip) briefly. */
 const SNAPSHOT_TTL_MS = 5_000
 
 /** Qualifies for the $VZN reward column on the leaderboard. */
@@ -49,11 +50,22 @@ export type LockLeaderboardEntry = {
 
 type Snapshot = { at: number; likes: OverlayLockLike[] }
 
+export type OverlayPostLockSummary = {
+  totalSats: number
+  count: number
+}
+
 const globalStore = globalThis as typeof globalThis & {
   __vznLockLikeDecodes?: Map<string, OverlayLockLike | null>
-  __vznLockLikeSnapshot?: { originId: string; promise: Promise<Snapshot> }
+  __vznLockLikeSnapshots?: Map<string, Promise<Snapshot>>
 }
 const decodes = (globalStore.__vznLockLikeDecodes ??= new Map())
+const snapshots = (globalStore.__vznLockLikeSnapshots ??= new Map())
+
+/** Clear the short-lived per-instance snapshot immediately after a mint is admitted. */
+export function invalidateLockLikesSnapshot(): void {
+  snapshots.clear()
+}
 
 function originId(): string {
   const value = process.env.NEXT_PUBLIC_LLM21_ORIGIN_ID?.trim()
@@ -96,16 +108,21 @@ async function decodeMint(origin: string, txid: string): Promise<OverlayLockLike
   }
 }
 
-async function fetchIndexedLockLikes(
+async function fetchIndexedLockLikesBatch(
   origin: string,
-  postTxids?: string[]
+  options?: { postTxids?: string[]; tip?: number }
 ): Promise<OverlayLockLike[] | null> {
   const stackUrl = getOneSatStackUrl()
   const base = `${stackUrl}/1sat/bsv21/${encodeURIComponent(origin)}/lock-likes`
-  const url =
-    postTxids && postTxids.length > 0
-      ? `${base}?post=${encodeURIComponent(postTxids.join(','))}`
-      : base
+  const params = new URLSearchParams()
+  if (options?.tip && options.tip > 0) {
+    params.set('tip', String(Math.floor(options.tip)))
+  }
+  if (options?.postTxids && options.postTxids.length > 0) {
+    params.set('post', options.postTxids.join(','))
+  }
+  const query = params.toString()
+  const url = query ? `${base}?${query}` : base
   const response = await fetch(url, {
     headers: overlayUpstreamHeaders(stackUrl, { Accept: 'application/json' }),
     cache: 'no-store',
@@ -119,13 +136,52 @@ async function fetchIndexedLockLikes(
   return rows as OverlayLockLike[]
 }
 
-async function buildSnapshot(origin: string): Promise<Snapshot> {
+async function fetchIndexedLockLikes(
+  origin: string,
+  options?: { postTxids?: string[]; tip?: number }
+): Promise<OverlayLockLike[] | null> {
+  const postTxids = options?.postTxids
+  if (!postTxids || postTxids.length <= INDEXED_POST_BATCH_SIZE) {
+    return fetchIndexedLockLikesBatch(origin, options)
+  }
+
+  const batches: string[][] = []
+  for (let i = 0; i < postTxids.length; i += INDEXED_POST_BATCH_SIZE) {
+    batches.push(postTxids.slice(i, i + INDEXED_POST_BATCH_SIZE))
+  }
+  const results = await Promise.all(
+    batches.map((batch) =>
+      fetchIndexedLockLikesBatch(origin, { postTxids: batch, tip: options?.tip })
+    )
+  )
+  if (results.some((rows) => rows === null)) return null
+  return (results as OverlayLockLike[][]).flat()
+}
+
+async function buildSnapshot(origin: string, tip?: number): Promise<Snapshot> {
   try {
-    const indexed = await fetchIndexedLockLikes(origin)
+    const indexed = await fetchIndexedLockLikes(origin, { tip })
     if (indexed !== null) {
       return { at: Date.now(), likes: indexed }
     }
   } catch (error) {
+    if (
+      error &&
+      typeof error === 'object' &&
+      'digest' in error &&
+      typeof (error as { digest?: unknown }).digest === 'string' &&
+      (error as { digest: string }).digest.includes('PRERENDER')
+    ) {
+      throw error
+    }
+    if (
+      error &&
+      typeof error === 'object' &&
+      'digest' in error &&
+      (error as { digest?: unknown }).digest === 'HANGING_PROMISE_REJECTION'
+    ) {
+      throw error
+    }
     console.warn('[lock-likes] indexed endpoint failed, falling back to BEEF walk', error)
   }
 
@@ -145,24 +201,41 @@ async function buildSnapshot(origin: string): Promise<Snapshot> {
     )
   }
 
-  const likes = txids
+  let likes = txids
     .map((txid) => decodes.get(txid))
     .filter((like): like is OverlayLockLike => Boolean(like))
+  if (tip && tip > 0) {
+    likes = likes.filter((like) => like.unlock_height > tip)
+  }
   return { at: Date.now(), likes }
 }
 
-/** Every lock-like mint the bsv21 overlay has for the token, newest decode cached forever. */
-export async function loadOverlayLockLikes(options?: { refresh?: boolean }): Promise<OverlayLockLike[]> {
+/**
+ * Lock-like mints from the bsv21 overlay. Pass `tip` whenever only active locks are needed
+ * so 1sat-stack filters `unlock_height > tip` in SQLite before returning rows.
+ */
+export async function loadOverlayLockLikes(options?: {
+  refresh?: boolean
+  tip?: number
+}): Promise<OverlayLockLike[]> {
   const origin = originId()
+  const tip = options?.tip && options.tip > 0 ? Math.floor(options.tip) : 0
+  const cacheKey = `${origin}:${tip}`
+
   if (!options?.refresh) {
-    const current = globalStore.__vznLockLikeSnapshot
-    if (current && current.originId === origin) {
-      const snapshot = await current.promise.catch(() => null)
+    const current = snapshots.get(cacheKey)
+    if (current) {
+      const snapshot = await current.catch(() => null)
       if (snapshot && Date.now() - snapshot.at < SNAPSHOT_TTL_MS) return snapshot.likes
     }
   }
-  const promise = buildSnapshot(origin)
-  globalStore.__vznLockLikeSnapshot = { originId: origin, promise }
+  const promise = buildSnapshot(origin, tip > 0 ? tip : undefined)
+  snapshots.set(cacheKey, promise)
+  // Keep map tiny when chain tip advances over long warm-Lambda lifetimes.
+  if (snapshots.size > 8) {
+    const oldestKey = snapshots.keys().next().value
+    if (oldestKey && oldestKey !== cacheKey) snapshots.delete(oldestKey)
+  }
   return (await promise).likes
 }
 
@@ -201,25 +274,85 @@ export async function withLockers(likes: OverlayLockLike[]): Promise<OverlayLock
   }))
 }
 
+/**
+ * Fast batched lock summaries (`totalSats` + `count`) for a page of posts.
+ * Queries 1sat-stack's indexed `?post=&tip=` endpoint directly with zero BAP profile lookups.
+ */
+export async function loadActiveLockSummariesForPosts(
+  postTxids: string[],
+  tipHeight: number,
+  options?: { refresh?: boolean }
+): Promise<Record<string, OverlayPostLockSummary>> {
+  const wanted = [
+    ...new Set(postTxids.map((txid) => txid.trim().toLowerCase()).filter(Boolean)),
+  ]
+  const summaries: Record<string, OverlayPostLockSummary> = {}
+  for (const txid of wanted) {
+    summaries[txid] = { totalSats: 0, count: 0 }
+  }
+  if (wanted.length === 0) return summaries
+
+  const tip = tipHeight > 0 ? Math.floor(tipHeight) : 0
+  let likes: OverlayLockLike[] | null = null
+  try {
+    likes = await fetchIndexedLockLikes(originId(), {
+      postTxids: wanted,
+      tip: tip > 0 ? tip : undefined,
+    })
+  } catch (error) {
+    console.warn('[lock-likes] indexed post summary lookup failed, falling back', error)
+    likes = null
+  }
+
+  if (likes === null) {
+    const wantedSet = new Set(wanted)
+    likes = (await loadOverlayLockLikes({ refresh: options?.refresh, tip })).filter((like) =>
+      wantedSet.has(like.post_txid)
+    )
+  }
+
+  for (const like of likes) {
+    if (tip > 0 && like.unlock_height <= tip) continue
+    const key = like.post_txid.toLowerCase()
+    const entry = summaries[key]
+    if (!entry) continue
+    entry.totalSats += like.sats_amount
+    entry.count += 1
+  }
+  return summaries
+}
+
 export async function loadLockLikesForPosts(
   postTxids: string[],
-  options?: { refresh?: boolean }
+  options?: { refresh?: boolean; tip?: number }
 ): Promise<Record<string, OverlayLockLikeWithLocker[]>> {
   const wanted = new Set(postTxids.map((txid) => txid.trim().toLowerCase()).filter(Boolean))
+  const tip = options?.tip && options.tip > 0 ? Math.floor(options.tip) : 0
   let likes: OverlayLockLike[] | null = null
-  if (options?.refresh && wanted.size > 0) {
+  if (wanted.size > 0) {
     try {
-      likes = await fetchIndexedLockLikes(originId(), [...wanted])
+      likes = await fetchIndexedLockLikes(originId(), {
+        postTxids: [...wanted],
+        tip: tip > 0 ? tip : undefined,
+      })
     } catch {
       likes = null
     }
   }
   if (likes === null) {
-    likes = (await loadOverlayLockLikes(options)).filter((like) => wanted.has(like.post_txid))
+    likes = (await loadOverlayLockLikes({ refresh: options?.refresh, tip })).filter((like) =>
+      wanted.has(like.post_txid)
+    )
+  }
+  if (tip > 0) {
+    likes = likes.filter((like) => like.unlock_height > tip)
   }
   const grouped: Record<string, OverlayLockLikeWithLocker[]> = {}
   for (const txid of wanted) grouped[txid] = []
-  for (const like of await withLockers(likes)) grouped[like.post_txid].push(like)
+  for (const like of await withLockers(likes)) {
+    const key = like.post_txid.toLowerCase()
+    if (grouped[key]) grouped[key].push(like)
+  }
   return grouped
 }
 
@@ -228,7 +361,9 @@ export async function loadLockLeaderboard(tipHeight: number): Promise<{
   entries: LockLeaderboardEntry[]
   totalSatsLocked: number
 }> {
-  const active = (await loadOverlayLockLikes()).filter((like) => like.unlock_height > tipHeight)
+  const active = (await loadOverlayLockLikes({ tip: tipHeight })).filter(
+    (like) => like.unlock_height > tipHeight
+  )
   const byLocker = new Map<string, LockLeaderboardEntry>()
   let totalSatsLocked = 0
 

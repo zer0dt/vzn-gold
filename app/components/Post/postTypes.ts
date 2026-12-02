@@ -13,6 +13,8 @@ export type PostProps = {
       }
     >
     hasImage?: boolean
+    locked_sats?: number
+    lock_count?: number
     profile?: {
       username: string | null
       avatar_url: string | null

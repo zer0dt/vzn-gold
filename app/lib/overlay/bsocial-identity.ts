@@ -8,6 +8,7 @@ import {
 import { getBsocialStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
 const BATCH_SIZE = 500
+const PROFILE_CONCURRENCY = 8
 const HIT_TTL_MS = 10 * 60 * 1000
 /** Short so a locker shows up soon after the BAP processor indexes their identity. */
 const MISS_TTL_MS = 60 * 1000
@@ -51,22 +52,6 @@ async function fetchIdentitiesByAddresses(
 }
 
 /**
- * The local overlay knows which BAP id an address belongs to, but its alias profile lags the
- * chain. The published name and avatar come from the same 1Sat lookup the `/bap/[bapId]` page uses.
- */
-async function withPublishedProfile(author: BapAuthor | null): Promise<BapAuthor | null> {
-  if (!author) return null
-  const published = indexedBapProfile(await fetchIndexedBapIdentity(author.bap_id))
-  if (!published) return author
-  return {
-    ...author,
-    username: published.name ?? author.username,
-    avatar_url: published.avatar_url ?? author.avatar_url,
-    cover_url: published.cover_url ?? author.cover_url,
-  }
-}
-
-/**
  * Map addresses to BAP authors from the bsocial overlay. Matches both the root address that
  * created an identity (what a lock-like reward pays) and its rotated signing addresses.
  * Addresses without an indexed identity are absent from the result.
@@ -92,8 +77,41 @@ export async function resolveBsocialAuthorsByAddress(
   for (let i = 0; i < pending.length; i += BATCH_SIZE) {
     const batch = pending.slice(i, i + BATCH_SIZE)
     const identities = await fetchIdentitiesByAddresses(batch)
-    for (const address of batch) {
-      const author = await withPublishedProfile(authorFromIdentity(identities[address] ?? null))
+
+    // Deduplicate published profile lookups by BAP ID and run in bounded parallel batches.
+    const baseAuthors = batch.map((address) => ({
+      address,
+      base: authorFromIdentity(identities[address] ?? null),
+    }))
+    const uniqueBapIds = [
+      ...new Set(
+        baseAuthors
+          .map((entry) => entry.base?.bap_id)
+          .filter((id): id is string => Boolean(id))
+      ),
+    ]
+    const publishedByBapId = new Map<string, ReturnType<typeof indexedBapProfile>>()
+    for (let j = 0; j < uniqueBapIds.length; j += PROFILE_CONCURRENCY) {
+      const slice = uniqueBapIds.slice(j, j + PROFILE_CONCURRENCY)
+      const fetched = await Promise.all(
+        slice.map(async (bapId) => [bapId, indexedBapProfile(await fetchIndexedBapIdentity(bapId))] as const)
+      )
+      for (const [bapId, profile] of fetched) {
+        publishedByBapId.set(bapId, profile)
+      }
+    }
+
+    for (const { address, base } of baseAuthors) {
+      const published = base ? publishedByBapId.get(base.bap_id) ?? null : null
+      const author =
+        base && published
+          ? {
+              ...base,
+              username: published.name ?? base.username,
+              avatar_url: published.avatar_url ?? base.avatar_url,
+              cover_url: published.cover_url ?? base.cover_url,
+            }
+          : base
       authorCache.set(address, {
         author,
         expiresAt: now + (author ? HIT_TTL_MS : MISS_TTL_MS),

@@ -5,8 +5,6 @@ import { loadOverlayLockLikes, type OverlayLockLike } from '@/app/lib/overlay/lo
 import { fetchWhatsOnChain } from '@/app/lib/woc-retry-fetch'
 import type { Like } from '@/types'
 
-export const dynamic = 'force-dynamic'
-
 const LOCK_VOUT = 2
 const WOC_UTXOS_SPENT = 'https://api.whatsonchain.com/v1/bsv/main/utxos/spent'
 const WOC_SPENT_BATCH = 20
@@ -114,9 +112,9 @@ export async function GET(request: Request) {
   )
 
   try {
-    const all = (await loadOverlayLockLikes()).filter((like) =>
-      matchesAddress(like, addresses)
-    )
+    const all = (
+      await loadOverlayLockLikes(tab === 'active' && tip > 0 ? { tip } : undefined)
+    ).filter((like) => matchesAddress(like, addresses))
 
     let likes: Like[]
     if (tab === 'active') {

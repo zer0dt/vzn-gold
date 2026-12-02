@@ -2,9 +2,6 @@ import { NextResponse } from 'next/server'
 
 import { extractBMediaFromNetwork } from '@/app/lib/post-media-extract'
 
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
-
 const GORILLA_CONTENT = 'https://ordinals.gorillapool.io/content'
 const ONESAT_CONTENT = 'https://api.1sat.app/content'
 const OUTPOINT_RE = /^([0-9a-f]{64})_([0-9]{1,4})$/i
@@ -23,13 +20,17 @@ function isMediaContentType(contentType: string | null): boolean {
 
 async function tryUpstream(
   url: string,
-  source: string
+  source: string,
+  headOnly = false
 ): Promise<NextResponse | null> {
   try {
-    const upstream = await fetch(url, { cache: 'force-cache' })
+    const upstream = await fetch(url, {
+      method: headOnly ? 'HEAD' : 'GET',
+      cache: 'force-cache',
+    })
     const contentType = upstream.headers.get('content-type')
-    if (upstream.ok && isMediaContentType(contentType) && upstream.body) {
-      return new NextResponse(upstream.body, {
+    if (upstream.ok && isMediaContentType(contentType) && (headOnly || upstream.body)) {
+      return new NextResponse(headOnly ? null : upstream.body, {
         status: 200,
         headers: {
           'content-type': contentType!,
@@ -103,6 +104,19 @@ export async function HEAD(
   request: Request,
   context: { params: Promise<{ outpoint: string }> }
 ) {
+  const { outpoint } = await context.params
+  const parsed = parseOutpoint(outpoint)
+  if (!parsed) {
+    return new NextResponse(null, { status: 400 })
+  }
+
+  const key = `${parsed.txid}_${parsed.vout}`
+  const fromGorilla = await tryUpstream(`${GORILLA_CONTENT}/${key}`, 'gorillapool', true)
+  if (fromGorilla) return fromGorilla
+
+  const fromOneSat = await tryUpstream(`${ONESAT_CONTENT}/${key}`, '1sat', true)
+  if (fromOneSat) return fromOneSat
+
   const response = await GET(request, context)
   return new NextResponse(null, {
     status: response.status,

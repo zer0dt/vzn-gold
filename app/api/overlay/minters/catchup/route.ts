@@ -2,8 +2,6 @@ import { NextResponse } from 'next/server'
 
 import { type CatchupLogEvent, catchUpMinterFrontier } from '@/app/lib/overlay/minter-catchup'
 
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
 export const maxDuration = 800
 
 function readBearer(request: Request): string | null {

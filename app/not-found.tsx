@@ -1,9 +1,7 @@
-import React from "react";
+import { redirect } from 'next/navigation'
 
-export const dynamic = "force-dynamic";
-import { redirect } from "next/navigation";
+export const dynamic = 'force-dynamic'
 
 export default function NotFound() {
-  redirect("/");
-  return <div> foundnot</div>;
+  redirect('/')
 }

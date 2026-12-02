@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache'
 import { NextResponse } from 'next/server'
 
 import {
@@ -5,13 +6,15 @@ import {
   persistLockLikeForCurrentUser,
   type SubmitLockLikeRequest,
 } from '@/app/lib/lock-like-submit'
-
-export const dynamic = 'force-dynamic'
+import { invalidateLockLikesSnapshot } from '@/app/lib/overlay/lock-likes'
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as SubmitLockLikeRequest
     const result = await persistLockLikeForCurrentUser(body)
+    invalidateLockLikesSnapshot()
+    revalidateTag('lock-likes', 'max')
+    revalidateTag('top-feed', 'max')
     return NextResponse.json({ like: result.like }, { status: result.status })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to submit like'

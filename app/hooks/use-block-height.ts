@@ -30,11 +30,11 @@ export function useBlockHeight(initialBlockHeight?: number) {
     queryKey: ['blockHeight'],
     queryFn: fetchBlockHeight,
     refetchInterval: BLOCK_HEIGHT_POLL_INTERVAL_MS,
-    // Match poll interval so focus/mount do not refetch WhatsOnChain more often than every 10s
+    // Match poll interval so focus/mount do not refetch upstream more often than every 10s
     staleTime: BLOCK_HEIGHT_POLL_INTERVAL_MS,
-    gcTime: 0, // Drop unused cache entries immediately
+    gcTime: 60_000,
     refetchOnWindowFocus: true,
-    refetchOnMount: 'always',
+    refetchOnMount: true,
     refetchOnReconnect: true,
     initialData: initialBlockHeight, // Use initial data if provided
   })

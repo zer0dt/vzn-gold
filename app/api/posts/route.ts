@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache'
 import { getSessionUser } from '@/app/lib/auth/session'
 import { NextResponse } from 'next/server'
 
@@ -20,6 +21,8 @@ export async function POST(request: Request) {
         { status: 400 }
       )
     }
+
+    revalidateTag('new-feed', 'max')
 
     return NextResponse.json({
       txid,

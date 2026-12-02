@@ -135,15 +135,32 @@ export async function fetchRecentOverlayPosts(params: {
   return overlayGet<OverlayFeedPost[]>(`/1sat/bsocial/posts?${search.toString()}`)
 }
 
+const BY_TXIDS_BATCH_SIZE = 40
+
 export async function fetchOverlayPostsByTxids(txids: string[]): Promise<OverlayFeedPost[]> {
   const unique = [...new Set(txids.filter(Boolean))]
   if (unique.length === 0) {
     return []
   }
 
-  return overlayGet<OverlayFeedPost[]>(
-    `/1sat/bsocial/posts/by-txids?tx=${encodeURIComponent(unique.join(','))}`
+  if (unique.length <= BY_TXIDS_BATCH_SIZE) {
+    return overlayGet<OverlayFeedPost[]>(
+      `/1sat/bsocial/posts/by-txids?tx=${encodeURIComponent(unique.join(','))}`
+    )
+  }
+
+  const batches: string[][] = []
+  for (let i = 0; i < unique.length; i += BY_TXIDS_BATCH_SIZE) {
+    batches.push(unique.slice(i, i + BY_TXIDS_BATCH_SIZE))
+  }
+  const results = await Promise.all(
+    batches.map((batch) =>
+      overlayGet<OverlayFeedPost[]>(
+        `/1sat/bsocial/posts/by-txids?tx=${encodeURIComponent(batch.join(','))}`
+      )
+    )
   )
+  return results.flat()
 }
 
 export async function fetchOverlayReplies(params: {
@@ -167,16 +184,33 @@ export async function fetchOverlayReplies(params: {
  * `get_active_locks` cutoffs). For height-0 / mempool posts, use overlay `timestamp`
  * (ingest ms) instead — it is stable across refreshes, unlike falling back to "now".
  */
-const blockTimeCache = new Map<number, string>()
-
 type ConfirmedTxInfo = {
   height: number
   blockTimeMs?: number
 }
 
 const UNCONFIRMED_RECHECK_MS = 15_000
-const confirmedTxCache = new Map<string, ConfirmedTxInfo>()
-const unconfirmedCheckedAt = new Map<string, number>()
+const globalBsocialCaches = globalThis as typeof globalThis & {
+  __vznBlockTimeCache?: Map<number, string>
+  __vznConfirmedTxCache?: Map<string, ConfirmedTxInfo>
+  __vznUnconfirmedCheckedAt?: Map<string, number>
+}
+const blockTimeCache = (globalBsocialCaches.__vznBlockTimeCache ??= new Map<number, string>())
+const confirmedTxCache = (globalBsocialCaches.__vznConfirmedTxCache ??= new Map<string, ConfirmedTxInfo>())
+const unconfirmedCheckedAt = (globalBsocialCaches.__vznUnconfirmedCheckedAt ??= new Map<string, number>())
+
+/** Permanent in-instance lookup for confirmed post heights (immutable once mined). */
+export function getCachedConfirmedPostHeight(txid: string): number | undefined {
+  return confirmedTxCache.get(txid)?.height
+}
+
+/** Remember confirmed post heights learned directly from overlay responses. */
+export function rememberConfirmedPostHeight(txid: string, height: number, blockTimeMs?: number): void {
+  if (!txid || !Number.isFinite(height) || height <= 0) return
+  if (!confirmedTxCache.has(txid)) {
+    confirmedTxCache.set(txid, { height: Math.floor(height), blockTimeMs })
+  }
+}
 
 /**
  * Fallback for posts that were admitted from mempool with `height: 0` and later mined

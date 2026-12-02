@@ -4,9 +4,19 @@ type VznContractConfigResponse = {
   originId?: string
   sats?: number
   blocks?: number
+  serviceFeeSats?: number
+  lim?: string
+  remainingSym?: string
 }
 
-type StoredVznContractConfig = Required<VznContractConfigResponse>
+type StoredVznContractConfig = {
+  originId: string
+  sats: number
+  blocks: number
+  serviceFeeSats: number
+  lim: string | null
+  tokenSymbol: string
+}
 
 const STORAGE_KEY_PREFIX = 'vzn-contract-config:'
 
@@ -25,16 +35,23 @@ function readStoredContractConfig(originId: string): StoredVznContractConfig | u
       return undefined
     }
 
-    const parsed = JSON.parse(raw) as VznContractConfigResponse
+    const parsed = JSON.parse(raw) as Partial<StoredVznContractConfig>
     if (
       parsed.originId === originId &&
       typeof parsed.sats === 'number' &&
-      typeof parsed.blocks === 'number'
+      typeof parsed.blocks === 'number' &&
+      typeof parsed.serviceFeeSats === 'number'
     ) {
       return {
         originId,
         sats: parsed.sats,
         blocks: parsed.blocks,
+        serviceFeeSats: parsed.serviceFeeSats,
+        lim: typeof parsed.lim === 'string' && parsed.lim.trim() ? parsed.lim.trim() : null,
+        tokenSymbol:
+          typeof parsed.tokenSymbol === 'string' && parsed.tokenSymbol.trim()
+            ? parsed.tokenSymbol.trim()
+            : 'VZN',
       }
     }
   } catch {
@@ -56,7 +73,7 @@ function writeStoredContractConfig(config: StoredVznContractConfig) {
   }
 }
 
-async function fetchVznContractConfig(): Promise<Required<VznContractConfigResponse>> {
+async function fetchVznContractConfig(): Promise<StoredVznContractConfig> {
   const response = await fetch('/api/vzn/token-info', { cache: 'no-store' })
   if (!response.ok) {
     throw new Error('Failed to fetch VZN contract config')
@@ -71,10 +88,19 @@ async function fetchVznContractConfig(): Promise<Required<VznContractConfigRespo
     throw new Error('VZN contract config is incomplete')
   }
 
-  const config = {
+  const config: StoredVznContractConfig = {
     originId: data.originId,
     sats: data.sats,
     blocks: data.blocks,
+    serviceFeeSats:
+      typeof data.serviceFeeSats === 'number' && Number.isFinite(data.serviceFeeSats)
+        ? data.serviceFeeSats
+        : 0,
+    lim: typeof data.lim === 'string' && data.lim.trim() ? data.lim.trim() : null,
+    tokenSymbol:
+      typeof data.remainingSym === 'string' && data.remainingSym.trim()
+        ? data.remainingSym.trim().replace(/^\$/, '')
+        : 'VZN',
   }
 
   writeStoredContractConfig(config)
@@ -97,8 +123,12 @@ export function useVznContractConfig(enabled = true) {
   })
 
   return {
+    originId: data?.originId ?? originId,
     contractSats: data?.sats ?? null,
     contractBlocks: data?.blocks ?? null,
+    contractServiceFeeSats: data?.serviceFeeSats ?? null,
+    contractLim: data?.lim ?? null,
+    tokenSymbol: data?.tokenSymbol ?? 'VZN',
     isLoading,
     isError,
     error,

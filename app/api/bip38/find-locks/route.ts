@@ -10,8 +10,6 @@ import {
 } from '@/app/lib/bip38/lock-scan'
 import { fetchWhatsOnChain } from '@/app/lib/woc-retry-fetch'
 
-export const dynamic = 'force-dynamic'
-
 const WOC_BASE = 'https://api.whatsonchain.com/v1/bsv/main'
 const DEFAULT_MAX_HISTORY = 400
 const MAX_HISTORY_CAP = 1000
