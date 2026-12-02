@@ -1,14 +1,19 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 import { Avatar, AvatarImage, AvatarFallback } from "@/app/components/ui/avatar"
+import { Button } from "@/app/components/ui/button"
+import { EditProfileDialog } from "@/app/components/EditProfileDialog"
 import { ProfileFeed } from "@/app/components/ProfileFeed" // Keep ProfileFeed here if it needs client interactivity or state
 import { ScrollToTop } from "@/app/components/ScrollToTop"
 import Image from 'next/image' // Import Image component
-import { ArrowLeft, X } from "lucide-react"
+import { ArrowLeft, Pencil, X } from "lucide-react"
 import dynamic from "next/dynamic"
+import { useAuth } from '@/app/contexts/AuthContext'
 import { useBapMediaSrc } from '@/app/hooks/use-bap-media-src'
 import { formatProfileDisplayName, isBapIdLikeUsername } from '@/app/lib/display-username'
+import type { UpdateBapProfileResult } from '@/app/lib/brc100/update-bap-profile'
 import type { Profile } from '@/types'
 
 // Import the BackButton as a client component
@@ -21,20 +26,47 @@ interface UserProfileClientProps {
 }
 
 export function UserProfileClient({ profile }: UserProfileClientProps) {
+  const router = useRouter()
+  const { user } = useAuth()
+  const [currentProfile, setCurrentProfile] = useState<Profile>(profile)
+  const [isEditOpen, setIsEditOpen] = useState(false)
+
+  useEffect(() => {
+    setCurrentProfile((prev) =>
+      prev.bap_id === profile.bap_id ? prev : profile
+    )
+  }, [profile])
+
+  const isOwnProfile = Boolean(
+    user?.bapId && currentProfile.bap_id && user.bapId === currentProfile.bap_id
+  )
+
   // State for modal
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalImageUrl, setModalImageUrl] = useState<string | null>(null);
   const publishedName =
-    profile.username && !isBapIdLikeUsername(profile.username, profile.bap_id)
-      ? profile.username
+    currentProfile.username && !isBapIdLikeUsername(currentProfile.username, currentProfile.bap_id)
+      ? currentProfile.username
       : null
-  const fullUsername = publishedName || profile.bap_id || 'Anonymous User'
+  const fullUsername = publishedName || currentProfile.bap_id || 'Anonymous User'
   const shownUsername = formatProfileDisplayName(publishedName, {
-    bapId: profile.bap_id,
+    bapId: currentProfile.bap_id,
     fallback: fullUsername,
   })
-  const coverUrl = useBapMediaSrc(profile.cover_url)
-  const avatarUrl = useBapMediaSrc(profile.avatar_url)
+  const coverUrl = useBapMediaSrc(currentProfile.cover_url)
+  const avatarUrl = useBapMediaSrc(currentProfile.avatar_url)
+
+  const handleProfileUpdated = (result: UpdateBapProfileResult) => {
+    setCurrentProfile((prev) => ({
+      ...prev,
+      username: result.username,
+      description: result.description,
+      avatar_url: result.avatar_url,
+      cover_url: result.cover_url,
+      updated_at: new Date().toISOString(),
+    }))
+    router.refresh()
+  }
 
   const openModal = (imageUrl: string | null) => {
     if (imageUrl) {
@@ -62,7 +94,7 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isModalOpen]);
 
-  const joinDate = new Date(profile.created_at);
+  const joinDate = new Date(currentProfile.created_at);
 
   return (
     <div>
@@ -104,19 +136,34 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
         {/* Profile section */}
         <div className="px-6 sm:px-6">
           <div className="relative -mt-16">
-             {/* Wrap Avatar interaction */}
-             <div className="cursor-pointer inline-block group" onClick={() => openModal(avatarUrl)}>
-               <Avatar className="h-32 w-32 ring-4 ring-card bg-muted shadow-[0_12px_32px_-12px_rgba(245,158,11,0.35)] transition-transform group-hover:scale-[1.02]">
-                 {avatarUrl ? (
-                   <AvatarImage src={avatarUrl} alt={profile.username || 'User Avatar'} />
-                 ) : (
-                   <>
-                     <AvatarImage src="/default-avy.png" alt="Default Avatar" className="transition-opacity duration-200 dark:opacity-0" />
-                     <AvatarImage src="/default-avy.png" alt="Default Avatar" className="absolute inset-0 transition-opacity duration-200 opacity-0 dark:opacity-100" />
-                   </>
-                 )}
-                 <AvatarFallback className="bg-gray-200 dark:bg-gray-700 animate-pulse" />
-               </Avatar>
+             <div className="flex items-end justify-between gap-4">
+               {/* Wrap Avatar interaction */}
+               <div className="cursor-pointer inline-block group" onClick={() => openModal(avatarUrl)}>
+                 <Avatar className="h-32 w-32 ring-4 ring-card bg-muted shadow-[0_12px_32px_-12px_rgba(245,158,11,0.35)] transition-transform group-hover:scale-[1.02]">
+                   {avatarUrl ? (
+                     <AvatarImage src={avatarUrl} alt={currentProfile.username || 'User Avatar'} />
+                   ) : (
+                     <>
+                       <AvatarImage src="/default-avy.png" alt="Default Avatar" className="transition-opacity duration-200 dark:opacity-0" />
+                       <AvatarImage src="/default-avy.png" alt="Default Avatar" className="absolute inset-0 transition-opacity duration-200 opacity-0 dark:opacity-100" />
+                     </>
+                   )}
+                   <AvatarFallback className="bg-gray-200 dark:bg-gray-700 animate-pulse" />
+                 </Avatar>
+               </div>
+
+               {isOwnProfile ? (
+                 <Button
+                   type="button"
+                   variant="outline"
+                   size="sm"
+                   onClick={() => setIsEditOpen(true)}
+                   className="mb-2 gap-1.5 rounded-full"
+                 >
+                   <Pencil className="h-3.5 w-3.5" />
+                   Edit Profile
+                 </Button>
+               ) : null}
              </div>
 
              {/* Username, Badge, and Join Date container */}
@@ -139,31 +186,40 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
                     />
                   ) : null}
                </div>
-               {profile.bap_id ? (
+               {currentProfile.bap_id ? (
                  <div className="mt-1 font-mono text-[11px] text-muted-foreground">
-                   BAP {profile.bap_id.slice(0, 8)}…{profile.bap_id.slice(-4)}
+                   BAP {currentProfile.bap_id.slice(0, 8)}…{currentProfile.bap_id.slice(-4)}
                  </div>
                ) : null}
-               <div className="mt-1 pb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+               {currentProfile.description ? (
+                 <p className="mt-2 text-sm text-foreground/90 whitespace-pre-line">
+                   {currentProfile.description}
+                 </p>
+               ) : null}
+               <div className="mt-3 pb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                  {`Joined ${joinDate.toLocaleDateString('en-US', {
                    month: 'long',
                    year: 'numeric'
                  })}`}
                </div>
              </div>
-
-            {/* Placeholder for potential actions/buttons */}
-            <div>
-              {/* Example: Server Component button or pass props to another client component */}
-            </div>
           </div>
         </div>
       </div>
 
       {/* Floating Tabs + Rounded-top Feed */}
       <div className="max-w-2xl mx-auto">
-        <ProfileFeed profile={profile} />
+        <ProfileFeed profile={currentProfile} />
       </div>
+
+      {isOwnProfile ? (
+        <EditProfileDialog
+          open={isEditOpen}
+          onOpenChange={setIsEditOpen}
+          profile={currentProfile}
+          onUpdated={handleProfileUpdated}
+        />
+      ) : null}
 
       {/* Image Modal */}
       {isModalOpen && modalImageUrl && (

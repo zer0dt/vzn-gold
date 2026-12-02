@@ -3,7 +3,7 @@
 export default $config({
   app(input) {
     return {
-      name: "shualletjs-nextjs-boilerplate",
+      name: "vzn-gold",
       removal: input?.stage === "production" ? "retain" : "remove",
       protect: ["production"].includes(input?.stage),
       home: "aws",
@@ -18,24 +18,26 @@ export default $config({
     };
   },
   async run() {
-    const bucket = new sst.aws.Bucket("fbxfun-bucket", {
+    const bucket = new sst.aws.Bucket("vzn-gold-bucket", {
       access: "public",
     });
-    
-    new sst.aws.Nextjs("FBXFUN", {
+
+    new sst.aws.Nextjs("vzn-gold", {
       domain: {
         name: "vzn.gold",
-        dns: false,
-        cert: "arn:aws:acm:us-east-1:861276120584:certificate/fed26456-fc65-4623-a36a-2f2d74f91e11",
+        redirects: ["www.vzn.gold"],
+        dns: sst.aws.dns({
+          zone: "Z08585102GY3J5D6ZMWWV",
+          override: true,
+        }),
+      },
+      environment: {
+        ONESAT_STACK_URL: "https://sweeping-poorly-kiwi.ngrok-free.app",
       },
       link: [bucket],
-      server: {
-        // The mint path parses and re-serialises multi-MB BEEF. Lambda scales CPU with memory,
-        // so this is bought for the CPU, not the heap.
-        memory: "3008 MB",
-      },
+
       // Mint requests are latency-sensitive enough that a cold start is user-visible.
-      warm: 2,
+      warm: 2
     });
   },
 });

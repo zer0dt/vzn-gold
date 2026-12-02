@@ -26,7 +26,6 @@ import { profilePath } from "@/app/lib/profile-path"
 import { formatTokenTicker } from "@/app/lib/formatTokenTicker"
 import { VznGoldBarLogo } from "@/app/components/layout/VznGoldBarLogo"
 import { useNetworkStats } from "@/app/hooks/use-network-stats"
-import { shouldSuppressFabMenuOpen } from '@/app/components/layout/fab-drag-gate'
 
 export default function FloatingProfileButton() {
   const { user, logout, isLoading: isAuthLoading } = useAuth();
@@ -122,30 +121,14 @@ export default function FloatingProfileButton() {
       {!isAnyAuthModalOpen && (
         <DropdownMenu
           open={isMenuOpen}
-          onOpenChange={(open) => {
-            // Dragging the FAB must not open the menu — only a still tap/click.
-            if (open && shouldSuppressFabMenuOpen()) return
-            setIsMenuOpen(open)
-          }}
+          onOpenChange={setIsMenuOpen}
         >
           <DropdownMenuTrigger asChild>
             <Button
               ref={triggerRef}
               variant="ghost"
               size="icon"
-              className="h-14 w-14 rounded-full border border-amber-400/40 bg-background/70 backdrop-blur shadow-[0_0_0_1px_rgba(245,158,11,0.15),0_14px_30px_-12px_rgba(245,158,11,0.45)] hover:border-amber-400/70 hover:shadow-[0_0_0_1px_rgba(245,158,11,0.3),0_18px_40px_-12px_rgba(245,158,11,0.65)] transition-all z-[100] relative"
-              // Radix opens on pointerdown by default — that fires before a drag
-              // can start. Block it; open only on a still click below.
-              onPointerDown={(event) => {
-                event.preventDefault()
-              }}
-              onClick={(event) => {
-                // Fully own open/close so Radix cannot toggle after a drag.
-                event.preventDefault()
-                event.stopPropagation()
-                if (shouldSuppressFabMenuOpen()) return
-                setIsMenuOpen((open) => !open)
-              }}
+              className="h-14 w-14 rounded-full border border-amber-400/40 bg-background/70 backdrop-blur shadow-[0_0_0_1px_rgba(245,158,11,0.15),0_14px_30px_-12px_rgba(245,158,11,0.45)] hover:border-amber-400/70 hover:shadow-[0_0_0_1px_rgba(245,158,11,0.3),0_18px_40px_-12px_rgba(245,158,11,0.65)] focus:outline-none focus-visible:outline-none focus-visible:ring-0 transition-all z-[100] relative"
             >
               <Avatar
                 className="h-full w-full ring-1 ring-border/60 bg-muted"
@@ -180,6 +163,7 @@ export default function FloatingProfileButton() {
             collisionPadding={20}
             style={{ zIndex: 55 }}
             sideOffset={10}
+            onCloseAutoFocus={(e) => e.preventDefault()}
             forceMount
           >
             <div className="px-2 -my-2 flex justify-center items-center">

@@ -59,7 +59,7 @@ export default function Feed() {
   const searchParams = useSearchParams()
   const initialTab: FeedType = searchParams?.get('tab') === 'top' ? 'top' : 'new'
   const [activeTab, setActiveTab] = useState<FeedType>(initialTab)
-  const [timePeriod, setTimePeriod] = useState<TimePeriod>("24h")
+  const [timePeriod, setTimePeriod] = useState<TimePeriod>("100")
   const { blockHeight: currentBlockHeight } = useBlockHeightContext()
   const queryClient = useQueryClient()
 
@@ -338,12 +338,12 @@ export default function Feed() {
     }
   }, [activeTab, timePeriod, scrollFeedToTop]);
 
-  // Helper mapping for time period text
+  // Helper mapping for block window text
   const timePeriodTextMap: { [key in typeof timePeriod]: string } = {
-    "24h": "today",
-    "week": "this week",
-    "month": "this month",
-    "year": "this year",
+    "100": "in the last 100 blocks",
+    "1k": "in the last 1K blocks",
+    "5k": "in the last 5K blocks",
+    "50k": "in the last 50K blocks",
     "all": "all time"
   };
 
@@ -437,15 +437,15 @@ export default function Feed() {
               </TabsList>
             </Tabs>
             
-            {/* Add Time Period Tabs for Top Feed on Mobile */}
+            {/* Add Block Window Tabs for Top Feed on Mobile */}
             {activeTab === "top" && (
-              <Tabs value={timePeriod} onValueChange={(value) => setTimePeriod(value as "24h" | "week" | "month" | "year" | "all")}>
+              <Tabs value={timePeriod} onValueChange={(value) => setTimePeriod(value as TimePeriod)}>
                 <TabsList className={cn(feedTabsListClassName, "mt-1 flex gap-0.5")}>
                   {[
-                    { value: '24h', label: 'day' },
-                    { value: 'week', label: 'week' },
-                    { value: 'month', label: 'month' },
-                    { value: 'year', label: 'year' },
+                    { value: '100', label: '100' },
+                    { value: '1k', label: '1K' },
+                    { value: '5k', label: '5K' },
+                    { value: '50k', label: '50K' },
                     { value: 'all', label: 'all' },
                   ].map((tp) => (
                     <TabsTrigger
@@ -498,13 +498,13 @@ export default function Feed() {
            </Tabs>
 
            {activeTab === "top" && (
-              <Tabs value={timePeriod} onValueChange={(value) => setTimePeriod(value as "24h" | "week" | "month" | "year" | "all")}>
+              <Tabs value={timePeriod} onValueChange={(value) => setTimePeriod(value as TimePeriod)}>
                <TabsList className={cn(feedTabsListClassName, "mx-auto grid w-full max-w-[420px] grid-cols-5")}>
                   {[
-                    { value: '24h', label: 'day' },
-                    { value: 'week', label: 'week' },
-                    { value: 'month', label: 'month' },
-                    { value: 'year', label: 'year' },
+                    { value: '100', label: '100' },
+                    { value: '1k', label: '1K' },
+                    { value: '5k', label: '5K' },
+                    { value: '50k', label: '50K' },
                     { value: 'all', label: 'all' },
                   ].map((tp) => (
                     <TabsTrigger
@@ -573,9 +573,7 @@ export default function Feed() {
                      {activeTab === 'new' && newPostsCount > 0
                        ? "Tap New to show new posts"
                        : activeTab === 'top'
-                        ? (timePeriod === '24h'
-                           ? "No satoshis locked to posts created today"
-                           : `No satoshis locked to posts ${timePeriodTextMap[timePeriod]}`)
+                        ? `No satoshis locked to posts ${timePeriodTextMap[timePeriod]}`
                         : "No posts found for this feed"
                      }
                    </div>

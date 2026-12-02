@@ -75,7 +75,7 @@ function formatBlocksOnChain(
     currentBlockHeight > 0
   ) {
     const blocks = Math.max(1, currentBlockHeight - replyBlockHeight + 1);
-    return `${blocks.toLocaleString()} ${blocks === 1 ? "block ago" : "blocks ago"}`;
+    return `${blocks.toLocaleString()} ${blocks === 1 ? "block" : "blocks"}`;
   }
   return null;
 }
@@ -114,7 +114,7 @@ function ReplyItem({
   });
   const hasBapName = Boolean(
     reply.profile?.username &&
-      !isBapIdLikeUsername(reply.profile.username, reply.profile?.bap_id),
+    !isBapIdLikeUsername(reply.profile.username, reply.profile?.bap_id),
   );
   const blockAgeLabel =
     formatBlocksOnChain(reply.block_height, currentBlockHeight) ??
@@ -409,10 +409,10 @@ export default function CommentSheet({
     const finalComment = comment.trim();
     const imagePayload = selectedImage
       ? {
-          dataBase64: selectedImage.dataBase64,
-          mediaType: selectedImage.mediaType,
-          size: selectedImage.size,
-        }
+        dataBase64: selectedImage.dataBase64,
+        mediaType: selectedImage.mediaType,
+        size: selectedImage.size,
+      }
       : undefined;
 
     if ((!finalComment && !imagePayload) || isSubmitting || !user) {
@@ -532,7 +532,7 @@ export default function CommentSheet({
               const local = current ?? [];
               const localByTxid = new Map(local.map((reply) => [reply.txid, reply]));
               const seen = new Set<string>();
-              const merged = fresh.map((reply) => {
+              const merged: Reply[] = fresh.map((reply) => {
                 seen.add(reply.txid);
                 const previous = localByTxid.get(reply.txid);
                 const serverProfile = reply.profile;

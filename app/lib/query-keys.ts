@@ -1,8 +1,8 @@
 export type MainFeedType = 'new' | 'top'
-export type MainFeedTimePeriod = '24h' | 'week' | 'month' | 'year' | 'all'
+export type MainFeedTimePeriod = '100' | '1k' | '5k' | '50k' | 'all'
 export type ProfileFeedType = 'new' | 'top' | 'liked'
 
-export const TOP_TIME_PERIODS: MainFeedTimePeriod[] = ['24h', 'week', 'month', 'year', 'all']
+export const TOP_TIME_PERIODS: MainFeedTimePeriod[] = ['100', '1k', '5k', '50k', 'all']
 
 export const feedQueryKeys = {
   new: () => ['posts', 'new'] as const,

@@ -7,9 +7,11 @@ export const dynamic = 'force-dynamic'
 const MAX_POSTS = 100
 const TXID = /^[0-9a-f]{64}$/i
 
-/** `GET ?post=<txid>[&post=<txid>…]` → lock-likes per post from the bsv21 + bsocial overlays. */
+/** `GET ?post=<txid>[&post=<txid>…][&refresh=1]` → lock-likes per post from the bsv21 + bsocial overlays. */
 export async function GET(request: Request) {
-  const posts = new URL(request.url).searchParams
+  const { searchParams } = new URL(request.url)
+  const refresh = searchParams.get('refresh') === '1'
+  const posts = searchParams
     .getAll('post')
     .flatMap((value) => value.split(','))
     .map((value) => value.trim().toLowerCase())
@@ -23,7 +25,16 @@ export async function GET(request: Request) {
   }
 
   try {
-    return NextResponse.json({ likesByPost: await loadLockLikesForPosts(posts) })
+    return NextResponse.json(
+      { likesByPost: await loadLockLikesForPosts(posts, { refresh }) },
+      {
+        headers: {
+          'Cache-Control': refresh
+            ? 'no-store, no-cache, must-revalidate, max-age=0'
+            : 'public, s-maxage=5, stale-while-revalidate=30',
+        },
+      }
+    )
   } catch (error) {
     console.error('[lock-likes] lookup failed', error)
     return NextResponse.json(

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/app/components/ui/button'
 import { ModeToggle } from '@/app/components/ui/mode-toggle'
+import { useMinterStream } from '@/app/hooks/useMinterStream'
 import FractalTransactionTree from '@/app/tree/FractalTransactionTree'
 import type { MintTreeResponse } from './types'
 
@@ -60,29 +61,27 @@ export default function TreePageClient({ originId }: { originId: string }) {
     knownOutputIdsRef.current = new Set(query.data?.outputs.map((output) => output.id.toLowerCase()))
   }, [query.data])
 
+  const rebuildTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
-    if (!originId) return
-    const source = new EventSource('/api/overlay/minters/stream')
-    let rebuildTimer: ReturnType<typeof setTimeout> | null = null
+    return () => {
+      if (rebuildTimerRef.current) clearTimeout(rebuildTimerRef.current)
+    }
+  }, [])
 
-    const handleOutpoint = (event: MessageEvent<string>) => {
-      const [txid, vout] = event.data.trim().toLowerCase().split('.')
+  const handleMinterOutpoint = useCallback(
+    (rawOutpoint: string) => {
+      const [txid, vout] = rawOutpoint.trim().toLowerCase().split(/[._]/)
       if (!txid || !/^[0-9a-f]{64}$/.test(txid) || vout === undefined) return
-      // The overlay replays recent events on connect; only outputs the tree lacks are news.
       if (knownOutputIdsRef.current.has(`${txid}_${vout}`)) return
 
       setRealtimeTxids((current) => new Set(current).add(txid))
-      if (rebuildTimer) clearTimeout(rebuildTimer)
-      rebuildTimer = setTimeout(() => void refreshTree(), STREAM_REBUILD_DEBOUNCE_MS)
-    }
+      if (rebuildTimerRef.current) clearTimeout(rebuildTimerRef.current)
+      rebuildTimerRef.current = setTimeout(() => void refreshTree(), STREAM_REBUILD_DEBOUNCE_MS)
+    },
+    [refreshTree]
+  )
 
-    source.addEventListener(`id:${originId}`, handleOutpoint)
-    return () => {
-      if (rebuildTimer) clearTimeout(rebuildTimer)
-      source.removeEventListener(`id:${originId}`, handleOutpoint)
-      source.close()
-    }
-  }, [originId, refreshTree])
+  useMinterStream({ enabled: Boolean(originId), onMint: handleMinterOutpoint })
 
   return (
     <div className="min-h-dvh">

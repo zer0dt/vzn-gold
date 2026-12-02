@@ -7,11 +7,18 @@ import type { MainFeedTimePeriod } from '@/app/lib/query-keys'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const PERIODS = new Set(['24h', 'week', 'month', 'year', 'all'])
+const PERIODS = new Set<MainFeedTimePeriod>(['100', '1k', '5k', '50k', 'all'])
+const LEGACY_PERIOD_MAP: Record<string, MainFeedTimePeriod> = {
+  '24h': '100',
+  week: '1k',
+  month: '5k',
+  year: '50k',
+}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
-  const timePeriod = (searchParams.get('period') || '24h') as MainFeedTimePeriod
+  const rawPeriod = (searchParams.get('period') || '100').toLowerCase()
+  const timePeriod = (LEGACY_PERIOD_MAP[rawPeriod] ?? rawPeriod) as MainFeedTimePeriod
   if (!PERIODS.has(timePeriod)) {
     return NextResponse.json({ error: 'Invalid period' }, { status: 400 })
   }
@@ -30,10 +37,17 @@ export async function GET(request: Request) {
       page,
       pageSize,
     })
-    return NextResponse.json({
-      posts: result.data,
-      nextOffset: result.nextPage,
-    })
+    return NextResponse.json(
+      {
+        posts: result.data,
+        nextOffset: result.nextPage,
+      },
+      {
+        headers: {
+          'Cache-Control': 'public, s-maxage=5, stale-while-revalidate=30',
+        },
+      }
+    )
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     return NextResponse.json(

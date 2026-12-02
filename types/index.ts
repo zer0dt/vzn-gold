@@ -80,6 +80,7 @@ export type Profile = {
   username: string | null
   avatar_url: string | null
   cover_url: string | null
+  description?: string | null
   bap_id?: string | null
   owner_address?: string | null
   payment_address?: string | null

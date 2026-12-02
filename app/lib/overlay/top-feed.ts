@@ -1,8 +1,7 @@
 import type { MainFeedTimePeriod } from '@/app/lib/query-keys'
 import {
   fetchOverlayPostsByTxids,
-  resolveBlockTimes,
-  resolveOverlayCreatedAt,
+  resolveUnconfirmedPostHeights,
 } from '@/app/lib/overlay/bsocial'
 import { hydrateOverlayFeed } from '@/app/lib/overlay/hydrate-post'
 import {
@@ -11,7 +10,7 @@ import {
 } from '@/app/lib/overlay/lock-likes'
 import {
   MAIN_FEED_PAGE_SIZE,
-  timeCutoffMs,
+  timeWindowBlocks,
   type MainFeedPage,
 } from '@/app/lib/posts'
 
@@ -37,7 +36,7 @@ async function tipHeight(): Promise<number> {
 
 /**
  * Rank posts by active locked sats from the bsv21 overlay, optionally filtered
- * by the post's overlay block time, then hydrate from bsocial.
+ * by the post's block height window, then hydrate from bsocial.
  */
 export async function fetchOverlayTopFeed(params: {
   timePeriod: MainFeedTimePeriod
@@ -50,7 +49,8 @@ export async function fetchOverlayTopFeed(params: {
   const tip = params.blockHeight && params.blockHeight > 0
     ? params.blockHeight
     : await tipHeight()
-  const cutoff = timeCutoffMs(params.timePeriod)
+  const windowBlocks = timeWindowBlocks(params.timePeriod)
+  const minHeight = windowBlocks > 0 && tip > 0 ? Math.max(tip - windowBlocks, 1) : 0
 
   const active = (await loadOverlayLockLikes()).filter(
     (like) => like.unlock_height > tip
@@ -74,31 +74,33 @@ export async function fetchOverlayTopFeed(params: {
   const ranked = [...byPost.values()].sort((a, b) => b.totalSats - a.totalSats)
   if (ranked.length === 0) return { data: [], nextPage: null }
 
-  const overlayPosts = await fetchOverlayPostsByTxids(
-    ranked.map((row) => row.postTxid)
-  )
-  const blockTimes = await resolveBlockTimes(overlayPosts.map((post) => post.height))
-  const nowIso = new Date().toISOString()
-  const createdAtByTxid = new Map(
-    overlayPosts.map((post) => [
-      post.txid,
-      Date.parse(resolveOverlayCreatedAt(post, blockTimes, nowIso)),
-    ])
-  )
+  let pageRows: RankedPost[]
+  let totalFiltered: number
+  let pageOverlays: Awaited<ReturnType<typeof fetchOverlayPostsByTxids>>
 
-  const filtered =
-    cutoff <= 0
-      ? ranked
-      : ranked.filter((row) => {
-          const created = createdAtByTxid.get(row.postTxid)
-          return typeof created === 'number' && !Number.isNaN(created) && created >= cutoff
-        })
+  if (minHeight === 0) {
+    totalFiltered = ranked.length
+    pageRows = ranked.slice(page * pageSize, page * pageSize + pageSize)
+    if (pageRows.length === 0) return { data: [], nextPage: null }
+    pageOverlays = await fetchOverlayPostsByTxids(pageRows.map((row) => row.postTxid))
+  } else {
+    const overlayPosts = await resolveUnconfirmedPostHeights(
+      await fetchOverlayPostsByTxids(ranked.map((row) => row.postTxid))
+    )
+    const heightByTxid = new Map(overlayPosts.map((post) => [post.txid, post.height]))
+    const filtered = ranked.filter((row) => {
+      const height = heightByTxid.get(row.postTxid)
+      if (height === undefined) return false
+      return height === 0 || height > minHeight
+    })
+    totalFiltered = filtered.length
+    pageRows = filtered.slice(page * pageSize, page * pageSize + pageSize)
+    if (pageRows.length === 0) return { data: [], nextPage: null }
 
-  const pageRows = filtered.slice(page * pageSize, page * pageSize + pageSize)
-  if (pageRows.length === 0) return { data: [], nextPage: null }
+    const pageTxids = new Set(pageRows.map((row) => row.postTxid))
+    pageOverlays = overlayPosts.filter((post) => pageTxids.has(post.txid))
+  }
 
-  const pageTxids = new Set(pageRows.map((row) => row.postTxid))
-  const pageOverlays = overlayPosts.filter((post) => pageTxids.has(post.txid))
   // Keep top-rank order rather than overlay response order.
   pageOverlays.sort(
     (a, b) =>
@@ -109,6 +111,6 @@ export async function fetchOverlayTopFeed(params: {
   const data = await hydrateOverlayFeed(pageOverlays, null)
   return {
     data,
-    nextPage: (page + 1) * pageSize < filtered.length ? page + 1 : null,
+    nextPage: (page + 1) * pageSize < totalFiltered ? page + 1 : null,
   }
 }

@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/app/components/ui/dialog'
+import { Button } from '@/app/components/ui/button'
 import { KeyRound, Loader2, ShieldCheck, Wallet } from 'lucide-react'
 
 interface AuthModalProps {
@@ -96,30 +97,25 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
               </div>
             ) : null}
 
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={() => void handleConnect()}
               disabled={isSubmitting}
-              className="group relative inline-flex min-h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-full border-2 border-amber-400 bg-gradient-to-r from-amber-400 via-amber-500 to-amber-400 px-5 py-3 text-[15px] font-semibold text-black shadow-[0_12px_36px_-12px_rgba(245,158,11,0.65)] transition-all hover:scale-[1.015] hover:shadow-[0_16px_44px_-12px_rgba(245,158,11,0.8)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 disabled:pointer-events-none disabled:opacity-60 animate-pulse-orange sm:text-sm"
+              className="h-11 w-full px-6 py-2 flex bg-card hover:bg-card/85 items-center justify-center gap-2 font-sans rounded-full border border-border/80 dark:border-border/70 shadow-sm dark:shadow-none hover:border-amber-500/60 focus:border-amber-400 focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 transition-colors duration-200 ease-in-out"
             >
-              <span
-                aria-hidden
-                className="absolute inset-0 bg-gradient-to-r from-amber-300 via-amber-200 to-amber-300 opacity-0 transition-opacity group-hover:opacity-100"
-              />
-              <span className="relative z-10 inline-flex items-center gap-2">
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Waiting for wallet…
-                  </>
-                ) : (
-                  <>
-                    <Wallet className="h-4 w-4" />
-                    Continue with BRC-100
-                  </>
-                )}
-              </span>
-            </button>
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Waiting for wallet…
+                </>
+              ) : (
+                <>
+                  <Wallet className="h-4 w-4" />
+                  Continue with BRC-100
+                </>
+              )}
+            </Button>
           </div>
 
           <ul className="grid gap-3 border-t border-border/50 pt-5">
@@ -128,7 +124,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
               </span>
               <span className="pt-1">
-                Sign a one-time challenge — no email or password
+                Sign a login challenge — no email or password
               </span>
             </li>
             <li className="flex items-start gap-3 text-left text-sm leading-snug text-muted-foreground sm:text-xs">

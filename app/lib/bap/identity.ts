@@ -19,6 +19,7 @@ export type IndexedBapProfile = {
   name: string | null
   avatar_url: string | null
   cover_url: string | null
+  description: string | null
 }
 
 /**
@@ -43,7 +44,12 @@ export async function fetchIndexedBapIdentity(
       },
       body: JSON.stringify({ idKey: key }),
       ...(typeof window === 'undefined'
-        ? { next: { revalidate: init?.revalidate ?? 60 } }
+        ? {
+            next: {
+              revalidate: init?.revalidate ?? 60,
+              tags: [`bap-identity:${key}`],
+            },
+          }
         : { cache: 'no-store' as const }),
     })
     if (!res.ok) return null
@@ -75,6 +81,7 @@ export function indexedBapProfile(
     name: stringField(person, 'name', 'alternateName'),
     avatar_url: resolveBapMediaUrl(stringField(person, 'image', 'logo')),
     cover_url: resolveBapMediaUrl(stringField(person, 'header', 'banner')),
+    description: stringField(person, 'description'),
   }
 }
 
@@ -129,6 +136,16 @@ type AuthorCacheEntry = {
 const AUTHOR_HIT_TTL_MS = 10 * 60 * 1000
 const AUTHOR_MISS_TTL_MS = 2 * 60 * 1000
 const authorCache = new Map<string, AuthorCacheEntry>()
+
+export function clearBapAuthorCacheForBapId(bapId: string): void {
+  const key = bapId.trim()
+  if (!key) return
+  for (const [address, entry] of authorCache.entries()) {
+    if (entry.author?.bap_id === key) {
+      authorCache.delete(address)
+    }
+  }
+}
 
 /**
  * Resolve an AIP signing address to the current BAP identity via

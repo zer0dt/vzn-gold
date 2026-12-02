@@ -24,10 +24,17 @@ export async function GET(request: Request) {
     const posts = await hydrateOverlayFeed(batch, null, { sortByRecency: true })
     const overlayExhausted = batch.length < limit
 
-    return NextResponse.json({
-      posts,
-      nextOffset: overlayExhausted ? null : offset + batch.length,
-    })
+    return NextResponse.json(
+      {
+        posts,
+        nextOffset: overlayExhausted ? null : offset + batch.length,
+      },
+      {
+        headers: {
+          'Cache-Control': 'public, s-maxage=5, stale-while-revalidate=30',
+        },
+      }
+    )
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     return NextResponse.json(

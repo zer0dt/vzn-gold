@@ -2,7 +2,7 @@ import { Transaction, Utils } from '@bsv/sdk'
 import { bsv } from 'scrypt-ts'
 
 import { decodeBrc162 } from '@/app/lib/brc162'
-import { normalizeOverlayBaseUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
+import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
 const MAP_PREFIX = '1PuQa7K62MiKCtssSLKy1kh56WWU7MtUR5'
 const LOCK_SCRIPT_PARAM_PREFIX =
@@ -424,10 +424,10 @@ export type Llm21LookupQuery = {
 export async function fetchLlm21LookupPage(
   query: Llm21LookupQuery
 ): Promise<{ status: number; outputs: EnrichedOverlayOutput[]; raw: unknown }> {
-  const overlayUrl = process.env.OVERLAY_URL ?? 'http://localhost:8080'
+  const overlayUrl = getOneSatStackUrl()
   const service = process.env.OVERLAY_LOOKUP_SERVICE ?? 'ls_llm21_vzn'
 
-  const upstream = await fetch(`${normalizeOverlayBaseUrl(overlayUrl)}/lookup`, {
+  const upstream = await fetch(`${overlayUrl}/lookup`, {
     method: 'POST',
     headers: overlayUpstreamHeaders(overlayUrl, {
       'Content-Type': 'application/json',

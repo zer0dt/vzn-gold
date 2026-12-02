@@ -10,7 +10,6 @@ import NetworkStatsPanel from "./NetworkStatsPanel";
 import SidebarNavigation from "./SidebarNavigation";
 import HeaderActions from "./HeaderActions";
 import FloatingProfileButton from "./FloatingProfileButton";
-import MovableFabShell from "./MovableFabShell";
 import { VznGoldBarLogo } from "./VznGoldBarLogo";
 import { GoldDripOverlay, type GoldDripHandle } from "./GoldDripOverlay";
 
@@ -84,10 +83,10 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
         </div >
       </div >
 
-      {/* Mobile FAB — safe-area lift + small drag radius for thumb placement */}
-      < MovableFabShell >
+      {/* Mobile FAB — fixed bottom-right with safe-area lift */}
+      <div className="fixed right-6 z-[100] lg:hidden bottom-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
         <FloatingProfileButton />
-      </MovableFabShell >
+      </div>
 
       <GoldDripOverlay ref={goldDripRef} />
     </>

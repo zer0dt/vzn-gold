@@ -1019,7 +1019,27 @@ export async function handleConfirmLockAction(params: {
         throw new Error('No persisted like returned from overlay submit');
       }
 
-      void queryClient.invalidateQueries({ queryKey: ['lock-likes', post.txid] });
+      // Read back the freshly admitted lock-likes directly from 1sat-stack (bypassing CloudFront
+      // and Lambda's 5s snapshot) so the post updates immediately with real overlay state.
+      void fetch(
+        `/api/overlay/lock-likes?post=${encodeURIComponent(post.txid)}&refresh=1`,
+        { cache: 'no-store' },
+      )
+        .then(async (refreshRes) => {
+          if (!refreshRes.ok) throw new Error(`refresh failed (${refreshRes.status})`);
+          const body = (await refreshRes.json()) as {
+            likesByPost?: Record<string, unknown[]>;
+          };
+          const freshLikes = body.likesByPost?.[post.txid.toLowerCase()];
+          if (Array.isArray(freshLikes)) {
+            queryClient.setQueryData(['lock-likes', post.txid], freshLikes);
+          } else {
+            void queryClient.invalidateQueries({ queryKey: ['lock-likes', post.txid] });
+          }
+        })
+        .catch(() => {
+          void queryClient.invalidateQueries({ queryKey: ['lock-likes', post.txid] });
+        });
       keepFundingReservations = true;
       keepContractReservation = true;
       // Reservations are now held, so the re-warmed prefetch will skip the outpoints this mint

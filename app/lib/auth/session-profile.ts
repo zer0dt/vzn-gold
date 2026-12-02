@@ -80,6 +80,7 @@ export async function profileFromBapId(bapId: string): Promise<Profile | null> {
     username: fields?.name ?? null,
     avatar_url: fields?.avatar_url ?? null,
     cover_url: fields?.cover_url ?? null,
+    description: fields?.description ?? null,
     bap_id: indexed.idKey,
     owner_address: indexed.rootAddress ?? null,
     payment_address: null,

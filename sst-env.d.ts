@@ -6,11 +6,11 @@
 
 declare module "sst" {
   export interface Resource {
-    "FBXFUN": {
+    "vzn-gold": {
       "type": "sst.aws.Nextjs"
       "url": string
     }
-    "fbxfun-bucket": {
+    "vzn-gold-bucket": {
       "name": string
       "type": "sst.aws.Bucket"
     }

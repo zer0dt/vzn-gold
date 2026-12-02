@@ -96,7 +96,39 @@ async function decodeMint(origin: string, txid: string): Promise<OverlayLockLike
   }
 }
 
+async function fetchIndexedLockLikes(
+  origin: string,
+  postTxids?: string[]
+): Promise<OverlayLockLike[] | null> {
+  const stackUrl = getOneSatStackUrl()
+  const base = `${stackUrl}/1sat/bsv21/${encodeURIComponent(origin)}/lock-likes`
+  const url =
+    postTxids && postTxids.length > 0
+      ? `${base}?post=${encodeURIComponent(postTxids.join(','))}`
+      : base
+  const response = await fetch(url, {
+    headers: overlayUpstreamHeaders(stackUrl, { Accept: 'application/json' }),
+    cache: 'no-store',
+  })
+  if (response.status === 404 || response.status === 405) return null
+  if (!response.ok) {
+    throw new Error(`Overlay lock-likes lookup failed (${response.status})`)
+  }
+  const rows = (await response.json()) as unknown
+  if (!Array.isArray(rows)) return null
+  return rows as OverlayLockLike[]
+}
+
 async function buildSnapshot(origin: string): Promise<Snapshot> {
+  try {
+    const indexed = await fetchIndexedLockLikes(origin)
+    if (indexed !== null) {
+      return { at: Date.now(), likes: indexed }
+    }
+  } catch (error) {
+    console.warn('[lock-likes] indexed endpoint failed, falling back to BEEF walk', error)
+  }
+
   const tree = await loadMinterTree(origin)
   const txids = mintSpendTxidsFromTree(tree)
   const pending = txids.filter((txid) => !decodes.has(txid))
@@ -120,12 +152,14 @@ async function buildSnapshot(origin: string): Promise<Snapshot> {
 }
 
 /** Every lock-like mint the bsv21 overlay has for the token, newest decode cached forever. */
-export async function loadOverlayLockLikes(): Promise<OverlayLockLike[]> {
+export async function loadOverlayLockLikes(options?: { refresh?: boolean }): Promise<OverlayLockLike[]> {
   const origin = originId()
-  const current = globalStore.__vznLockLikeSnapshot
-  if (current && current.originId === origin) {
-    const snapshot = await current.promise.catch(() => null)
-    if (snapshot && Date.now() - snapshot.at < SNAPSHOT_TTL_MS) return snapshot.likes
+  if (!options?.refresh) {
+    const current = globalStore.__vznLockLikeSnapshot
+    if (current && current.originId === origin) {
+      const snapshot = await current.promise.catch(() => null)
+      if (snapshot && Date.now() - snapshot.at < SNAPSHOT_TTL_MS) return snapshot.likes
+    }
   }
   const promise = buildSnapshot(origin)
   globalStore.__vznLockLikeSnapshot = { originId: origin, promise }
@@ -168,10 +202,21 @@ export async function withLockers(likes: OverlayLockLike[]): Promise<OverlayLock
 }
 
 export async function loadLockLikesForPosts(
-  postTxids: string[]
+  postTxids: string[],
+  options?: { refresh?: boolean }
 ): Promise<Record<string, OverlayLockLikeWithLocker[]>> {
   const wanted = new Set(postTxids.map((txid) => txid.trim().toLowerCase()).filter(Boolean))
-  const likes = (await loadOverlayLockLikes()).filter((like) => wanted.has(like.post_txid))
+  let likes: OverlayLockLike[] | null = null
+  if (options?.refresh && wanted.size > 0) {
+    try {
+      likes = await fetchIndexedLockLikes(originId(), [...wanted])
+    } catch {
+      likes = null
+    }
+  }
+  if (likes === null) {
+    likes = (await loadOverlayLockLikes(options)).filter((like) => wanted.has(like.post_txid))
+  }
   const grouped: Record<string, OverlayLockLikeWithLocker[]> = {}
   for (const txid of wanted) grouped[txid] = []
   for (const like of await withLockers(likes)) grouped[like.post_txid].push(like)

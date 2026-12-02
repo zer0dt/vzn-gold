@@ -64,10 +64,17 @@ export async function GET(request: Request) {
             })
           : await fetchBapOverlayProfilePage({ bapId, offset, limit })
 
-    return NextResponse.json({
-      posts: page.data,
-      nextOffset: page.nextPage,
-    })
+    return NextResponse.json(
+      {
+        posts: page.data,
+        nextOffset: page.nextPage,
+      },
+      {
+        headers: {
+          'Cache-Control': 'public, s-maxage=5, stale-while-revalidate=30',
+        },
+      }
+    )
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     return NextResponse.json(

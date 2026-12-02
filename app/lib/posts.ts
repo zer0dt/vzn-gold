@@ -248,16 +248,15 @@ export function syncLikeAcrossPostCaches(
   queryClient.invalidateQueries({ queryKey: ['lock-likes', postTxid] })
 }
 
-export function timeCutoffMs(timePeriod: MainFeedTimePeriod): number {
-  const now = Date.now()
-  const filters: Record<MainFeedTimePeriod, number> = {
-    '24h': now - 24 * 60 * 60 * 1000,
-    week: now - 7 * 24 * 60 * 60 * 1000,
-    month: now - 30 * 24 * 60 * 60 * 1000,
-    year: now - 365 * 24 * 60 * 60 * 1000,
+export function timeWindowBlocks(timePeriod: MainFeedTimePeriod): number {
+  const windows: Record<MainFeedTimePeriod, number> = {
+    '100': 100,
+    '1k': 1_000,
+    '5k': 5_000,
+    '50k': 50_000,
     all: 0,
   }
-  return filters[timePeriod]
+  return windows[timePeriod]
 }
 
 export type { MainFeedType, MainFeedTimePeriod, ProfileFeedType }
