@@ -3,7 +3,9 @@
 import { useEffect, useState, useRef, useMemo, useCallback } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Loader2 } from "lucide-react"
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
+import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card"
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { useBlockHeightContext } from '@/app/contexts/BlockHeightContext'
 
@@ -36,11 +38,8 @@ type FeedProps = {
 
 const NEW_FEED_QUERY_KEY = feedQueryKeys.new()
 
-const feedTabsListClassName =
-  "isolate rounded-full border border-border/80 bg-card/95 p-1 shadow-sm backdrop-blur-md dark:border-border/70 dark:shadow-[0_2px_10px_rgba(0,0,0,0.4)]"
-
 const feedTabsTriggerClassName =
-  "relative rounded-full font-medium uppercase text-muted-foreground tracking-[0.12em] transition-[background-color,color,box-shadow] duration-200 ease-out hover:bg-primary/5 hover:text-foreground focus-visible:ring-amber-400/35 data-[state=active]:bg-primary/10 data-[state=active]:text-amber-700 data-[state=active]:shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.28)] dark:data-[state=active]:bg-primary/12 dark:data-[state=active]:text-amber-200"
+  "relative rounded-full font-semibold uppercase tracking-[0.12em] transition-colors duration-200 ease-out focus-visible:ring-amber-400/45 data-[state=active]:bg-transparent data-[state=active]:shadow-none"
 
 const getPostsQueryKey = (
   feedType: FeedType,
@@ -67,7 +66,8 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
   const initialTab: FeedType =
     ssrInitialTab ?? (searchParams?.get('tab') === 'top' ? 'top' : 'new')
   const [activeTab, setActiveTab] = useState<FeedType>(initialTab)
-  const [timePeriod, setTimePeriod] = useState<TimePeriod>("100")
+  const [timePeriod, setTimePeriod] = useState<TimePeriod>("1k")
+  const reduceMotion = useReducedMotion()
   const { blockHeight: contextBlockHeight } = useBlockHeightContext()
   const currentBlockHeight = contextBlockHeight || initialBlockHeight || 0
   const queryClient = useQueryClient()
@@ -467,54 +467,129 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
           <div className="flex flex-col items-center space-y-1">
             {/* Main Feed Tabs */}
             <Tabs value={activeTab} onValueChange={handleTabChange}>
-              <TabsList className={cn(feedTabsListClassName, "flex gap-1")}>
-                 <TabsTrigger
-                   value="new"
-                   onClick={handleNewTabClick}
-                   className={cn(
-                     feedTabsTriggerClassName,
-                     "px-4 py-1.5 text-xs",
-                     hasPendingNewPosts &&
-                       "bg-amber-400/15 text-amber-700 shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.35)] dark:text-amber-200"
-                   )}
-                 >
-                   {renderNewTabLabel()}
-                 </TabsTrigger>
-                 <TabsTrigger
-                   value="top"
-                   className={cn(feedTabsTriggerClassName, "px-4 py-1.5 text-xs")}
-                 >
-                   {isRefreshing && activeTab === 'top' ? (
-                     <Loader2 className="h-4 w-4 animate-spin" />
-                   ) : (
-                    "Top"
-                   )}
-                 </TabsTrigger>
-              </TabsList>
+              <LiquidGlassCard className="rounded-full p-1">
+                <TabsList className="flex h-auto gap-1 bg-transparent p-0">
+                  <TabsTrigger
+                    value="new"
+                    onClick={handleNewTabClick}
+                    className={cn(
+                      feedTabsTriggerClassName,
+                      "px-4 py-1.5 text-xs",
+                      activeTab === 'new'
+                        ? "text-amber-800 dark:text-amber-200"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {activeTab === 'new' && (
+                      <motion.span
+                        layoutId="home-feed-tab-mobile"
+                        aria-hidden
+                        transition={
+                          reduceMotion
+                            ? { duration: 0 }
+                            : { type: 'spring', stiffness: 420, damping: 32 }
+                        }
+                        className="pointer-events-none absolute inset-0"
+                      >
+                        <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active block h-full w-full rounded-full" />
+                      </motion.span>
+                    )}
+                    <span className="relative z-10">{renderNewTabLabel()}</span>
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="top"
+                    className={cn(
+                      feedTabsTriggerClassName,
+                      "px-4 py-1.5 text-xs",
+                      activeTab === 'top'
+                        ? "text-amber-800 dark:text-amber-200"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {activeTab === 'top' && (
+                      <motion.span
+                        layoutId="home-feed-tab-mobile"
+                        aria-hidden
+                        transition={
+                          reduceMotion
+                            ? { duration: 0 }
+                            : { type: 'spring', stiffness: 420, damping: 32 }
+                        }
+                        className="pointer-events-none absolute inset-0"
+                      >
+                        <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active block h-full w-full rounded-full" />
+                      </motion.span>
+                    )}
+                    <span className="relative z-10 flex items-center justify-center">
+                      {isRefreshing && activeTab === 'top' ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        "Top"
+                      )}
+                    </span>
+                  </TabsTrigger>
+                </TabsList>
+              </LiquidGlassCard>
             </Tabs>
             
             {/* Add Block Window Tabs for Top Feed on Mobile */}
-            {activeTab === "top" && (
-              <Tabs value={timePeriod} onValueChange={(value) => setTimePeriod(value as TimePeriod)}>
-                <TabsList className={cn(feedTabsListClassName, "mt-1 flex gap-0.5")}>
-                  {[
-                    { value: '100', label: '100' },
-                    { value: '1k', label: '1K' },
-                    { value: '5k', label: '5K' },
-                    { value: '50k', label: '50K' },
-                    { value: 'all', label: 'all' },
-                  ].map((tp) => (
-                    <TabsTrigger
-                      key={tp.value}
-                      value={tp.value}
-                      className={cn(feedTabsTriggerClassName, "px-2.5 py-1 text-[10px] tracking-[0.14em]")}
-                    >
-                      {tp.label}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </Tabs>
-            )}
+            <AnimatePresence initial={false}>
+              {activeTab === "top" && (
+                <motion.div
+                  key="mobile-top-periods"
+                  initial={reduceMotion ? false : { opacity: 0, y: -6, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+                  transition={
+                    reduceMotion
+                      ? { duration: 0 }
+                      : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+                  }
+                >
+                  <Tabs value={timePeriod} onValueChange={(value) => setTimePeriod(value as TimePeriod)}>
+                    <LiquidGlassCard className="mt-1 rounded-full p-1">
+                      <TabsList className="flex h-auto gap-0.5 bg-transparent p-0">
+                        {[
+                          { value: '100', label: '100' },
+                          { value: '1k', label: '1K' },
+                          { value: '5k', label: '5K' },
+                          { value: '50k', label: '50K' },
+                          { value: 'all', label: 'all' },
+                        ].map((tp) => (
+                          <TabsTrigger
+                            key={tp.value}
+                            value={tp.value}
+                            className={cn(
+                              feedTabsTriggerClassName,
+                              "px-2.5 py-1 text-[10px] tracking-[0.14em]",
+                              timePeriod === tp.value
+                                ? "text-amber-800 dark:text-amber-200"
+                                : "text-muted-foreground hover:text-foreground",
+                            )}
+                          >
+                            {timePeriod === tp.value && (
+                              <motion.span
+                                layoutId="home-top-period-mobile"
+                                aria-hidden
+                                transition={
+                                  reduceMotion
+                                    ? { duration: 0 }
+                                    : { type: 'spring', stiffness: 420, damping: 32 }
+                                }
+                                className="pointer-events-none absolute inset-0"
+                              >
+                                <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active block h-full w-full rounded-full" />
+                              </motion.span>
+                            )}
+                            <span className="relative z-10">{tp.label}</span>
+                          </TabsTrigger>
+                        ))}
+                      </TabsList>
+                    </LiquidGlassCard>
+                  </Tabs>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </div>
         </div>
@@ -527,53 +602,129 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
         <div className="flex flex-col px-3 pt-4 pb-3 sm:px-4 space-y-1.5 max-w-4xl mx-auto">
           {/* Main Feed Tabs */}
           <Tabs value={activeTab} onValueChange={handleTabChange}>
-             <TabsList className={cn(feedTabsListClassName, "mx-auto grid w-full max-w-[420px] grid-cols-2")}>
-               <TabsTrigger
-                 value="new"
-                 onClick={handleNewTabClick}
-                 className={cn(
-                   feedTabsTriggerClassName,
-                   "text-xs",
-                   hasPendingNewPosts &&
-                     "bg-amber-400/15 text-amber-700 shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.35)] dark:text-amber-200"
-                 )}
-               >
-                 {renderNewTabLabel()}
-               </TabsTrigger>
-               <TabsTrigger
-                 value="top"
-                 className={cn(feedTabsTriggerClassName, "text-xs")}
-               >
-                 {isRefreshing && activeTab === 'top' ? (
-                   <Loader2 className="h-4 w-4 animate-spin" />
-                 ) : (
-                  "Top"
-                 )}
-               </TabsTrigger>
-             </TabsList>
+             <LiquidGlassCard className="mx-auto w-full max-w-[420px] rounded-full p-1">
+               <TabsList className="grid h-auto w-full grid-cols-2 bg-transparent p-0">
+                 <TabsTrigger
+                   value="new"
+                   onClick={handleNewTabClick}
+                   className={cn(
+                     feedTabsTriggerClassName,
+                     "py-1.5 text-xs",
+                     activeTab === 'new'
+                       ? "text-amber-800 dark:text-amber-200"
+                       : "text-muted-foreground hover:text-foreground",
+                   )}
+                 >
+                   {activeTab === 'new' && (
+                     <motion.span
+                       layoutId="home-feed-tab-desktop"
+                       aria-hidden
+                       transition={
+                         reduceMotion
+                           ? { duration: 0 }
+                           : { type: 'spring', stiffness: 420, damping: 32 }
+                       }
+                       className="pointer-events-none absolute inset-0"
+                     >
+                       <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active block h-full w-full rounded-full" />
+                     </motion.span>
+                   )}
+                   <span className="relative z-10">{renderNewTabLabel()}</span>
+                 </TabsTrigger>
+                 <TabsTrigger
+                   value="top"
+                   className={cn(
+                     feedTabsTriggerClassName,
+                     "py-1.5 text-xs",
+                     activeTab === 'top'
+                       ? "text-amber-800 dark:text-amber-200"
+                       : "text-muted-foreground hover:text-foreground",
+                   )}
+                 >
+                   {activeTab === 'top' && (
+                     <motion.span
+                       layoutId="home-feed-tab-desktop"
+                       aria-hidden
+                       transition={
+                         reduceMotion
+                           ? { duration: 0 }
+                           : { type: 'spring', stiffness: 420, damping: 32 }
+                       }
+                       className="pointer-events-none absolute inset-0"
+                     >
+                       <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active block h-full w-full rounded-full" />
+                     </motion.span>
+                   )}
+                   <span className="relative z-10 flex items-center justify-center">
+                     {isRefreshing && activeTab === 'top' ? (
+                       <Loader2 className="h-4 w-4 animate-spin" />
+                     ) : (
+                       "Top"
+                     )}
+                   </span>
+                 </TabsTrigger>
+               </TabsList>
+             </LiquidGlassCard>
            </Tabs>
 
-           {activeTab === "top" && (
-              <Tabs value={timePeriod} onValueChange={(value) => setTimePeriod(value as TimePeriod)}>
-               <TabsList className={cn(feedTabsListClassName, "mx-auto grid w-full max-w-[420px] grid-cols-5")}>
-                  {[
-                    { value: '100', label: '100' },
-                    { value: '1k', label: '1K' },
-                    { value: '5k', label: '5K' },
-                    { value: '50k', label: '50K' },
-                    { value: 'all', label: 'all' },
-                  ].map((tp) => (
-                    <TabsTrigger
-                      key={tp.value}
-                      value={tp.value}
-                      className={cn(feedTabsTriggerClassName, "text-[11px] tracking-[0.14em]")}
-                    >
-                      {tp.label}
-                    </TabsTrigger>
-                  ))}
-               </TabsList>
-             </Tabs>
-           )}
+           <AnimatePresence initial={false}>
+             {activeTab === "top" && (
+               <motion.div
+                 key="desktop-top-periods"
+                 initial={reduceMotion ? false : { opacity: 0, height: 0, y: -4 }}
+                 animate={{ opacity: 1, height: 'auto', y: 0 }}
+                 exit={reduceMotion ? { opacity: 0, height: 0 } : { opacity: 0, height: 0, y: -4 }}
+                 transition={
+                   reduceMotion
+                     ? { duration: 0 }
+                     : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+                 }
+                 className="overflow-hidden"
+               >
+                 <Tabs value={timePeriod} onValueChange={(value) => setTimePeriod(value as TimePeriod)}>
+                   <LiquidGlassCard className="mx-auto w-full max-w-[420px] rounded-full p-1">
+                     <TabsList className="grid h-auto w-full grid-cols-5 bg-transparent p-0">
+                        {[
+                          { value: '100', label: '100' },
+                          { value: '1k', label: '1K' },
+                          { value: '5k', label: '5K' },
+                          { value: '50k', label: '50K' },
+                          { value: 'all', label: 'all' },
+                        ].map((tp) => (
+                          <TabsTrigger
+                            key={tp.value}
+                            value={tp.value}
+                            className={cn(
+                              feedTabsTriggerClassName,
+                              "py-1.5 text-[11px] tracking-[0.14em]",
+                              timePeriod === tp.value
+                                ? "text-amber-800 dark:text-amber-200"
+                                : "text-muted-foreground hover:text-foreground",
+                            )}
+                          >
+                            {timePeriod === tp.value && (
+                              <motion.span
+                                layoutId="home-top-period-desktop"
+                                aria-hidden
+                                transition={
+                                  reduceMotion
+                                    ? { duration: 0 }
+                                    : { type: 'spring', stiffness: 420, damping: 32 }
+                                }
+                                className="pointer-events-none absolute inset-0"
+                              >
+                                <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active block h-full w-full rounded-full" />
+                              </motion.span>
+                            )}
+                            <span className="relative z-10">{tp.label}</span>
+                          </TabsTrigger>
+                        ))}
+                     </TabsList>
+                   </LiquidGlassCard>
+                 </Tabs>
+               </motion.div>
+             )}
+           </AnimatePresence>
         </div>
       </div>
 
@@ -582,61 +733,86 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        className={`relative z-30 h-dvh overflow-y-scroll pb-16 lg:h-auto lg:min-h-0 lg:flex-1 lg:pb-8 ${
+        className={`relative z-30 h-dvh overflow-y-scroll overflow-x-clip pb-16 lg:h-auto lg:min-h-0 lg:flex-1 lg:pb-8 transition-[padding-top] duration-200 ${
           activeTab === "top" ? "pt-24" : "pt-14"
         } lg:pt-0 mb-0 scrollbar-hide`}
       >
-        {showLoadingSkeleton ? (
-          <div className="bg-card divide-y divide-border lg:rounded-2xl lg:border lg:border-border/80 dark:lg:border-border/70 lg:shadow-sm dark:lg:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85)] overflow-hidden">
-            {Array.from({ length: 9 }).map((_, i) => (
-              <PostSkeleton key={`skel-${i}`} delayMs={i * 100} />
-            ))}
-          </div>
-        ) : (
-          <>
-            {posts?.length > 0 && (
-              <div className="bg-card divide-y divide-border lg:rounded-2xl lg:border lg:border-border/80 dark:lg:border-border/70 lg:shadow-sm dark:lg:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85)] overflow-hidden">
-                {posts.map((post: HydratedPost) => (
-                  <FeedPost
-                    key={post.txid}
-                    post={post}
-                    blockHeight={currentBlockHeight}
-                    showDivider={false}
-                  />
-                ))}
-              </div>
-            )}
-
-            {/* Observer Target and Loaders */}
-            <div ref={observerTarget} className="h-2 lg:h-6" />
-
-            {isFetchingNextPage && (
-              <div className="py-4 flex justify-center">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              </div>
-            )}
-
-
-             {isFetching && !isFetchingNextPage && !showLoadingSkeleton && posts?.length > 0 && (
-                 <div className="py-4 flex justify-center">
-                     <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-                 </div>
-              )}
-
-             {!isLoading && !isFetching && !posts?.length && (
-                <div className="mx-4 lg:mx-0 flex flex-col items-center justify-center py-10 rounded-2xl border border-border/80 dark:border-border/70 bg-card shadow-sm dark:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85)] text-center">
-                   <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
-                     {activeTab === 'new' && newPostsCount > 0
-                       ? "Tap New to show new posts"
-                       : activeTab === 'top'
-                        ? `No satoshis locked to posts ${timePeriodTextMap[timePeriod]}`
-                        : "No posts found for this feed"
-                     }
-                   </div>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={activeTab === 'top' ? `top-${timePeriod}` : 'new'}
+            initial={
+              reduceMotion
+                ? false
+                : { opacity: 0, x: activeTab === 'top' ? 14 : -14 }
+            }
+            animate={{ opacity: 1, x: 0 }}
+            exit={
+              reduceMotion
+                ? { opacity: 0 }
+                : { opacity: 0, x: activeTab === 'top' ? -10 : 10 }
+            }
+            transition={
+              reduceMotion
+                ? { duration: 0 }
+                : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+            }
+          >
+            {showLoadingSkeleton ? (
+              <LiquidGlassCard interactive={false} className="rounded-none lg:rounded-3xl">
+                <div className="divide-y divide-foreground/10 dark:divide-white/10">
+                  {Array.from({ length: 9 }).map((_, i) => (
+                    <PostSkeleton key={`skel-${i}`} delayMs={i * 100} />
+                  ))}
                 </div>
-             )}
-           </>
-         )}
+              </LiquidGlassCard>
+            ) : (
+              <>
+                {posts?.length > 0 && (
+                  <LiquidGlassCard interactive={false} className="rounded-none lg:rounded-3xl">
+                    <div className="divide-y divide-foreground/10 dark:divide-white/10">
+                      {posts.map((post: HydratedPost) => (
+                        <FeedPost
+                          key={post.txid}
+                          post={post}
+                          blockHeight={currentBlockHeight}
+                          showDivider={false}
+                        />
+                      ))}
+                    </div>
+                  </LiquidGlassCard>
+                )}
+
+                {!isLoading && !isFetching && !posts?.length && (
+                  <LiquidGlassCard interactive={false} className="mx-4 lg:mx-0 rounded-3xl py-10 text-center">
+                     <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
+                       {activeTab === 'new' && newPostsCount > 0
+                         ? "Tap New to show new posts"
+                         : activeTab === 'top'
+                          ? `No satoshis locked to posts ${timePeriodTextMap[timePeriod]}`
+                          : "No posts found for this feed"
+                       }
+                     </div>
+                  </LiquidGlassCard>
+                )}
+              </>
+            )}
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Observer Target and Loaders (kept mounted outside AnimatePresence so IntersectionObserver stays attached) */}
+        <div ref={observerTarget} className="h-2 lg:h-6" />
+
+        {isFetchingNextPage && (
+          <div className="py-4 flex justify-center">
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          </div>
+        )}
+
+        {isFetching && !isFetchingNextPage && !showLoadingSkeleton && posts?.length > 0 && (
+          <div className="py-4 flex justify-center">
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          </div>
+        )}
       </div>
       
     </div>

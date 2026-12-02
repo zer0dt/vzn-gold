@@ -14,7 +14,7 @@ import { VznGoldBarLogo } from "./VznGoldBarLogo";
 import { GoldDripOverlay, type GoldDripHandle } from "./GoldDripOverlay";
 
 // Routes that render edge-to-edge without the app chrome (sidebars / FAB).
-const STANDALONE_ROUTE_PREFIXES = ['/landing', '/tree'];
+const STANDALONE_ROUTE_PREFIXES = ['/tree'];
 
 const SharedLayout = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname();

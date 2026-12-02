@@ -1,15 +1,16 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "app/**/*.{ts,tsx}",
-    "open-next.config.ts",
-    "utils/**/*.{ts,tsx}"
+    "app/**/{page,layout,loading,error,not-found,route,template,default}.{ts,tsx}",
+    "app/lib/{scrypt-ts-facade,scrypt-ord-facade,empty-node-module}.ts",
+    "app/**/*.test.ts",
+    "open-next.config.ts"
   ],
   "project": [
     "app/**/*.{ts,tsx}",
     "src/**/*.{ts,tsx}",
     "types/**/*.ts",
-    "utils/**/*.{ts,tsx}",
+    "scripts/**/*.{ts,mjs,js}",
     "*.ts",
     "*.mjs"
   ],
@@ -19,14 +20,6 @@
     "unlisted"
   ],
   "ignoreDependencies": [
-    "eslint",
-    "eslint-config-next",
-    "@babel/core",
-    "@babel/plugin-proposal-class-properties",
-    "@babel/plugin-proposal-decorators",
-    "@babel/plugin-transform-private-methods",
-    "@babel/plugin-transform-private-property-in-object",
-    "@babel/runtime",
-    "babel-loader"
+    "path-browserify"
   ]
 }

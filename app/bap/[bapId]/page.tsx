@@ -2,8 +2,10 @@ import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { HydrationBoundary, QueryClient, dehydrate } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
+import { ArrowLeft, Loader2 } from 'lucide-react'
 
+import BackButton from '@/app/components/BackButton'
+import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
 import { UserProfileClient } from '@/app/components/UserProfileClient'
 import { getCachedBlockHeight } from '@/app/lib/block-height'
 import type { ProfileFeedPage } from '@/app/lib/posts'
@@ -100,14 +102,28 @@ export default function BapProfilePage({
   params: Promise<{ bapId: string }>
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-primary/70" />
-        </div>
-      }
-    >
-      <BapProfileContent params={params} />
-    </Suspense>
+    <div className="w-full max-w-2xl lg:mt-8 mt-8 mx-auto px-4 pb-8">
+      {/* Header with Back Button */}
+      <div className="flex items-center gap-3 mb-6">
+        <BackButton>
+          <ArrowLeft className="h-5 w-5" />
+        </BackButton>
+      </div>
+
+      <Suspense
+        fallback={
+          <LiquidGlassCard interactive={false} className="rounded-3xl p-12">
+            <div className="flex flex-col items-center justify-center min-h-[220px] gap-3">
+              <Loader2 className="h-8 w-8 animate-spin text-amber-500 dark:text-amber-400" />
+              <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
+                Loading profile…
+              </p>
+            </div>
+          </LiquidGlassCard>
+        }
+      >
+        <BapProfileContent params={params} />
+      </Suspense>
+    </div>
   )
 }

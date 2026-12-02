@@ -64,16 +64,6 @@ interface WalletState {
   isRestoringBrc100: boolean;
   isFetchingProfile: boolean; // Loading state for fetching profile addresses
   isUpdatingProfile: boolean; // Loading state for updating profile addresses
-  isCreatingListing: boolean;
-}
-
-// Define the Utxo type expected by js-1sat-ord if not already accessible
-// This should match the Utxo type from 'js-1sat-ord'
-interface AdaptedUtxo {
-  txid: string;
-  vout: number;
-  satoshis: number;
-  script: string; // Script hex
 }
 
 interface WalletActions {
@@ -90,26 +80,6 @@ interface WalletActions {
   copyToClipboard: (text: string) => Promise<void>;
   calculateUSDValue: (sats: number) => string;
   fetchProfileAddresses: () => Promise<void>; // Function to explicitly fetch profile addresses
-  unlinkProfileWallet: () => Promise<boolean>; // New action to unlink wallet from profile
-  signAndFundTx: (rawtx: string) => Promise<string>; // New action for funding/signing
-  getUtxosForOrdinalCreation: (estimatedAmountInSats: number) => Promise<AdaptedUtxo[]>; // New action
-  createTokenListing: (
-    tokenUtxos: Array<{ txid: string; vout: number; amt: string; script: string }>,
-    pricePerToken: number,
-    tokensToList: number,
-    tokenId: string,
-    decimals?: number
-  ) => Promise<{ success: boolean; txid?: string }>; // Create BSV21 token listing
-  purchaseTokenListing: (
-    listing: { txid: string; vout: number; amt: string; script: string; price: string; payout: string },
-    tokenId: string
-  ) => Promise<{ success: boolean; txid?: string }>; // Purchase BSV21 token listing
-  cancelTokenListing: (
-    listing: { txid: string; vout: number; script: string; amt: string },
-    tokenId: string
-  ) => Promise<{ success: boolean; txid?: string }>; // Cancel BSV21 token listing
-  isPurchasingToken: boolean; // Loading state for token purchase
-  isCancellingTokenListing: boolean; // Loading state for token listing cancellation
   connectBrc100: () => Promise<{ success: boolean; error?: string }>;
   disconnectBrc100: () => Promise<void>;
 }
@@ -332,54 +302,6 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     } finally {
       setIsFetchingProfile(false);
     }
-  }, [toast]);
-
-  // --- Unlink wallet from profile ---
-  const unlinkProfileWallet = useCallback(async (): Promise<boolean> => {
-      console.log('Unlinking wallet from profile via API...');
-      setIsUpdatingProfile(true); // Reuse updating state
-      try {
-          const response = await fetch('/api/profiles/me', {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                  owner_address: null,
-                  payment_address: null,
-              }),
-          });
-
-          if (!response.ok) {
-              const errorData = await response.json().catch(() => ({}));
-              throw new Error(errorData.error || `Failed to unlink profile: ${response.statusText}`);
-          }
-
-          // Update local state to reflect unlinking
-          setProfileOwnerAddress(null);
-          setProfilePaymentAddress(null);
-
-          // Also clear the locally active wallet state
-          console.log(' -> Clearing locally active wallet state after unlinking.');
-          clearBrc100Session({ clearPreference: true });
-          setWalletModeState(null);
-          setIsWalletInitialized(false);
-          setWalletAddress('');
-          setOwnerAddress('');
-          setWalletBalance(0); // Reset balance too
-
-          return true;
-
-      } catch (error) {
-          console.error('Error unlinking profile wallet:', error);
-          toast({
-              variant: "destructive",
-              title: "Unlink Failed",
-              description: `Could not unlink wallet: ${(error as Error).message}`,
-              duration: 2000,
-          });
-          return false;
-      } finally {
-          setIsUpdatingProfile(false);
-      }
   }, [toast]);
 
   const applyBrc100Connection = useCallback(
@@ -739,107 +661,6 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     isWalletInitialized,
   ]);
 
-  const signAndFundTx = useCallback(async (_rawtx: string): Promise<string> => {
-    toast({
-      variant: 'destructive',
-      description: 'Local WIF funding is removed. Use a connected BRC-100 wallet.',
-      duration: 2500,
-    });
-    throw new Error('signAndFundTx is not available with BRC-100');
-  }, [toast]);
-
-  // --- New Function: Get UTXOs for Ordinal Creation ---
-  const getUtxosForOrdinalCreation = useCallback(async (estimatedAmountInSats: number): Promise<AdaptedUtxo[]> => {
-    if (!isWalletInitialized || !walletAddress) {
-      toast({ variant: 'destructive', description: 'Wallet not initialized or address missing.', duration: 2000 });
-      throw new Error('Wallet not initialized or address missing.');
-    }
-
-    console.log(`getUtxosForOrdinalCreation: Fetching UTXOs for approx ${estimatedAmountInSats} sats for address ${walletAddress}`);
-
-    try {
-      const { getPaymentUTXOs } = await loadWalletPayment();
-      const paymentUtxos = await getPaymentUTXOs(walletAddress, estimatedAmountInSats);
-
-      if (!paymentUtxos || paymentUtxos.length === 0) {
-        throw new Error(`No UTXOs found for the estimated amount of ${estimatedAmountInSats} sats.`);
-      }
-
-      console.log(`getUtxosForOrdinalCreation: Received ${paymentUtxos.length} UTXO(s).`);
-
-      const adaptedUtxos: AdaptedUtxo[] = paymentUtxos.map((utxo: any) => {
-        const scriptHex = typeof utxo.script === 'string' ? utxo.script : utxo.script?.toHex?.();
-        if (!scriptHex && utxo.script) {
-          console.warn('UTXO script cannot be converted to hex:', utxo);
-          throw new Error(
-            `UTXO (txid: ${utxo.txId || utxo.txid}, vout: ${utxo.outputIndex !== undefined ? utxo.outputIndex : utxo.vout}) has an invalid script format.`
-          );
-        }
-        return {
-          txid: utxo.txId || utxo.txid, // Adapt to potential naming differences (txId vs txid)
-          vout: utxo.outputIndex !== undefined ? utxo.outputIndex : utxo.vout, // outputIndex vs vout
-          satoshis: utxo.satoshis,
-          script: scriptHex || '', // Provide empty string if script was null/undefined initially
-        };
-      });
-
-      console.log(`getUtxosForOrdinalCreation: Adapted ${adaptedUtxos.length} UTXO(s) for js-1sat-ord.`);
-      return adaptedUtxos;
-
-    } catch (error) {
-      console.error("Error in getUtxosForOrdinalCreation:", error);
-      toast({
-        variant: "destructive",
-        title: "UTXO Fetching Error",
-        description: `Failed to get UTXOs for ordinal creation: ${(error as Error).message}`,
-        duration: 2000
-      });
-      throw error; // Re-throw the error
-    }
-  }, [isWalletInitialized, walletAddress, toast]);
-
-  const createTokenListing = useCallback(async (
-    _tokenUtxos: Array<{ txid: string; vout: number; amt: string; script: string }>,
-    _pricePerToken: number,
-    _tokensToList: number,
-    _tokenId: string,
-    _decimals: number = 0
-  ): Promise<{ success: boolean; txid?: string }> => {
-    toast({
-      variant: 'destructive',
-      title: 'Not available',
-      description: 'Token listings require BRC-100 trade support that is not wired yet.',
-      duration: 3000,
-    });
-    return { success: false };
-  }, [toast]);
-
-  const purchaseTokenListing = useCallback(async (
-    _listing: { txid: string; vout: number; amt: string; script: string; price: string; payout: string },
-    _tokenId: string
-  ): Promise<{ success: boolean; txid?: string }> => {
-    toast({
-      variant: 'destructive',
-      title: 'Not available',
-      description: 'Token purchases require BRC-100 trade support that is not wired yet.',
-      duration: 3000,
-    });
-    return { success: false };
-  }, [toast]);
-
-  const cancelTokenListing = useCallback(async (
-    _listing: { txid: string; vout: number; script: string; amt: string },
-    _tokenId: string
-  ): Promise<{ success: boolean; txid?: string }> => {
-    toast({
-      variant: 'destructive',
-      title: 'Not available',
-      description: 'Token listing cancellation requires BRC-100 trade support that is not wired yet.',
-      duration: 3000,
-    });
-    return { success: false };
-  }, [toast]);
-
   const contextValue: WalletContextProps = {
     // State
     isWalletInitialized,
@@ -863,7 +684,6 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     isRestoringBrc100,
     isFetchingProfile,
     isUpdatingProfile,
-    isCreatingListing: false,
     // Actions
     logout,
     fetchBalance,
@@ -874,14 +694,6 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     copyToClipboard,
     calculateUSDValue,
     fetchProfileAddresses, // Expose fetch
-    unlinkProfileWallet, // Expose unlink action
-    signAndFundTx, // Expose the new function
-    getUtxosForOrdinalCreation, // Add the new function here
-    createTokenListing, // Add BSV21 token listing function
-    purchaseTokenListing, // Add BSV21 token purchase function
-    cancelTokenListing, // Add BSV21 token listing cancellation function
-    isPurchasingToken: false,
-    isCancellingTokenListing: false,
     connectBrc100,
     disconnectBrc100,
   };

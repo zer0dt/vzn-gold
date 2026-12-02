@@ -67,7 +67,7 @@ export default function FloatingProfileButton() {
     setIsMenuOpen(false);
     await logout();
 
-    if (pathname === '/profile' || pathname === '/wallet' || pathname === '/basket') {
+    if (pathname === '/profile' || pathname === '/basket') {
       router.push('/');
     }
   };
@@ -116,6 +116,21 @@ export default function FloatingProfileButton() {
     }
   }
 
+  const ownProfileHref = user ? profilePath({ bap_id: user.bapId }) : null;
+  const isFeedActive = pathname === '/';
+  const isProfileActive =
+    pathname === '/profile' ||
+    Boolean(ownProfileHref && pathname === ownProfileHref);
+  const isBasketActive = pathname === '/basket';
+  const isLeaderboardActive = pathname === '/leaderboard';
+
+  const navItemClass = (active: boolean) =>
+    `rounded-full px-3 py-2 cursor-pointer transition-all duration-200 ${
+      active
+        ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active font-semibold text-foreground focus:text-foreground'
+        : 'text-foreground/85 hover:bg-white/40 hover:text-foreground focus:bg-white/40 focus:text-foreground dark:hover:bg-white/10 dark:focus:bg-white/10'
+    }`;
+
   return (
     <>
       {!isAnyAuthModalOpen && (
@@ -128,25 +143,28 @@ export default function FloatingProfileButton() {
               ref={triggerRef}
               variant="ghost"
               size="icon"
-              className="h-14 w-14 rounded-full border border-amber-400/40 bg-background/70 backdrop-blur shadow-[0_0_0_1px_rgba(245,158,11,0.15),0_14px_30px_-12px_rgba(245,158,11,0.45)] hover:border-amber-400/70 hover:shadow-[0_0_0_1px_rgba(245,158,11,0.3),0_18px_40px_-12px_rgba(245,158,11,0.65)] focus:outline-none focus-visible:outline-none focus-visible:ring-0 transition-all z-[100] relative"
+              className="relative z-[100] h-14 w-14 rounded-full p-0 hover:bg-transparent focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 transition-transform active:scale-95"
+              aria-label="Open navigation menu"
             >
-              <Avatar
-                className="h-full w-full ring-1 ring-border/60 bg-muted"
-              >
-                {profileAvatarUrl ? (
-                  <AvatarImage src={profileAvatarUrl} alt="Profile Avatar" />
-                ) : (
-                  <>
-                    <AvatarImage src="/default-avy.png" alt="Default Avatar" className="transition-opacity duration-200 dark:opacity-0" />
-                    <AvatarImage src="/default-avy.png" alt="Default Avatar" className="absolute inset-0 transition-opacity duration-200 opacity-0 dark:opacity-100" />
-                  </>
-                )}
-                <AvatarFallback className="bg-gray-200 dark:bg-gray-700 animate-pulse" />
-              </Avatar>
+              <span className="vzn-liquid-glass-btn flex h-full w-full items-center justify-center rounded-full p-[3px]">
+                <Avatar
+                  className="h-full w-full ring-1 ring-white/60 dark:ring-white/15 bg-muted"
+                >
+                  {profileAvatarUrl ? (
+                    <AvatarImage src={profileAvatarUrl} alt="Profile Avatar" />
+                  ) : (
+                    <>
+                      <AvatarImage src="/default-avy.png" alt="Default Avatar" className="transition-opacity duration-200 dark:opacity-0" />
+                      <AvatarImage src="/default-avy.png" alt="Default Avatar" className="absolute inset-0 transition-opacity duration-200 opacity-0 dark:opacity-100" />
+                    </>
+                  )}
+                  <AvatarFallback className="bg-gray-200 dark:bg-gray-700 animate-pulse" />
+                </Avatar>
+              </span>
               {/* Notification Badge */}
               {badgeColor && (
                 <span
-                  className={`absolute -top-1 -right-1 h-4 w-4 rounded-full border-2 border-background ${badgeColor === 'red' ? 'bg-red-500 shadow-[0_0_10px_2px_rgba(239,68,68,0.5)]' : 'bg-emerald-500 shadow-[0_0_10px_2px_rgba(16,185,129,0.5)]'} ${badgeColor === 'green' ? 'animate-pulse' : ''}`}
+                  className={`pointer-events-none absolute -top-0.5 -right-0.5 z-10 h-4 w-4 rounded-full border-2 border-background ${badgeColor === 'red' ? 'bg-red-500 shadow-[0_0_10px_2px_rgba(239,68,68,0.5)]' : 'bg-emerald-500 shadow-[0_0_10px_2px_rgba(16,185,129,0.5)]'} ${badgeColor === 'green' ? 'animate-pulse' : ''}`}
                   title={
                     !user ? 'Please log in' :
                     badgeColor === 'red' ? 'Basket needs attention' :
@@ -157,31 +175,21 @@ export default function FloatingProfileButton() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
+            liquidGlass
             align="end"
             side="top"
-            className="w-48 mb-2 rounded-2xl border border-border/60 bg-background/95 backdrop-blur-xl shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)]"
-            collisionPadding={20}
-            style={{ zIndex: 55 }}
+            className="w-56 mb-2 p-2.5 max-h-[calc(var(--radix-dropdown-menu-content-available-height)-8px)] overflow-y-auto"
+            collisionPadding={16}
+            style={{ zIndex: 105 }}
             sideOffset={10}
             onCloseAutoFocus={(e) => e.preventDefault()}
-            forceMount
           >
-            <div className="px-2 -my-2 flex justify-center items-center">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMenuOpen(false);
-                  router.push('/landing');
-                }}
-                className="my-4 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                aria-label="Go to landing page"
-              >
-                <VznGoldBarLogo className="h-8 w-auto" />
-              </button>
+            <div className="flex justify-center items-center py-2">
+              <VznGoldBarLogo className="h-11 w-auto" />
             </div>
-            <div className="mx-2 border-t border-border/60" />
-            <div className="px-3 py-2">
-              <div className="space-y-2 pb-2">
+
+            <div className="vzn-liquid-glass-inset my-1.5 rounded-2xl px-3 py-2.5">
+              <div className="space-y-1.5 pb-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500/70 shadow-[0_0_8px_rgba(16,185,129,0.45)] animate-pulse" />
@@ -209,7 +217,7 @@ export default function FloatingProfileButton() {
                   )}
                 </div>
               </div>
-              <div className="border-t border-border/60 pb-2" />
+              <div className="border-t border-foreground/10 dark:border-white/10 pb-2" />
               {isNetworkStatsLoading || networkStats === null ? (
                 <div className="flex h-10 items-center justify-center">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-500/80" />
@@ -225,7 +233,7 @@ export default function FloatingProfileButton() {
                       {networkStats.mintedPercentage.toFixed(2)}%
                     </span>
                   </div>
-                  <div className="mt-1.5 h-1 overflow-hidden rounded-full border border-border/60 bg-background/60 backdrop-blur">
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-foreground/10 dark:bg-white/10">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_10px_-2px_rgba(245,158,11,0.7)] transition-[width] duration-500"
                       style={{ width: `${Math.min(networkStats.mintedPercentage, 100)}%` }}
@@ -241,116 +249,102 @@ export default function FloatingProfileButton() {
                 </>
               )}
             </div>
-            <div className="mx-2 border-t border-border/60" />
-            <DropdownMenuItem
-              onClick={() => router.push('/')}
-              className="rounded-lg py-2 group hover:bg-amber-400/10 hover:text-amber-600 focus:bg-amber-400/10 focus:text-amber-600 dark:hover:text-amber-300 dark:focus:text-amber-300 transition-colors"
-            >
-               <Newspaper className="mr-2 h-4 w-4" />
-               <span className="text-sm font-sans">Feed</span>
-            </DropdownMenuItem>
 
-            {user && (
+            <div className="mt-2 space-y-1">
               <DropdownMenuItem
-                onClick={() =>
-                  router.push(profilePath({ bap_id: user.bapId }) ?? '/profile')
-                }
-                className="rounded-lg py-2 group hover:bg-amber-400/10 hover:text-amber-600 focus:bg-amber-400/10 focus:text-amber-600 dark:hover:text-amber-300 dark:focus:text-amber-300 transition-colors"
+                onClick={() => router.push('/')}
+                className={navItemClass(isFeedActive)}
               >
-                <Camera className="mr-2 h-4 w-4" />
-                <span className="text-sm font-sans">Profile</span>
+                <Newspaper className={`mr-1 h-4 w-4 ${isFeedActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
+                <span className="text-sm font-sans">Feed</span>
               </DropdownMenuItem>
-            )}
 
-            {user && (
+              {user && (
+                <DropdownMenuItem
+                  onClick={() =>
+                    router.push(ownProfileHref ?? '/profile')
+                  }
+                  className={navItemClass(isProfileActive)}
+                >
+                  <Camera className={`mr-1 h-4 w-4 ${isProfileActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
+                  <span className="text-sm font-sans">Profile</span>
+                </DropdownMenuItem>
+              )}
+
+              {user && (
+                <DropdownMenuItem
+                  onClick={() => router.push('/basket')}
+                  className={`${navItemClass(isBasketActive)} flex items-center`}
+                >
+                  {/* Icon Wrapper for Badge Positioning */}
+                  <span className="relative mr-1">
+                    {isFetchingProfile ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <>
+                        <Wallet className={`h-4 w-4 ${isBasketActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
+                        {/* Notification Badge */}
+                        {badgeColor && (
+                          <span
+                            className={`absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full border border-background ${badgeColor === 'red' ? 'bg-red-500' : 'bg-emerald-500'}`}
+                            title={
+                              !user ? 'Please log in' :
+                              badgeColor === 'red' ? 'Basket needs attention' :
+                              'Basket connected'
+                            }
+                          />
+                        )}
+                      </>
+                    )}
+                  </span>
+                  <span className="text-sm font-sans">Basket</span>
+                </DropdownMenuItem>
+              )}
+
               <DropdownMenuItem
-                 onClick={() => router.push('/basket')}
-                 className="rounded-lg py-2 group hover:bg-amber-400/10 hover:text-amber-600 focus:bg-amber-400/10 focus:text-amber-600 dark:hover:text-amber-300 dark:focus:text-amber-300 transition-colors flex items-center"
+                onClick={() => router.push('/leaderboard')}
+                className={navItemClass(isLeaderboardActive)}
               >
-                {/* Icon Wrapper for Badge Positioning */}
-                <span className="relative mr-2">
-                  {isFetchingProfile ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <>
-                      <Wallet className="h-4 w-4" />
-                      {/* Notification Badge */}
-                      {badgeColor && (
-                        <span
-                          className={`absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full border border-background ${badgeColor === 'red' ? 'bg-red-500' : 'bg-emerald-500'}`}
-                          title={
-                            !user ? 'Please log in' :
-                            badgeColor === 'red' ? 'Basket needs attention' :
-                            'Basket connected'
-                          }
-                        />
-                      )}
-                    </>
-                  )}
-                </span>
-                 <span className="text-sm font-sans">Basket</span>
-               </DropdownMenuItem>
-            )}
-
-            <DropdownMenuItem
-              onClick={() => router.push('/leaderboard')}
-              className="rounded-lg py-2 group hover:bg-amber-400/10 hover:text-amber-600 focus:bg-amber-400/10 focus:text-amber-600 dark:hover:text-amber-300 dark:focus:text-amber-300 transition-colors"
-            >
-              <Trophy className="mr-2 h-4 w-4" />
-              <span className="text-sm font-sans">Leaderboard</span>
-            </DropdownMenuItem>
-
-            <DropdownMenuSeparator className="bg-border/60" />
-
-            <DropdownMenuItem
-              className="rounded-lg py-2 group hover:bg-amber-400/10 hover:text-amber-600 focus:bg-amber-400/10 focus:text-amber-600 dark:hover:text-amber-300 dark:focus:text-amber-300 flex items-center gap-2 cursor-pointer transition-colors"
-              onSelect={(event) => {
-                event.preventDefault();
-                modeToggleRef.current?.click();
-              }}
-            >
-              <div className="mr-2 flex h-4 w-4 items-center justify-center">
-                 <ModeToggle ref={modeToggleRef} variant="ghost" />
-              </div>
-              <span className="text-sm font-sans">Toggle</span>
-            </DropdownMenuItem>
-
-            {user && (
-              <DropdownMenuItem
-                className="rounded-lg py-2 group hover:bg-amber-400/10 hover:text-amber-600 focus:bg-amber-400/10 focus:text-amber-600 dark:hover:text-amber-300 dark:focus:text-amber-300 transition-colors"
-                onClick={handleLogout}
-              >
-                <LogOut className="mr-2 h-4 w-4" />
-                <span className="text-sm font-sans">Logout</span>
+                <Trophy className={`mr-1 h-4 w-4 ${isLeaderboardActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
+                <span className="text-sm font-sans">Leaderboard</span>
               </DropdownMenuItem>
-            )}
+            </div>
 
-            <div className="px-3 py-1.5 text-center text-[11px] text-muted-foreground/70">
-              <Link
-                href="/terms"
-                className="hover:text-foreground/90 transition-colors"
-                onClick={() => setIsMenuOpen(false)}
+            <DropdownMenuSeparator className="my-2 bg-foreground/10 dark:bg-white/10" />
+
+            <div className="space-y-1">
+              <DropdownMenuItem
+                className={navItemClass(false)}
+                onSelect={(event) => {
+                  event.preventDefault();
+                  modeToggleRef.current?.click();
+                }}
               >
-                Terms
-              </Link>
-              <span className="px-1.5">·</span>
-              <Link
-                href="/privacy"
-                className="hover:text-foreground/90 transition-colors"
-                onClick={() => setIsMenuOpen(false)}
-              >
-                Privacy
-              </Link>
+                <div className="mr-1 flex h-4 w-4 items-center justify-center">
+                  <ModeToggle ref={modeToggleRef} variant="ghost" />
+                </div>
+                <span className="text-sm font-sans">Theme</span>
+              </DropdownMenuItem>
+
+              {user && (
+                <DropdownMenuItem
+                  className={navItemClass(false)}
+                  onClick={handleLogout}
+                >
+                  <LogOut className="mr-1 h-4 w-4" />
+                  <span className="text-sm font-sans">Logout</span>
+                </DropdownMenuItem>
+              )}
             </div>
 
             <DropdownMenuItem
-              className="py-2 focus:bg-transparent flex justify-center items-center"
+              className="mt-2.5 p-0 focus:bg-transparent flex justify-center items-center"
               onSelect={(event) => event.preventDefault()}
             >
               {user ? (
                 <button
                   type="button"
-                  className="inline-flex min-w-[160px] items-center justify-center rounded-full border-2 border-amber-400 bg-inherit px-6 py-2 text-sm font-semibold text-foreground transition-colors duration-200 ease-in-out animate-pulse-orange hover:bg-amber-400/10 focus:outline-none focus-visible:border-amber-400 focus-visible:ring-2 focus-visible:ring-amber-400/45"
+                  className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active w-full inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-semibold font-sans text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45"
                   onClick={() => {
                     setIsMenuOpen(false);
                     setShowPostSheet(true);
@@ -359,14 +353,34 @@ export default function FloatingProfileButton() {
                   Post
                 </button>
               ) : (
-                <LoginButton
-                  onLoginClick={() => {
-                    setIsMenuOpen(false);
-                    setShowAuthModal(true);
-                  }}
-                />
+                <div className="w-full">
+                  <LoginButton
+                    onLoginClick={() => {
+                      setIsMenuOpen(false);
+                      setShowAuthModal(true);
+                    }}
+                  />
+                </div>
               )}
             </DropdownMenuItem>
+
+            <div className="mt-2.5 border-t border-foreground/10 dark:border-white/10 pt-2 text-center text-[11px] text-muted-foreground/80">
+              <Link
+                href="/terms"
+                className="hover:text-foreground transition-colors"
+                onClick={() => setIsMenuOpen(false)}
+              >
+                Terms
+              </Link>
+              <span className="px-1.5">·</span>
+              <Link
+                href="/privacy"
+                className="hover:text-foreground transition-colors"
+                onClick={() => setIsMenuOpen(false)}
+              >
+                Privacy
+              </Link>
+            </div>
 
           </DropdownMenuContent>
         </DropdownMenu>

@@ -117,15 +117,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [])
 
   const logout = useCallback(async () => {
-    try {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        credentials: 'include',
-      })
-    } catch {
-      // still clear local state
-    }
-    clearBrc100Session()
+    // Clear local session state immediately so UI responds without waiting on cold-start compilation.
+    clearBrc100Session({ clearPreference: true })
     if (typeof window !== 'undefined') {
       sessionStorage.removeItem('walletAddress')
       sessionStorage.removeItem('ownerAddress')
@@ -134,7 +127,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       sessionStorage.removeItem('ownerPublicKey')
     }
     setUser(null)
-  }, [])
+
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+        keepalive: true,
+      })
+    } catch {
+      // local state is already cleared
+    }
+    router.refresh()
+  }, [router])
 
   return (
     <AuthContext.Provider

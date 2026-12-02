@@ -3,12 +3,12 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import Image from 'next/image';
 import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-} from "@/app/components/ui/sheet";
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/app/components/ui/dialog";
 import { Button } from "@/app/components/ui/button";
 import { Textarea } from "@/app/components/ui/textarea";
 import { ImagePlus, Loader2, X } from "lucide-react";
@@ -511,41 +511,49 @@ export default function PostSheet({
     }
   };
 
-  // Handle closing the sheet
-  const handleSheetClose = (open: boolean) => {
-    if (!open) {
-      resetState(); // Reset state when sheet closes
-      onClose(); // Call the original onClose passed from parent
+  // Handle closing the modal
+  const handleDialogOpenChange = (open: boolean) => {
+    if (!open && !isLoading) {
+      resetState();
+      onClose();
     }
   };
 
   return (
-    <Sheet open={isOpen} onOpenChange={handleSheetClose}>
-      <SheetContent
+    <Dialog open={isOpen} onOpenChange={handleDialogOpenChange}>
+      <DialogContent
         ref={sheetContentRef}
-        side="bottom"
-        className="z-[200] mx-auto w-full overflow-hidden rounded-t-2xl border-t border-border/60 bg-background/95 px-6 pt-6 shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_-20px_50px_-20px_rgba(0,0,0,0.55)] backdrop-blur-xl md:w-1/3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px)+3.5rem)] md:pb-6"
+        liquidGlass
+        closeDisabled={isLoading}
+        onInteractOutside={(event) => {
+          if (isLoading) event.preventDefault();
+        }}
+        onEscapeKeyDown={(event) => {
+          if (isLoading) event.preventDefault();
+        }}
+        className="gap-0 w-[calc(100%-1.5rem)] max-w-xl p-0"
       >
+        <div className="relative max-h-[88dvh] overflow-y-auto p-5 sm:p-6">
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/60 to-transparent"
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -top-24 left-1/2 h-48 w-48 -translate-x-1/2 rounded-full bg-amber-400/15 blur-3xl"
+          className="pointer-events-none absolute -top-24 left-1/2 h-44 w-56 -translate-x-1/2 rounded-full bg-amber-400/15 blur-3xl"
         />
 
-        <SheetHeader>
-          <SheetTitle className="sr-only">Create post</SheetTitle>
-          <SheetDescription className="sr-only">Create a new post. Add content and links.</SheetDescription>
-        </SheetHeader>
+        <DialogHeader className="relative text-left pr-8">
+          <DialogTitle className="font-nordwand text-xl font-bold tracking-tight sm:text-2xl">
+            New Post
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            Create a new post. Add text, markdown, links, or an image.
+          </DialogDescription>
+        </DialogHeader>
 
-        <div className="relative space-y-4 pt-6">
+        <div className="relative mt-4 space-y-4">
           {/* Content Input */}
-          <div className="animate-in fade-in slide-in-from-bottom-2 duration-500 ease-out">
+          <div className="animate-in fade-in duration-300 ease-out">
           {isPreview ? (
             <div
-              className="prose prose-sm dark:prose-invert max-w-none min-h-[200px] max-h-[70vh] overflow-y-auto rounded-xl border border-border/60 bg-background/60 p-3 backdrop-blur transition-colors hover:border-amber-400/40"
+              className="vzn-liquid-glass-inset prose prose-sm dark:prose-invert max-w-none min-h-[160px] max-h-[55dvh] overflow-y-auto rounded-2xl p-3.5 transition-colors hover:border-amber-500/45"
               onClick={() => setIsPreview(false)}
             >
               <ReactMarkdown
@@ -665,9 +673,9 @@ export default function PostSheet({
                     }, 0);
                   }
                 }}
-                className="min-h-[120px] resize-none relative z-[100] font-nordwand font-normal text-base
-                  rounded-xl border border-border/60 bg-background/60 backdrop-blur
-                  focus-visible:border-amber-400/60 focus-visible:ring-2 focus-visible:ring-amber-400/30
+                className="vzn-liquid-glass-input min-h-[150px] sm:min-h-[170px] resize-none relative z-10 font-nordwand font-normal text-base
+                  rounded-2xl px-3.5 py-3 text-foreground placeholder:text-muted-foreground/80
+                  focus-visible:ring-2 focus-visible:ring-amber-400/30
                   focus-visible:outline-none focus-visible:ring-offset-0
                   transition-all duration-200"
                 style={{
@@ -697,27 +705,29 @@ export default function PostSheet({
             />
 
             {selectedImage && (
-              <div className="relative overflow-hidden rounded-xl border border-border/60 bg-background/60">
-                <div className="relative flex max-h-64 items-center justify-center bg-muted/30 p-2">
+              <div className="vzn-liquid-glass-inset relative overflow-hidden rounded-2xl">
+                <div className="relative flex max-h-60 items-center justify-center bg-foreground/[0.03] dark:bg-black/20 p-2">
                   <Image
                     src={selectedImage.previewUrl}
                     alt="Selected post attachment"
                     width={selectedImage.width}
                     height={selectedImage.height}
-                    className="block h-auto max-h-60 w-auto max-w-full rounded-xl ring-1 ring-black/10 drop-shadow-[0_2px_10px_rgba(0,0,0,0.18)]"
+                    className="block h-auto max-h-56 w-auto max-w-full rounded-xl ring-1 ring-black/10 drop-shadow-[0_2px_10px_rgba(0,0,0,0.18)]"
                     unoptimized
                   />
                 </div>
-                <button
-                  type="button"
-                  onClick={handleRemoveImage}
-                  className="absolute right-2 top-2 rounded-full bg-background/85 p-1 text-foreground shadow backdrop-blur transition hover:bg-background"
-                  aria-label="Remove selected image"
-                  disabled={isLoading}
-                >
-                  <X className="h-4 w-4" />
-                </button>
-                <div className="border-t border-border/60 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                <span className="absolute right-2.5 top-2.5">
+                  <button
+                    type="button"
+                    onClick={handleRemoveImage}
+                    className="vzn-liquid-glass-btn inline-flex h-7 w-7 items-center justify-center rounded-full text-foreground/80 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 disabled:pointer-events-none disabled:opacity-50"
+                    aria-label="Remove selected image"
+                    disabled={isLoading}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </span>
+                <div className="border-t border-foreground/[0.08] dark:border-white/[0.09] px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                   {selectedImage.mediaType.replace("image/", "")} · {formatImageSize(selectedImage.size)} / 1 MB
                 </div>
               </div>
@@ -728,23 +738,23 @@ export default function PostSheet({
             )}
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-3.5 border-t border-foreground/[0.08] pt-3.5 dark:border-white/[0.09]">
             {isLoading && (
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-border/60">
+              <div className="h-1.5 w-full overflow-hidden rounded-full border border-white/40 bg-foreground/[0.08] dark:border-white/10 dark:bg-black/35">
                 <div
-                  className="h-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 transition-[width] duration-150"
+                  className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_12px_-2px_rgba(245,158,11,0.7)] transition-[width] duration-150"
                   style={{ width: `${progress}%` }}
                 />
               </div>
             )}
 
             <div className="flex items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+              <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => setIsPreview(!isPreview)}
-                  className="rounded-full font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground hover:bg-amber-400/10 hover:text-amber-600 dark:hover:text-amber-300"
+                  className="rounded-full font-mono text-[10px] uppercase tracking-[0.14em] text-foreground/75 hover:bg-white/60 hover:text-amber-700 dark:text-muted-foreground dark:hover:bg-white/[0.08] dark:hover:text-amber-300"
                   disabled={!content.trim()}
                 >
                   {isPreview ? "Edit" : "Preview"}
@@ -756,7 +766,7 @@ export default function PostSheet({
                   variant="ghost"
                   size="icon"
                   onClick={() => imageInputRef.current?.click()}
-                  className="h-10 w-10 shrink-0 rounded-full text-muted-foreground hover:bg-amber-400/10 hover:text-amber-600 dark:hover:text-amber-300"
+                  className="h-9 w-9 shrink-0 rounded-full text-foreground/75 hover:bg-white/60 hover:text-amber-700 dark:text-muted-foreground dark:hover:bg-white/[0.08] dark:hover:text-amber-300"
                   disabled={isLoading || isImageProcessing}
                   aria-label="Add image"
                   title="Add image"
@@ -775,11 +785,12 @@ export default function PostSheet({
                   onClick={handlePost}
                   disabled={isLoading || isImageProcessing || !isWalletReady || (!content.trim() && !selectedImage)}
                   className={cn(
-                    "inline-flex min-w-[112px] items-center justify-center gap-2 rounded-full border-2 border-amber-400 bg-inherit px-5 py-2.5 text-sm font-semibold text-foreground transition-colors duration-200 ease-in-out animate-pulse-orange hover:bg-amber-400/10 focus:outline-none focus-visible:border-amber-400 focus-visible:ring-2 focus-visible:ring-amber-400/45 sm:min-w-[170px] sm:px-6",
-                    "disabled:pointer-events-none disabled:opacity-60"
+                    "vzn-liquid-glass-btn vzn-liquid-glass-btn-active group inline-flex min-w-[116px] items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-amber-800 hover:text-amber-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 dark:text-amber-300 dark:hover:text-amber-200 sm:min-w-[152px] sm:px-6",
+                    "disabled:pointer-events-none disabled:opacity-55"
                   )}
                 >
-                  <span className="flex items-center justify-center gap-2">
+                  <span className="pointer-events-none absolute inset-0 bg-gradient-to-r from-amber-400/0 via-amber-400/10 to-amber-400/0 opacity-0 transition-opacity group-hover:opacity-100" />
+                  <span className="relative flex items-center justify-center gap-2">
                     {isLoading ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
@@ -791,7 +802,8 @@ export default function PostSheet({
             </div>
           </div>
         </div>
-      </SheetContent>
-    </Sheet>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

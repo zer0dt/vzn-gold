@@ -9,8 +9,7 @@
     "includes": [
       "**",
       "!artifacts",
-      "!package-lock.json",
-      "!public/scripts"
+      "!package-lock.json"
     ],
     "ignoreUnknown": true
   },

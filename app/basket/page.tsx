@@ -1,4 +1,4 @@
-import BasketClient from '@/app/wallet/WalletClient'
+import BasketClient from './BasketClient'
 
 export default function BasketIndexPage() {
   return <BasketClient />

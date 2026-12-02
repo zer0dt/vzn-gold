@@ -39,6 +39,15 @@ const nextConfig = async (phase: string, defaultConfig: NextConfig = {}): Promis
       ],
     },
     devIndicators: false,
+    async redirects() {
+      return [
+        {
+          source: '/wallet',
+          destination: '/basket',
+          permanent: true,
+        },
+      ];
+    },
     turbopack: {
       resolveAlias: {
         'scrypt-ts': './app/lib/scrypt-ts-facade.ts',

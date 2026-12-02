@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Camera, Loader2, Trash2 } from 'lucide-react'
+import { Camera, Loader2, Trash2, X } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -234,15 +234,15 @@ export function EditProfileDialog({
         header: clearCover ? null : undefined,
         avatarUpload: avatarUpload
           ? {
-              dataBase64: avatarUpload.dataBase64,
-              mediaType: avatarUpload.mediaType,
-            }
+            dataBase64: avatarUpload.dataBase64,
+            mediaType: avatarUpload.mediaType,
+          }
           : null,
         coverUpload: coverUpload
           ? {
-              dataBase64: coverUpload.dataBase64,
-              mediaType: coverUpload.mediaType,
-            }
+            dataBase64: coverUpload.dataBase64,
+            mediaType: coverUpload.mediaType,
+          }
           : null,
         onStatus: (step) => {
           currentStep = step
@@ -273,177 +273,211 @@ export function EditProfileDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !isSaving && onOpenChange(next)}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl">
-        <DialogHeader>
-          <DialogTitle className="font-nordwand text-xl">
-            Edit BAP Profile
-          </DialogTitle>
-          <DialogDescription>
-            Publishes a signed BAP ALIAS update on-chain using your connected wallet.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent
+        liquidGlass
+        closeDisabled={isSaving}
+        onInteractOutside={(event) => {
+          if (isSaving) event.preventDefault()
+        }}
+        onEscapeKeyDown={(event) => {
+          if (isSaving) event.preventDefault()
+        }}
+        className="gap-0 w-[calc(100%-1.5rem)] max-w-lg p-0"
+      >
+        <div className="relative max-h-[88dvh] overflow-y-auto p-5 sm:p-6">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -top-24 left-1/2 h-44 w-56 -translate-x-1/2 rounded-full bg-amber-400/15 blur-3xl"
+          />
 
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Cover + Avatar preview picker */}
-          <div className="space-y-2">
-            <div className="relative h-36 w-full overflow-hidden rounded-xl border border-border/70 bg-muted">
-              <div
-                className="h-full w-full"
-                style={
-                  previewCoverUrl
-                    ? {
+          <DialogHeader className="relative pr-8 text-left">
+            <DialogTitle className="font-nordwand text-xl font-bold tracking-tight sm:text-2xl">
+              Edit BAP Profile
+            </DialogTitle>
+            <DialogDescription className="text-xs sm:text-sm text-muted-foreground">
+              Publishes a signed BAP ALIAS update on-chain.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSubmit} className="relative mt-5 space-y-5">
+            {/* Cover + Avatar preview picker (mirrors real profile page overlap) */}
+            <div>
+              <div className="vzn-liquid-glass-inset relative h-40 sm:h-44 w-full overflow-hidden rounded-2xl">
+                <div
+                  className="h-full w-full"
+                  style={
+                    previewCoverUrl
+                      ? {
                         backgroundImage: `url(${previewCoverUrl})`,
                         backgroundSize: 'cover',
                         backgroundPosition: 'center',
                       }
-                    : {
+                      : {
                         background:
                           'linear-gradient(135deg, rgba(245,158,11,0.18) 0%, rgba(245,158,11,0.06) 50%, rgba(245,158,11,0.02) 100%)',
                       }
-                }
-              />
-              <div className="absolute right-2 top-2 flex items-center gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  disabled={isSaving}
-                  onClick={() => coverInputRef.current?.click()}
-                  className="h-8 gap-1.5 bg-background/80 backdrop-blur hover:bg-background/95"
-                >
-                  <Camera className="h-3.5 w-3.5" />
-                  Cover
-                </Button>
-                {previewCoverUrl ? (
+                  }
+                />
+                <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5">
                   <Button
                     type="button"
-                    size="icon"
-                    variant="secondary"
+                    size="sm"
+                    variant="outline"
                     disabled={isSaving}
-                    aria-label="Remove cover image"
-                    onClick={() => {
-                      setCoverUpload(null)
-                      setClearCover(true)
-                    }}
-                    className="h-8 w-8 bg-background/80 backdrop-blur hover:bg-background/95"
+                    onClick={() => coverInputRef.current?.click()}
+                    className="vzn-liquid-glass-btn h-8 gap-1.5 rounded-full px-3 text-xs font-semibold text-foreground hover:text-foreground"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Camera className="h-3.5 w-3.5" />
+                    Cover
                   </Button>
-                ) : null}
-              </div>
-              <input
-                ref={coverInputRef}
-                type="file"
-                accept={POST_IMAGE_INPUT_ACCEPT}
-                className="hidden"
-                onChange={(e) => void handleFileChange(e, 'cover')}
-              />
-            </div>
-
-            <div className="relative -mt-12 flex items-end gap-3 px-3">
-              <div className="relative">
-                <Avatar className="h-20 w-20 ring-4 ring-background bg-muted">
-                  {previewAvatarUrl ? (
-                    <AvatarImage src={previewAvatarUrl} alt="Avatar preview" />
-                  ) : (
-                    <AvatarImage src="/default-avy.png" alt="Default Avatar" />
-                  )}
-                  <AvatarFallback />
-                </Avatar>
-                <button
-                  type="button"
-                  disabled={isSaving}
-                  onClick={() => avatarInputRef.current?.click()}
-                  aria-label="Change avatar image"
-                  className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border border-border bg-background/90 text-foreground shadow-sm transition-colors hover:bg-accent disabled:opacity-50"
-                >
-                  <Camera className="h-3.5 w-3.5" />
-                </button>
+                  {previewCoverUrl ? (
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      disabled={isSaving}
+                      aria-label="Remove cover image"
+                      onClick={() => {
+                        setCoverUpload(null)
+                        setClearCover(true)
+                      }}
+                      className="vzn-liquid-glass-btn h-8 w-8 rounded-full text-foreground hover:text-foreground"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  ) : null}
+                </div>
                 <input
-                  ref={avatarInputRef}
+                  ref={coverInputRef}
                   type="file"
                   accept={POST_IMAGE_INPUT_ACCEPT}
                   className="hidden"
-                  onChange={(e) => void handleFileChange(e, 'avatar')}
+                  onChange={(e) => void handleFileChange(e, 'cover')}
                 />
               </div>
 
-              {previewAvatarUrl ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={isSaving}
-                  onClick={() => {
-                    setAvatarUpload(null)
-                    setClearAvatar(true)
-                  }}
-                  className="h-7 px-2 text-xs text-muted-foreground"
-                >
-                  Remove avatar
-                </Button>
-              ) : null}
+              <div className="relative z-10 -mt-12 sm:-mt-14 flex items-end gap-3 px-4">
+                <div className="relative">
+                  <Avatar className="h-24 w-24 sm:h-28 sm:w-28 ring-4 ring-white/85 dark:ring-black/65 bg-muted shadow-[0_12px_32px_-12px_rgba(245,158,11,0.35)]">
+                    {previewAvatarUrl ? (
+                      <AvatarImage src={previewAvatarUrl} alt="Avatar preview" />
+                    ) : (
+                      <AvatarImage src="/default-avy.png" alt="Default Avatar" />
+                    )}
+                    <AvatarFallback />
+                  </Avatar>
+                  {previewAvatarUrl ? (
+                    <span className="absolute right-0.5 top-0.5">
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => {
+                          setAvatarUpload(null)
+                          setClearAvatar(true)
+                        }}
+                        aria-label="Remove avatar"
+                        title="Remove avatar"
+                        className="vzn-liquid-glass-btn flex h-7 w-7 items-center justify-center rounded-full text-foreground disabled:opacity-50"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </span>
+                  ) : null}
+                  <span className="absolute bottom-0.5 right-0.5">
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => avatarInputRef.current?.click()}
+                      aria-label="Change avatar image"
+                      title="Change avatar"
+                      className="vzn-liquid-glass-btn flex h-7 w-7 items-center justify-center rounded-full text-foreground disabled:opacity-50"
+                    >
+                      <Camera className="h-3.5 w-3.5" />
+                    </button>
+                  </span>
+                  <input
+                    ref={avatarInputRef}
+                    type="file"
+                    accept={POST_IMAGE_INPUT_ACCEPT}
+                    className="hidden"
+                    onChange={(e) => void handleFileChange(e, 'avatar')}
+                  />
+                </div>
+              </div>
             </div>
-          </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="bap-profile-name">Display Name</Label>
-            <Input
-              id="bap-profile-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Your name"
-              maxLength={64}
-              disabled={isSaving}
-            />
-          </div>
+            <div className="space-y-2">
+              <Label
+                htmlFor="bap-profile-name"
+                className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground"
+              >
+                Display Name
+              </Label>
+              <Input
+                id="bap-profile-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Your name"
+                maxLength={64}
+                disabled={isSaving}
+                className="vzn-liquid-glass-input h-11 rounded-2xl px-3.5 text-foreground placeholder:text-muted-foreground/80 focus-visible:ring-2 focus-visible:ring-amber-400/30 focus-visible:ring-offset-0"
+              />
+            </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="bap-profile-description">Bio</Label>
-            <Textarea
-              id="bap-profile-description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Tell people a bit about yourself"
-              rows={3}
-              maxLength={280}
-              disabled={isSaving}
-            />
-          </div>
+            <div className="space-y-2">
+              <Label
+                htmlFor="bap-profile-description"
+                className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground"
+              >
+                Bio
+              </Label>
+              <Textarea
+                id="bap-profile-description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Tell people a bit about yourself"
+                rows={3}
+                maxLength={280}
+                disabled={isSaving}
+                className="vzn-liquid-glass-input resize-none rounded-2xl px-3.5 py-2.5 text-foreground placeholder:text-muted-foreground/80 focus-visible:ring-2 focus-visible:ring-amber-400/30 focus-visible:ring-offset-0"
+              />
+            </div>
 
-          {errorMessage ? (
-            <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {errorMessage}
-            </p>
-          ) : null}
+            {errorMessage ? (
+              <p className="rounded-2xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
+                {errorMessage}
+              </p>
+            ) : null}
 
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isSaving}
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant="outline"
-              disabled={isSaving}
-              className="border-amber-500/70 bg-transparent text-amber-600 hover:border-amber-500 hover:bg-amber-500/10 hover:text-amber-600 dark:text-amber-400 dark:hover:text-amber-300"
-            >
-              {isSaving ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  {statusMessage || 'Publishing…'}
-                </>
-              ) : (
-                'Save on-chain'
-              )}
+            <DialogFooter className="gap-2 border-t border-foreground/10 pt-4 dark:border-white/10 sm:gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isSaving}
+                onClick={() => onOpenChange(false)}
+                className="vzn-liquid-glass-btn rounded-full px-5 font-sans font-semibold text-foreground hover:text-foreground"
+              >
+                Cancel
+              </Button>
+                <Button
+                type="submit"
+                variant="outline"
+                disabled={isSaving}
+                className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active rounded-full px-6 font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0"
+              >
+                {isSaving ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    {statusMessage || 'Publishing…'}
+                  </>
+                ) : (
+                  'Save on-chain'
+                )}
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </DialogContent>
+    </Dialog >
   )
 }

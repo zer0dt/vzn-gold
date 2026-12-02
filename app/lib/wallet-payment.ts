@@ -212,31 +212,3 @@ export const getWalletBalance = async (address: string): Promise<number> => {
     return 0;
   }
 };
-
-const broadcast = async (txhex: string) => {
-  console.log('Broadcasting transaction:', txhex);
-
-  try {
-    const response = await fetch('/api/broadcast', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ txhex }),
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      console.error('Broadcast error:', error);
-      throw new Error(`Broadcast failed: ${error.error}`);
-    }
-
-    const { txid } = await response.json();
-    console.log('Transaction broadcasted successfully:', txid);
-
-    return txid;
-  } catch (error) {
-    console.error('Failed to broadcast:', error);
-    throw error;
-  }
-};

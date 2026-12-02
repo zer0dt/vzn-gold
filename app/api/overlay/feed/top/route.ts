@@ -14,7 +14,7 @@ const LEGACY_PERIOD_MAP: Record<string, MainFeedTimePeriod> = {
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
-  const rawPeriod = (searchParams.get('period') || '100').toLowerCase()
+  const rawPeriod = (searchParams.get('period') || '1k').toLowerCase()
   const timePeriod = (LEGACY_PERIOD_MAP[rawPeriod] ?? rawPeriod) as MainFeedTimePeriod
   if (!PERIODS.has(timePeriod)) {
     return NextResponse.json({ error: 'Invalid period' }, { status: 400 })

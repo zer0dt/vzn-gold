@@ -306,7 +306,7 @@ export const PostActions = React.memo(
                   className={cn(
                     "flex w-[4.75rem] items-baseline justify-start gap-1 whitespace-nowrap text-xs transition-colors",
                     isReady && totalLockedSats > 0
-                      ? "text-muted-foreground hover:text-foreground"
+                      ? "cursor-pointer text-muted-foreground hover:text-foreground hover:underline underline-offset-2 decoration-amber-500/70 dark:decoration-amber-400/70"
                       : "text-muted-foreground/85 hover:text-foreground",
                   )}
                   onClick={stopPropagation}
@@ -336,31 +336,38 @@ export const PostActions = React.memo(
                 </button>
               </PopoverTrigger>
               <PopoverContent
-                className="w-[min(17rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] sm:w-80 sm:max-w-none overflow-hidden rounded-2xl border border-border/60 bg-gradient-to-b from-background/95 to-background/85 p-0 font-post-sans backdrop-blur-xl shadow-[0_0_0_1px_rgba(245,158,11,0.15),0_20px_50px_-20px_rgba(0,0,0,0.45)]"
+                liquidGlass
+                className="w-[min(22rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] sm:w-[24rem] sm:max-w-none font-post-sans"
                 align="center"
+                sideOffset={8}
                 onClick={stopPropagation}
               >
-                <div className="flex items-center gap-2 border-b border-border/60 bg-gradient-to-r from-amber-500/5 via-transparent to-transparent px-3 py-2">
-                  <span className="relative flex h-1.5 w-1.5 flex-shrink-0">
-                    <span className="absolute inset-0 animate-ping rounded-full bg-amber-400/70" />
-                    <span className="relative h-1.5 w-1.5 rounded-full bg-amber-400" />
-                  </span>
-                  <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-                    Lock Terminal
+                <div className="flex items-center justify-between gap-3 border-b border-foreground/10 dark:border-white/10 px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <span className="relative flex h-2 w-2 flex-shrink-0">
+                      <span className="absolute inset-0 animate-ping rounded-full bg-amber-400/70" />
+                      <span className="relative h-2 w-2 rounded-full bg-amber-400" />
+                    </span>
+                    <span className="font-mono text-xs uppercase tracking-[0.18em] text-muted-foreground">
+                      Lock Terminal
+                    </span>
+                  </div>
+                  <span className="font-post-mono text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                    {formatSatsAbbreviated(totalLockedSats)} sats
                   </span>
                 </div>
 
-                <div className="p-3">
+                <div className="p-3.5">
                   {likesPending || !hasResolvedBlockHeight ? (
-                    <div className="flex items-center justify-center py-6">
-                      <Loader2 className="h-4 w-4 animate-spin text-amber-500/80" />
+                    <div className="flex items-center justify-center py-8">
+                      <Loader2 className="h-5 w-5 animate-spin text-amber-500/80" />
                     </div>
                   ) : topLockers.length === 0 ? (
-                    <div className="py-4 text-center text-sm text-muted-foreground">
+                    <div className="py-5 text-center text-sm text-muted-foreground">
                       No active locks yet.
                     </div>
                   ) : (
-                    <div className="max-h-[300px] space-y-1 overflow-y-auto pr-1">
+                    <div className="max-h-[360px] space-y-1.5 overflow-y-auto pr-1">
                       {topLockers.map((entry, index, arr) => {
                         const profile = entry.profile;
                         const fullName =
@@ -385,8 +392,8 @@ export const PostActions = React.memo(
                           <div
                             key={entry.key}
                             className={cn(
-                              "rounded-xl transition-colors",
-                              isExpanded && "bg-muted/35",
+                              "rounded-2xl transition-colors",
+                              isExpanded && "vzn-liquid-glass-inset p-1",
                             )}
                           >
                             <div
@@ -400,9 +407,9 @@ export const PostActions = React.memo(
                                   toggleLocker(entry.key);
                                 }
                               }}
-                              className="flex cursor-pointer items-center gap-2 rounded-xl px-1.5 py-1.5 select-none transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
+                              className="flex cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 select-none transition-colors hover:bg-foreground/5 dark:hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
                             >
-                              <span className="w-4 text-center font-post-mono text-[10px] tabular-nums text-muted-foreground">
+                              <span className="w-5 text-center font-post-mono text-xs tabular-nums text-muted-foreground">
                                 {index + 1}
                               </span>
                               {profileHref ? (
@@ -412,7 +419,7 @@ export const PostActions = React.memo(
                                   title={`View ${fullName} profile`}
                                   className="flex-shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
                                 >
-                                  <Avatar className="h-6 w-6 flex-shrink-0 cursor-pointer ring-1 ring-border/60 bg-muted transition-opacity hover:opacity-80">
+                                  <Avatar className="h-8 w-8 flex-shrink-0 cursor-pointer ring-1 ring-foreground/15 dark:ring-white/15 bg-muted transition-opacity hover:opacity-80">
                                     {profile?.avatar_url ? (
                                       <AvatarImage
                                         src={profile.avatar_url}
@@ -430,7 +437,7 @@ export const PostActions = React.memo(
                                   </Avatar>
                                 </Link>
                               ) : (
-                                <Avatar className="h-6 w-6 flex-shrink-0 ring-1 ring-border/60 bg-muted">
+                                <Avatar className="h-8 w-8 flex-shrink-0 ring-1 ring-foreground/15 dark:ring-white/15 bg-muted">
                                   <AvatarImage
                                     src="/default-avy.png"
                                     alt="default"
@@ -443,33 +450,33 @@ export const PostActions = React.memo(
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center justify-between gap-2">
                                   <span
-                                    className="flex min-w-0 items-center gap-1 truncate text-[12px] text-foreground"
+                                    className="flex min-w-0 items-center gap-1.5 truncate text-sm text-foreground"
                                     title={fullName}
                                   >
                                     <span className="truncate font-nordwand font-bold">
                                       {displayName}
                                     </span>
                                     {isOp && (
-                                      <span className="inline-flex flex-shrink-0 items-center rounded-full border border-amber-400/40 bg-amber-400/10 px-1 py-0 font-mono text-[8px] uppercase tracking-[0.12em] text-amber-600 dark:text-amber-300">
+                                      <span className="inline-flex flex-shrink-0 items-center rounded-full border border-amber-400/45 bg-amber-400/15 px-1.5 py-0 font-mono text-[9px] uppercase tracking-[0.12em] text-amber-700 dark:text-amber-300">
                                         OP
                                       </span>
                                     )}
                                   </span>
-                                  <span className="flex-shrink-0 font-post-mono text-[11px] font-medium tabular-nums text-amber-600 dark:text-amber-300">
+                                  <span className="flex-shrink-0 font-post-mono text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-300">
                                     {formatSatsAbbreviated(entry.sats)} sats
                                   </span>
                                 </div>
-                                <div className="relative mt-1 h-1 overflow-hidden rounded-full bg-muted/40">
+                                <div className="relative mt-1.5 h-1.5 overflow-hidden rounded-full bg-foreground/10 dark:bg-white/10">
                                   <div
                                     className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-amber-500 to-amber-300"
                                     style={{ width: `${share}%` }}
                                   />
                                 </div>
-                                <div className="mt-0.5 flex items-center gap-1 font-post-mono text-[9px] tabular-nums text-muted-foreground">
+                                <div className="mt-1 flex items-center gap-1 font-post-mono text-[11px] tabular-nums text-muted-foreground">
                                   <ChevronDown
                                     aria-hidden="true"
                                     className={cn(
-                                      "h-2.5 w-2.5 flex-shrink-0 transition-transform duration-200",
+                                      "h-3 w-3 flex-shrink-0 transition-transform duration-200",
                                       isExpanded && "rotate-180",
                                     )}
                                   />
@@ -488,7 +495,7 @@ export const PostActions = React.memo(
                               inert={!isExpanded ? true : undefined}
                             >
                               <div>
-                                <div className="mb-1.5 ml-7 mr-1.5 mt-0.5 space-y-1 border-l border-amber-500/30 pl-2.5">
+                                <div className="mb-1.5 ml-8 mr-1.5 mt-1 space-y-1.5 border-l border-amber-500/35 pl-3">
                                   {entry.locks.map((lock) => {
                                     const blocksRemaining = Math.max(
                                       0,
@@ -497,11 +504,11 @@ export const PostActions = React.memo(
                                     return (
                                       <div
                                         key={lock.txid}
-                                        className="rounded-lg border border-border/50 bg-background/60 px-2 py-1.5"
+                                        className="rounded-xl border border-foreground/10 bg-white/55 px-3 py-2 dark:border-white/10 dark:bg-black/30"
                                       >
                                         <div className="flex items-center justify-between gap-2">
                                           <span
-                                            className="font-post-mono text-[11px] font-medium tabular-nums text-foreground"
+                                            className="font-post-mono text-xs font-semibold tabular-nums text-foreground"
                                             title={`${lock.sats_amount.toLocaleString()} sats`}
                                           >
                                             {formatSatsAbbreviated(lock.sats_amount)} sats
@@ -512,18 +519,18 @@ export const PostActions = React.memo(
                                             rel="noopener noreferrer"
                                             onClick={stopPropagation}
                                             title={`View ${lock.txid} on BananaBlocks`}
-                                            className="inline-flex items-center gap-1 font-post-mono text-[10px] tabular-nums text-muted-foreground transition-colors hover:text-amber-600 dark:hover:text-amber-300"
+                                            className="inline-flex items-center gap-1 font-post-mono text-[11px] tabular-nums text-muted-foreground transition-colors hover:text-amber-700 dark:hover:text-amber-300"
                                           >
                                             <span>
                                               {formatShortTxid(lock.txid, {
-                                                headChars: 5,
-                                                tailChars: 5,
+                                                headChars: 6,
+                                                tailChars: 6,
                                               })}
                                             </span>
-                                            <ExternalLink className="h-2.5 w-2.5" />
+                                            <ExternalLink className="h-3 w-3" />
                                           </a>
                                         </div>
-                                        <div className="mt-0.5 flex items-center justify-between gap-2 font-post-mono text-[9px] tabular-nums text-muted-foreground">
+                                        <div className="mt-1 flex items-center justify-between gap-2 font-post-mono text-[11px] tabular-nums text-muted-foreground">
                                           <span>
                                             {blocksRemaining.toLocaleString()}{" "}
                                             {blocksRemaining === 1 ? "block" : "blocks"} left

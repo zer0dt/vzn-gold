@@ -13,7 +13,6 @@ import { useToast } from "@/app/hooks/use-toast";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { formatUSD, formatBlocksToTime } from '@/app/lib/utils';
 import { useWallet } from "@/app/hooks/use-wallet";
-import { useNetworkStats } from '@/app/hooks/use-network-stats';
 import { useVznContractConfig } from '@/app/hooks/use-vzn-contract-config';
 import { formatTokenTicker } from '@/app/lib/formatTokenTicker';
 import { ensureLlmArtifactPrefetch, startLockMintPrefetch } from '@/app/lib/mint-prefetch';
@@ -36,13 +35,13 @@ const GOLD_TEXT =
   'text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]';
 
 const PRIMARY_CTA =
-  'group relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-full border border-amber-400/60 bg-background/40 px-6 py-3 text-sm font-semibold text-amber-600 dark:text-amber-300 shadow-[0_10px_30px_-18px_rgba(245,158,11,0.35)] backdrop-blur transition-all hover:scale-[1.01] hover:border-amber-400 hover:bg-amber-400/10 hover:shadow-[0_14px_40px_-14px_rgba(245,158,11,0.45)] disabled:pointer-events-none disabled:opacity-60';
+  'vzn-liquid-glass-btn vzn-liquid-glass-btn-active group inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-55';
 
 const PRIMARY_CTA_HOVER_OVERLAY =
-  'absolute inset-0 bg-gradient-to-r from-amber-400/0 via-amber-400/10 to-amber-400/0 opacity-0 transition-opacity group-hover:opacity-100';
+  'pointer-events-none absolute inset-0 bg-gradient-to-r from-amber-400/0 via-amber-400/10 to-amber-400/0 opacity-0 transition-opacity group-hover:opacity-100';
 
 const GHOST_PILL =
-  'inline-flex items-center justify-center gap-2 rounded-full border border-border/70 bg-background/60 px-5 py-3 text-sm font-medium text-foreground backdrop-blur transition-colors hover:border-foreground/30 hover:bg-background disabled:pointer-events-none disabled:opacity-60';
+  'vzn-liquid-glass-btn inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-60';
 
 function ContractValueSpinner({ label }: { label: string }) {
   return (
@@ -70,11 +69,13 @@ export const LockSheet = ({
     contractSats,
     contractBlocks,
     contractServiceFeeSats,
+    contractLim,
+    tokenSymbol,
     isLoading: isContractConfigLoading,
     isError: isContractConfigError,
   } = useVznContractConfig(isOpen);
-  const { data: networkStats, isLoading: isNetworkStatsLoading } = useNetworkStats({ enabled: isOpen });
-  const mintTokenAmount = networkStats?.mintLimit ?? 1000;
+  const parsedLim = contractLim ? Number(contractLim) : NaN;
+  const mintTokenAmount = Number.isFinite(parsedLim) && parsedLim > 0 ? Math.floor(parsedLim) : 1000;
   const mintInFlight = useRef(false);
   const broadcastStartedAt = useRef<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -194,22 +195,33 @@ export const LockSheet = ({
     isContractConfigLoading ||
     isContractConfigError ||
     contractSats === null ||
-    contractBlocks === null ||
-    isNetworkStatsLoading;
+    contractBlocks === null;
 
   return (
-    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <DialogContent className="z-[200] gap-0 w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-2xl border border-border/60 bg-background/95 p-6 shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open && view === 'processing') return;
+        handleOpenChange(open);
+      }}
+    >
+      <DialogContent
+        liquidGlass
+        closeDisabled={view === 'processing'}
+        onInteractOutside={(event) => {
+          if (view === 'processing') event.preventDefault();
+        }}
+        onEscapeKeyDown={(event) => {
+          if (view === 'processing') event.preventDefault();
+        }}
+        className="gap-0 w-[calc(100%-1.5rem)] max-w-lg p-6"
+      >
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/60 to-transparent"
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -top-24 left-1/2 h-48 w-48 -translate-x-1/2 rounded-full bg-amber-400/15 blur-3xl"
+          className="pointer-events-none absolute -top-24 left-1/2 h-48 w-56 -translate-x-1/2 rounded-full bg-amber-400/15 blur-3xl"
         />
 
-        <DialogHeader className="relative text-left">
+        <DialogHeader className="relative text-left pr-8">
           <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight sm:text-3xl">
             Lock Like <span>Mint</span>
           </DialogTitle>
@@ -220,19 +232,19 @@ export const LockSheet = ({
 
         {!user ? (
           <div className="relative mt-6 font-post-sans">
-            <div className="relative overflow-hidden rounded-2xl border border-amber-400/30 bg-gradient-to-b from-amber-400/[0.08] to-amber-400/[0.02] p-6 text-center backdrop-blur">
+            <div className="vzn-liquid-glass-inset relative overflow-hidden rounded-2xl p-6 text-center">
               <div
                 aria-hidden
                 className="pointer-events-none absolute -top-12 right-0 h-28 w-28 rounded-full bg-amber-400/15 blur-3xl"
               />
               <div className="relative flex flex-col items-center gap-3">
-                <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-400/40 bg-gradient-to-b from-amber-400/20 to-amber-400/[0.04] text-amber-500 dark:text-amber-300">
+                <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-500/35 bg-gradient-to-b from-amber-400/25 to-amber-400/5 text-amber-600 dark:border-amber-400/40 dark:text-amber-300">
                   <Lock className="h-7 w-7" />
                 </div>
                 <h3 className="font-nordwand text-xl font-bold tracking-tight">
                   Authentication required
                 </h3>
-                <p className="max-w-xs text-sm text-muted-foreground">
+                <p className="max-w-xs text-sm text-foreground/75 dark:text-muted-foreground">
                   You need to be logged in to lock satoshis to this post.
                 </p>
                 <button
@@ -266,13 +278,13 @@ export const LockSheet = ({
                   className="overflow-hidden"
                 >
                   <div className="space-y-4 pb-4">
-                    <div className="overflow-hidden rounded-2xl border border-border/60 bg-background/60 p-4 backdrop-blur">
+                    <div className="vzn-liquid-glass-inset overflow-hidden rounded-2xl p-4">
                       <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-1">
                           <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                             Amount
                           </div>
-                          <div className="text-right font-post-mono text-xl font-semibold tabular-nums">
+                          <div className="text-right font-post-mono text-xl font-semibold tabular-nums text-foreground">
                             {contractSats !== null ? (
                               <>
                                 {contractSats.toLocaleString()}
@@ -290,11 +302,11 @@ export const LockSheet = ({
                           {isPriceError && <div className="h-4 text-right text-xs text-destructive">Price Error</div>}
                           {!isPriceError && (!bsvPrice || contractSats === null) && <div className="h-4" />}
                         </div>
-                        <div className="space-y-1 border-l border-border/60 pl-4">
+                        <div className="space-y-1 border-l border-foreground/[0.1] pl-4 dark:border-white/[0.1]">
                           <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                             Duration
                           </div>
-                          <div className="text-right font-post-mono text-xl font-semibold tabular-nums">
+                          <div className="text-right font-post-mono text-xl font-semibold tabular-nums text-foreground">
                             {contractBlocks !== null ? (
                               <>
                                 {contractBlocks.toLocaleString()}
@@ -313,7 +325,7 @@ export const LockSheet = ({
                       </div>
                     </div>
 
-                    <p className="px-1 text-xs text-muted-foreground">
+                    <p className="px-1 text-xs text-foreground/70 dark:text-muted-foreground">
                       {contractSats !== null && contractBlocks !== null
                         ? `You are about to lock ${contractSats.toLocaleString()} satoshis for ${contractBlocks.toLocaleString()} blocks. This action is irreversible. Miner and dev fee apply.`
                         : 'Loading the live contract lock amount and duration. Miner and dev fee apply.'}
@@ -351,9 +363,9 @@ export const LockSheet = ({
                       </div>
                     ) : null}
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-border/60">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full border border-white/40 bg-foreground/[0.08] dark:border-white/10 dark:bg-black/35">
                     <div
-                      className="h-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 transition-[width] duration-150"
+                      className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_12px_-2px_rgba(245,158,11,0.7)] transition-[width] duration-150"
                       style={{ width: `${progress}%` }}
                     />
                   </div>
@@ -432,13 +444,13 @@ export const LockSheet = ({
                   >
                     <span className={PRIMARY_CTA_HOVER_OVERLAY} />
                     <span className="relative flex items-center justify-center gap-2">
-                      {isNetworkStatsLoading ? (
+                      {isContractConfigLoading ? (
                         <>
                           <span>{`Mint ${mintTokenAmount.toLocaleString()}`}</span>
                           <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden />
                         </>
                       ) : (
-                        <span>{`Mint ${mintTokenAmount.toLocaleString()} ${formatTokenTicker(networkStats?.symbol ?? '')}`}</span>
+                        <span>{`Mint ${mintTokenAmount.toLocaleString()} ${formatTokenTicker(tokenSymbol)}`}</span>
                       )}
                     </span>
                   </button>

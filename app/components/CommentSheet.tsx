@@ -101,11 +101,7 @@ function ReplyItem({
 }) {
   const router = useRouter();
   const avatarSrc = useBapMediaSrc(reply.profile?.avatar_url);
-  const href = profilePath({
-    bap_id: reply.profile?.bap_id,
-    username: reply.profile?.username,
-    user_id: reply.user_id,
-  });
+  const href = profilePath({ bap_id: reply.profile?.bap_id });
   const displayName = formatProfileDisplayName(reply.profile?.username, {
     bapId: reply.profile?.bap_id,
     fallback:
@@ -667,15 +663,17 @@ export default function CommentSheet({
               className="block h-auto max-h-44 w-auto max-w-full rounded-xl ring-1 ring-black/10 drop-shadow-[0_2px_10px_rgba(0,0,0,0.18)]"
               unoptimized
             />
-            <button
-              type="button"
-              onClick={handleRemoveImage}
-              className="absolute right-2 top-2 rounded-full bg-background/85 p-1 text-foreground shadow backdrop-blur transition hover:bg-background"
-              aria-label="Remove selected image"
-              disabled={isSubmitting}
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <span className="absolute right-2 top-2">
+              <button
+                type="button"
+                onClick={handleRemoveImage}
+                className="vzn-liquid-glass-btn inline-flex h-7 w-7 items-center justify-center rounded-full text-foreground/80 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 disabled:pointer-events-none disabled:opacity-50"
+                aria-label="Remove selected image"
+                disabled={isSubmitting}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </span>
           </div>
           <div className="border-t border-border/60 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
             {selectedImage.mediaType.replace("image/", "")} · {formatImageSize(selectedImage.size)} / 1 MB
@@ -736,11 +734,11 @@ export default function CommentSheet({
 
   if (inline) {
     return (
-      <div className="border-t border-border font-post-sans">
+      <div className="border-t border-foreground/10 dark:border-white/10 font-post-sans">
         {/* Minimal X-style inline reply composer */}
-        <div className="px-4 py-3 border-b border-border">
+        <div className="px-4 py-3.5 border-b border-foreground/10 dark:border-white/10">
           <div className="flex gap-3">
-            <Avatar className="h-9 w-9 flex-shrink-0 bg-muted ring-1 ring-border/60 mt-0.5">
+            <Avatar className="h-9 w-9 flex-shrink-0 bg-muted ring-1 ring-foreground/10 dark:ring-white/15 mt-0.5">
               {viewerAvatarSrc ? (
                 <AvatarImage src={viewerAvatarSrc} alt={profileUsername || "You"} />
               ) : (
@@ -756,8 +754,8 @@ export default function CommentSheet({
                 placeholder={selectedImage ? "Add a caption…" : "Post your reply"}
                 value={comment}
                 onChange={handleCommentChange}
-                rows={1}
-                className="min-h-[38px] w-full resize-none border-0 bg-transparent px-0 py-1.5 text-[15px] leading-6 shadow-none placeholder:text-muted-foreground/70 focus-visible:ring-0 focus-visible:ring-offset-0"
+                rows={2}
+                className="vzn-liquid-glass-input min-h-[60px] w-full resize-none rounded-2xl px-3.5 py-2.5 text-[15px] leading-6 text-foreground placeholder:text-muted-foreground/75 focus-visible:ring-2 focus-visible:ring-amber-400/30 focus-visible:ring-offset-0"
                 disabled={!user || !isWalletReady}
                 autoComplete="off"
                 autoCorrect="off"
@@ -773,8 +771,8 @@ export default function CommentSheet({
               />
 
               {selectedImage && (
-                <div className="mt-2 overflow-hidden rounded-xl border border-border/60 bg-background/60">
-                  <div className="relative flex max-h-48 items-center justify-center bg-muted/30 p-2">
+                <div className="vzn-liquid-glass-inset mt-2.5 overflow-hidden rounded-2xl">
+                  <div className="relative flex max-h-48 items-center justify-center bg-foreground/5 dark:bg-black/20 p-2">
                     <Image
                       src={selectedImage.previewUrl}
                       alt="Selected reply attachment"
@@ -783,15 +781,17 @@ export default function CommentSheet({
                       className="block h-auto max-h-44 w-auto max-w-full rounded-xl ring-1 ring-black/10"
                       unoptimized
                     />
-                    <button
-                      type="button"
-                      onClick={handleRemoveImage}
-                      className="absolute right-2 top-2 rounded-full bg-background/85 p-1 text-foreground shadow backdrop-blur transition hover:bg-background"
-                      aria-label="Remove selected image"
-                      disabled={isSubmitting}
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
+                    <span className="absolute right-2 top-2">
+                      <button
+                        type="button"
+                        onClick={handleRemoveImage}
+                        className="vzn-liquid-glass-btn flex h-7 w-7 items-center justify-center rounded-full text-foreground"
+                        aria-label="Remove selected image"
+                        disabled={isSubmitting}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </span>
                   </div>
                 </div>
               )}
@@ -800,12 +800,12 @@ export default function CommentSheet({
                 <p className="mt-1.5 text-xs text-destructive">{imageError}</p>
               )}
 
-              <div className="mt-1 flex items-center justify-between">
+              <div className="mt-2.5 flex items-center justify-between">
                 <button
                   type="button"
                   onClick={() => imageInputRef.current?.click()}
                   disabled={isSubmitting || isImageProcessing || !user || !isWalletReady}
-                  className="-ml-2 inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-amber-400/10 hover:text-amber-600 disabled:pointer-events-none disabled:opacity-50 dark:hover:text-amber-300"
+                  className="-ml-1.5 inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/40 hover:text-amber-700 disabled:pointer-events-none disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-amber-300"
                   aria-label="Add image"
                   title="Add image"
                 >
@@ -825,7 +825,7 @@ export default function CommentSheet({
                     !isWalletReady ||
                     (!comment.trim() && !selectedImage)
                   }
-                  className="inline-flex h-8 items-center justify-center rounded-full border border-border/80 dark:border-border/70 bg-card px-4 text-xs font-semibold text-foreground shadow-sm dark:shadow-none transition-colors hover:border-amber-500/60 hover:bg-muted/40 disabled:pointer-events-none disabled:opacity-45"
+                  className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active inline-flex h-8 items-center justify-center rounded-full px-4 text-xs font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-45"
                 >
                   {isSubmitting ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -836,9 +836,9 @@ export default function CommentSheet({
               </div>
 
               {progress > 0 && (
-                <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-border/60">
+                <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full border border-white/40 bg-foreground/10 dark:border-white/10 dark:bg-black/35">
                   <div
-                    className="h-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 transition-[width] duration-150"
+                    className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_12px_-2px_rgba(245,158,11,0.7)] transition-[width] duration-150"
                     style={{ width: `${progress}%` }}
                   />
                 </div>
@@ -858,11 +858,11 @@ export default function CommentSheet({
               No replies yet
             </div>
           ) : (
-            <div className="divide-y divide-border">
+            <div className="divide-y divide-foreground/10 dark:divide-white/10">
               {replies.map((reply: Reply) => (
                 <div
                   key={reply.txid}
-                  className="px-4 py-3 transition-colors hover:bg-muted/40"
+                  className="px-4 py-3 transition-colors hover:bg-white/35 dark:hover:bg-white/5"
                 >
                   <ReplyItem
                     reply={reply}

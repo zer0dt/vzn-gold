@@ -39,17 +39,21 @@ export const ImageFullscreenDialog = ({ isOpen, onOpenChange, imageUrl, imageCla
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent
+        hideClose
         className="max-w-[100vw] max-h-[100vh] w-screen h-screen p-0 border-0 bg-black/90 flex items-center justify-center z-[110]"
         onClick={handleClose}
       >
         <DialogTitle className="sr-only">Post attachment</DialogTitle>
-        <button
-          aria-label="Close fullscreen media view"
-          className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none z-[111]"
-          onClick={handleClose}
-        >
-          <X className="h-8 w-8 text-white bg-black/30 rounded-full p-1" />
-        </button>
+        <span className="absolute right-4 top-4 z-[111]">
+          <button
+            type="button"
+            aria-label="Close fullscreen media view"
+            className="vzn-liquid-glass-btn inline-flex h-9 w-9 items-center justify-center rounded-full text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
+            onClick={handleClose}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </span>
 
         <div className="relative w-full h-full flex items-center justify-center p-4">
           {mediaKind === 'video' ? (

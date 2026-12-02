@@ -22,7 +22,7 @@ export const ModeToggle = forwardRef<
       type="button"
       className={cn(
         variant === "outline" &&
-          "rounded-full border border-border/80 dark:border-border/70 bg-card hover:bg-card/85 hover:border-amber-500/60 shadow-sm dark:shadow-none transition-colors",
+          "vzn-liquid-glass-btn rounded-full focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground hover:text-foreground",
         className,
       )}
       {...props}

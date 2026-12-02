@@ -2,7 +2,9 @@
 
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { Loader2 } from "lucide-react"
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
+import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card"
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { useBlockHeightContext } from '@/app/contexts/BlockHeightContext'
 import { Post } from './Post/index'
@@ -107,6 +109,7 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
   const searchParams = useSearchParams()
   const observerTarget = useRef<HTMLDivElement | null>(null)
   const [activeTab, setActiveTab] = useState<FeedType>("new")
+  const reduceMotion = useReducedMotion()
   const [hasNewPosts, setHasNewPosts] = useState(false)
   const [isShowingNewPosts, setIsShowingNewPosts] = useState(false)
   const showMarketplace = searchParams.get('trade') === 'true'
@@ -491,81 +494,147 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
         </div>
       ) : (
         <>
-          {/* Floating Tabs (matching index feed) */}
+          {/* Floating Liquid Glass Tabs */}
           <div className="py-3 px-3 sm:px-4">
             <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as FeedType)}>
-              <TabsList className="mx-auto grid w-full max-w-[420px] grid-cols-2 isolate rounded-full border border-border/80 bg-card/95 p-1 shadow-sm backdrop-blur-md dark:border-border/70 dark:shadow-[0_2px_10px_rgba(0,0,0,0.4)]">
-                <TabsTrigger
-                  value="new"
-                  onClick={handleNewTabClick}
-                  className="relative rounded-full text-xs font-medium uppercase text-muted-foreground tracking-[0.12em] transition-[background-color,color,box-shadow] duration-200 ease-out hover:bg-primary/5 hover:text-foreground focus-visible:ring-amber-400/35 data-[state=active]:bg-primary/10 data-[state=active]:text-amber-700 data-[state=active]:shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.28)] dark:data-[state=active]:bg-primary/12 dark:data-[state=active]:text-amber-200"
-                >
-                  {isShowingNewPosts ? (
-                    <Loader2 className="h-4 w-4 animate-spin mx-auto" />
-                  ) : (
-                    "New"
-                  )}
-                  {!isShowingNewPosts && hasNewPosts && (
-                    <span
-                      title="Show new posts"
-                      className="absolute top-1 right-1 h-2.5 w-2.5 rounded-full bg-amber-400 animate-pulse shadow-[0_0_10px_2px_rgba(245,158,11,0.5)]"
-                      aria-label="Show new posts"
-                    />
-                  )}
-                </TabsTrigger>
-                <TabsTrigger
-                  value="top"
-                  className="relative rounded-full text-xs font-medium uppercase text-muted-foreground tracking-[0.12em] transition-[background-color,color,box-shadow] duration-200 ease-out hover:bg-primary/5 hover:text-foreground focus-visible:ring-amber-400/35 data-[state=active]:bg-primary/10 data-[state=active]:text-amber-700 data-[state=active]:shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.28)] dark:data-[state=active]:bg-primary/12 dark:data-[state=active]:text-amber-200"
-                >
-                  Top
-                </TabsTrigger>
-              </TabsList>
+              <LiquidGlassCard className="mx-auto w-full max-w-[420px] rounded-full p-1">
+                <TabsList className="grid h-auto w-full grid-cols-2 bg-transparent p-0">
+                  <TabsTrigger
+                    value="new"
+                    onClick={handleNewTabClick}
+                    className={`relative rounded-full py-1.5 text-xs font-semibold uppercase tracking-[0.12em] transition-colors duration-200 ease-out focus-visible:ring-amber-400/45 data-[state=active]:bg-transparent data-[state=active]:shadow-none ${
+                      activeTab === 'new'
+                        ? 'text-amber-800 dark:text-amber-200'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {activeTab === 'new' && (
+                      <motion.span
+                        layoutId="profile-feed-tab-indicator"
+                        aria-hidden
+                        transition={
+                          reduceMotion
+                            ? { duration: 0 }
+                            : { type: 'spring', stiffness: 420, damping: 32 }
+                        }
+                        className="pointer-events-none absolute inset-0"
+                      >
+                        <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active block h-full w-full rounded-full" />
+                      </motion.span>
+                    )}
+                    <span className="relative z-10 flex items-center justify-center">
+                      {isShowingNewPosts ? (
+                        <Loader2 className="h-4 w-4 animate-spin mx-auto" />
+                      ) : (
+                        "New"
+                      )}
+                    </span>
+                    {!isShowingNewPosts && hasNewPosts && (
+                      <span
+                        title="Show new posts"
+                        className="absolute top-1 right-1 z-10 h-2.5 w-2.5 rounded-full bg-amber-400 animate-pulse shadow-[0_0_10px_2px_rgba(245,158,11,0.5)]"
+                        aria-label="Show new posts"
+                      />
+                    )}
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="top"
+                    className={`relative rounded-full py-1.5 text-xs font-semibold uppercase tracking-[0.12em] transition-colors duration-200 ease-out focus-visible:ring-amber-400/45 data-[state=active]:bg-transparent data-[state=active]:shadow-none ${
+                      activeTab === 'top'
+                        ? 'text-amber-800 dark:text-amber-200'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {activeTab === 'top' && (
+                      <motion.span
+                        layoutId="profile-feed-tab-indicator"
+                        aria-hidden
+                        transition={
+                          reduceMotion
+                            ? { duration: 0 }
+                            : { type: 'spring', stiffness: 420, damping: 32 }
+                        }
+                        className="pointer-events-none absolute inset-0"
+                      >
+                        <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active block h-full w-full rounded-full" />
+                      </motion.span>
+                    )}
+                    <span className="relative z-10">Top</span>
+                  </TabsTrigger>
+                </TabsList>
+              </LiquidGlassCard>
             </Tabs>
           </div>
 
-          {/* Feed Card (hugs content so short lists have no trailing white space) */}
-          <div className="pb-8">
-            {/* === Conditional Rendering Logic using status === */}
-            {status === 'pending' ? (
-              // 1. Initial Load: Show spinner when status is 'pending'
-              <div className="flex flex-col justify-center items-center py-12 gap-3 rounded-2xl border border-border/80 dark:border-border/70 bg-card shadow-sm dark:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85)]">
-                <Loader2 className="h-8 w-8 animate-spin text-amber-500 dark:text-amber-400" />
-                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Loading posts…</p>
-              </div>
-            ) : status === 'error' ? (
-              // 2. Error State: Show an error message
-              <div className="flex flex-col items-center justify-center py-8 rounded-2xl border border-destructive/30 bg-destructive/5 backdrop-blur text-destructive">
-                Error loading posts. Please try again later.
-              </div>
-            ) : posts?.length === 0 ? (
-              // 3. Empty State: Show message only if status is 'success' and no posts
-              <div className="flex flex-col items-center justify-center py-10 rounded-2xl border border-border/80 dark:border-border/70 bg-card shadow-sm dark:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85)] text-center">
-                <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
-                  {activeTab === "new" ? "No posts yet" : "No satoshis locked to posts yet"}
-                </div>
-              </div>
-            ) : (
-              // 4. Posts Exist: Show posts (status === 'success' and posts.length > 0)
-              <>
-                <div className="rounded-2xl border border-border/80 dark:border-border/70 bg-card shadow-sm dark:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85)] overflow-hidden divide-y divide-border">
-                  {posts?.map((post: HydratedPost) => (
-                    <Post
-                      key={post.txid}
-                      post={post}
-                      blockHeight={currentBlockHeight}
-                      showDivider={false}
-                    />
-                  ))}
-                </div>
-
-                <div ref={observerTarget} className="h-4" />
-
-                {isFetchingNextPage && (
-                  <div className="py-3 flex justify-center">
-                    <Loader2 className="h-4 w-4 animate-spin text-amber-500 dark:text-amber-400" />
-                  </div>
+          {/* Liquid Glass Feed Card (hugs content so short lists have no trailing white space) */}
+          <div className="pb-8 overflow-x-clip">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={activeTab}
+                initial={
+                  reduceMotion
+                    ? false
+                    : { opacity: 0, x: activeTab === 'top' ? 14 : -14 }
+                }
+                animate={{ opacity: 1, x: 0 }}
+                exit={
+                  reduceMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, x: activeTab === 'top' ? -10 : 10 }
+                }
+                transition={
+                  reduceMotion
+                    ? { duration: 0 }
+                    : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+                }
+              >
+                {/* === Conditional Rendering Logic using status === */}
+                {status === 'pending' ? (
+                  // 1. Initial Load: Show spinner when status is 'pending'
+                  <LiquidGlassCard interactive={false} className="rounded-3xl py-12">
+                    <div className="flex flex-col justify-center items-center gap-3">
+                      <Loader2 className="h-8 w-8 animate-spin text-amber-500 dark:text-amber-400" />
+                      <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Loading posts…</p>
+                    </div>
+                  </LiquidGlassCard>
+                ) : status === 'error' ? (
+                  // 2. Error State: Show an error message
+                  <LiquidGlassCard interactive={false} className="rounded-3xl py-8 text-center">
+                    <div className="text-sm text-destructive">
+                      Error loading posts. Please try again later.
+                    </div>
+                  </LiquidGlassCard>
+                ) : posts?.length === 0 ? (
+                  // 3. Empty State: Show message only if status is 'success' and no posts
+                  <LiquidGlassCard interactive={false} className="rounded-3xl py-10 text-center">
+                    <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
+                      {activeTab === "new" ? "No posts yet" : "No satoshis locked to posts yet"}
+                    </div>
+                  </LiquidGlassCard>
+                ) : (
+                  // 4. Posts Exist: Show posts (status === 'success' and posts.length > 0)
+                  <LiquidGlassCard interactive={false} className="rounded-3xl">
+                    <div className="divide-y divide-foreground/10 dark:divide-white/10">
+                      {posts?.map((post: HydratedPost) => (
+                        <Post
+                          key={post.txid}
+                          post={post}
+                          blockHeight={currentBlockHeight}
+                          showDivider={false}
+                        />
+                      ))}
+                    </div>
+                  </LiquidGlassCard>
                 )}
-              </>
+              </motion.div>
+            </AnimatePresence>
+
+            <div ref={observerTarget} className="h-4" />
+
+            {isFetchingNextPage && (
+              <div className="py-3 flex justify-center">
+                <Loader2 className="h-4 w-4 animate-spin text-amber-500 dark:text-amber-400" />
+              </div>
             )}
           </div>
         </>

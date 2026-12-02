@@ -57,8 +57,6 @@ export default {
 			'post-sans': ['var(--font-post-sans)', 'Arial', 'Helvetica', 'sans-serif'],
 			'post-mono': ['var(--font-post-mono)', 'monospace'],
 			'bitcount': ['var(--font-bitcount-prop-single)'],
-			'keyboard': ['var(--font-keyboard)'],
-			'yeezy': ['var(--font-yeezy)'],
 			'vzn-headings': ['var(--font-vzn-headings)'],
   		},
   		borderRadius: {

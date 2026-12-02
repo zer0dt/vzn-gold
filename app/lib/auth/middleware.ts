@@ -4,7 +4,7 @@ import {
   getSessionUserFromToken,
 } from '@/app/lib/auth/session'
 
-const PROTECTED_PAGE_PREFIXES = ['/basket', '/wallet', '/profile', '/vault']
+const PROTECTED_PAGE_PREFIXES = ['/basket', '/profile', '/vault']
 
 export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname

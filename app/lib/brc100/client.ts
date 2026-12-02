@@ -271,7 +271,14 @@ export function clearBrc100Session(options?: { clearPreference?: boolean }): voi
  */
 export async function connectBrc100Wallet(): Promise<Brc100Connection> {
   const wallet = getBrc100WalletClient()
-  await wallet.connectToSubstrate()
+  try {
+    await wallet.connectToSubstrate()
+  } catch (error) {
+    if (error instanceof Error && /no wallet available/i.test(error.message)) {
+      throw new Error('Please install a BRC-100 wallet to continue.')
+    }
+    throw error
+  }
   await wallet.waitForAuthentication({})
 
   const { getBrc100FundingIdentity } = await import('@/app/lib/brc100/funding')

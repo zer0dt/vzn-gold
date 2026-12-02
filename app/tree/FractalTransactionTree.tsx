@@ -19,7 +19,7 @@ import {
   useState,
 } from 'react'
 
-import { wocTxUrl } from '@/app/lib/explorer'
+import { bananaBlocksTxUrl } from '@/app/lib/explorer'
 import type { MintTreeResponse, MinterOutput } from './types'
 
 type Branch = {
@@ -65,31 +65,40 @@ function BranchDetailCard({
   branch: Branch
   pinned?: boolean
 }) {
+  const statusLabel = branch.genesis ? 'Genesis' : branch.live ? 'Live' : 'Spent'
+  const statusClass = branch.genesis
+    ? 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+    : branch.live
+      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+      : 'border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300'
+
   return (
     <div
-      className={`w-full border border-border bg-popover p-3 text-popover-foreground shadow-md sm:w-72 ${
+      className={`vzn-liquid-glass vzn-liquid-glass-modal w-full rounded-2xl px-3.5 py-2.5 text-foreground sm:w-80 ${
         pinned ? '' : 'pointer-events-none'
       }`}
     >
-      <div className="flex items-center gap-2 text-xs">
-        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-primary" />
+      <div className="relative z-10 flex items-center gap-2 text-xs">
+        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
         {pinned ? (
           <a
-            href={wocTxUrl(branch.txid)}
+            href={bananaBlocksTxUrl(branch.txid)}
             target="_blank"
             rel="noopener noreferrer"
-            className="min-w-0 font-mono hover:underline"
+            className="min-w-0 truncate font-mono hover:text-amber-700 hover:underline dark:hover:text-amber-300"
             title={`${branch.txid}:${branch.outputIndex}`}
           >
             {shortTxid(branch.txid)}:{branch.outputIndex}
           </a>
         ) : (
-          <span className="min-w-0 font-mono" title={`${branch.txid}:${branch.outputIndex}`}>
+          <span className="min-w-0 truncate font-mono" title={`${branch.txid}:${branch.outputIndex}`}>
             {shortTxid(branch.txid)}:{branch.outputIndex}
           </span>
         )}
-        <span className="ml-auto text-muted-foreground">
-          {branch.genesis ? 'Genesis' : branch.live ? 'Live' : 'Spent'}
+        <span
+          className={`ml-auto shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] ${statusClass}`}
+        >
+          {statusLabel}
         </span>
       </div>
     </div>
@@ -355,11 +364,11 @@ export default function FractalTransactionTree({
   return (
     <section
       ref={sectionRef}
-      className="relative h-[calc(100svh-9.5rem)] min-h-[420px] overflow-hidden border-y border-border/70 bg-background lg:h-[calc(100dvh-12rem)] lg:min-h-[620px] lg:rounded-xl lg:border"
+      className="vzn-liquid-glass relative h-[calc(100svh-10.5rem)] min-h-[420px] rounded-3xl lg:h-[calc(100dvh-9rem)] lg:min-h-[620px]"
     >
       <svg
         ref={svgRef}
-        className="h-full w-full cursor-grab touch-none select-none active:cursor-grabbing"
+        className="relative z-10 h-full w-full cursor-grab touch-none select-none active:cursor-grabbing"
         role="img"
         aria-label="Interactive fractal tree of minter outputs"
         onClick={() => setCard(null)}
@@ -434,13 +443,15 @@ export default function FractalTransactionTree({
         </g>
       </svg>
 
-      <div className="pointer-events-none absolute left-3 top-3 max-w-[calc(100%-1.5rem)] bg-background/92 px-3 py-2 text-[11px] ring-1 ring-border/70 sm:left-4 sm:top-4 sm:text-xs">
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <MousePointer2 className="h-3.5 w-3.5 shrink-0" />
-          <span className="sm:hidden">Tap a branch · pinch to zoom · drag to pan</span>
-          <span className="hidden sm:inline">
-            Hover a branch · click to pin · scroll to zoom · drag to pan
-          </span>
+      <div className="pointer-events-none absolute left-3 top-3 z-20 max-w-[calc(100%-1.5rem)] sm:left-4 sm:top-4">
+        <div className="vzn-liquid-glass rounded-full px-3.5 py-1.5 text-[11px] sm:text-xs">
+          <div className="relative z-10 flex items-center gap-2 text-muted-foreground">
+            <MousePointer2 className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span className="sm:hidden">Tap a branch · pinch to zoom · drag to pan</span>
+            <span className="hidden sm:inline">
+              Hover a branch · click to pin · scroll to zoom · drag to pan
+            </span>
+          </div>
         </div>
       </div>
 
@@ -463,52 +474,58 @@ export default function FractalTransactionTree({
         </div>
       )}
 
-      <div className="absolute bottom-3 left-3 flex overflow-hidden rounded-md border border-border bg-background shadow-sm sm:bottom-4 sm:left-4">
-        <button
-          type="button"
-          className="grid h-11 w-11 place-items-center border-r border-border text-muted-foreground hover:bg-muted hover:text-foreground sm:h-8 sm:w-8"
-          onClick={() => zoomBy(1.35)}
-          aria-label="Zoom in"
-        >
-          <Plus className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          className="grid h-11 w-11 place-items-center border-r border-border text-muted-foreground hover:bg-muted hover:text-foreground sm:h-8 sm:w-8"
-          onClick={() => zoomBy(1 / 1.35)}
-          aria-label="Zoom out"
-        >
-          <Minus className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          className="grid h-11 w-11 place-items-center text-muted-foreground hover:bg-muted hover:text-foreground sm:h-8 sm:w-8"
-          onClick={fitTree}
-          aria-label="Fit tree"
-        >
-          <Maximize2 className="h-3.5 w-3.5" />
-        </button>
+      <div className="absolute bottom-3 left-3 z-20 sm:bottom-4 sm:left-4">
+        <div className="vzn-liquid-glass flex items-center gap-1 rounded-full p-1">
+          <button
+            type="button"
+            className="vzn-liquid-glass-btn relative z-10 grid h-9 w-9 place-items-center rounded-full text-foreground/80 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 sm:h-8 sm:w-8"
+            onClick={() => zoomBy(1.35)}
+            aria-label="Zoom in"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            className="vzn-liquid-glass-btn relative z-10 grid h-9 w-9 place-items-center rounded-full text-foreground/80 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 sm:h-8 sm:w-8"
+            onClick={() => zoomBy(1 / 1.35)}
+            aria-label="Zoom out"
+          >
+            <Minus className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            className="vzn-liquid-glass-btn relative z-10 grid h-9 w-9 place-items-center rounded-full text-foreground/80 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 sm:h-8 sm:w-8"
+            onClick={fitTree}
+            aria-label="Fit tree"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
-      <div className="pointer-events-none absolute bottom-16 left-3 right-3 flex flex-wrap items-center justify-center gap-3 bg-background/92 px-2 py-2 text-[10px] text-muted-foreground ring-1 ring-border/70 sm:bottom-4 sm:left-auto sm:right-4 sm:gap-4 sm:px-3 sm:text-[11px]">
-        {realtimeTxids && realtimeTxids.size > 0 ? (
-          <span className="flex items-center gap-1.5">
-            <span className="h-0.5 w-5 bg-purple-600" />
-            New
-          </span>
-        ) : null}
-        <span className="flex items-center gap-1.5">
-          <span className="h-0.5 w-5 bg-emerald-600" />
-          Live
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-px w-5 bg-red-600" />
-          Spent
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-0.5 w-5 bg-foreground" />
-          Genesis
-        </span>
+      <div className="pointer-events-none absolute bottom-16 left-3 right-3 z-20 flex justify-center sm:bottom-4 sm:left-auto sm:right-4">
+        <div className="vzn-liquid-glass rounded-full px-3.5 py-2 text-[10px] text-muted-foreground sm:px-4 sm:text-[11px]">
+          <div className="relative z-10 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+            {realtimeTxids && realtimeTxids.size > 0 ? (
+              <span className="flex items-center gap-1.5">
+                <span className="h-0.5 w-5 rounded-full bg-purple-600" />
+                New
+              </span>
+            ) : null}
+            <span className="flex items-center gap-1.5">
+              <span className="h-0.5 w-5 rounded-full bg-emerald-600" />
+              Live
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-px w-5 rounded-full bg-red-600" />
+              Spent
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-0.5 w-5 rounded-full bg-foreground" />
+              Genesis
+            </span>
+          </div>
+        </div>
       </div>
     </section>
   )

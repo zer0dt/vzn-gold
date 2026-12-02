@@ -2,7 +2,7 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import React from "react";
 import { Button } from "@/app/components/ui/button";
-import { wocAddressUrl, wocTxUrl } from "@/app/lib/explorer";
+import { bananaBlocksTxUrl, wocAddressUrl, wocTxUrl } from "@/app/lib/explorer";
 import {
   formatProfileDisplayName,
   isBapIdLikeUsername,
@@ -45,14 +45,7 @@ export const PostHeader = React.memo(({ post, currentBlockHeight }: PostHeaderPr
   const pathname = usePathname();
   const profile = post.profile;
   const authorAddress = post.author_address || post.wallet_address || null;
-  const hasProfilePage = Boolean(profile?.bap_id || post.user_id);
-  const profileLink = hasProfilePage
-    ? profilePath({
-      bap_id: profile?.bap_id,
-      username: profile?.username,
-      user_id: post.user_id,
-    })
-    : null;
+  const profileLink = profilePath({ bap_id: profile?.bap_id });
   const displayName = formatProfileDisplayName(profile?.username, {
     bapId: profile?.bap_id,
     fallback:
@@ -66,7 +59,7 @@ export const PostHeader = React.memo(({ post, currentBlockHeight }: PostHeaderPr
   const titleName =
     profile?.username || profile?.bap_id || authorAddress || displayName;
   const isClickable = Boolean(profileLink || authorAddress);
-  const xLink = hasProfilePage && profile?.username
+  const xLink = profileLink && profile?.username
     ? `https://x.com/${profile.username}`
     : undefined;
   const shortTxid = formatShortTxid(post.txid, { headChars: 6, tailChars: 6 });
@@ -140,17 +133,19 @@ export const PostHeader = React.memo(({ post, currentBlockHeight }: PostHeaderPr
             {hasBlockInfo && (
               <span
                 role="tooltip"
-                className="pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-50 w-max max-w-[240px] -translate-x-1/2 scale-95 rounded-lg border border-border/70 bg-popover/95 px-2.5 py-1.5 text-left opacity-0 shadow-lg shadow-black/10 backdrop-blur-md transition-[opacity,transform] duration-100 ease-out group-hover/time:scale-100 group-hover/time:opacity-100 dark:shadow-black/40"
+                className="pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-50 w-max -translate-x-1/2 scale-95 whitespace-nowrap opacity-0 transition-[opacity,transform] duration-150 ease-out group-hover/time:scale-100 group-hover/time:opacity-100"
               >
-                <span
-                  className={`block font-post-mono text-[11px] font-medium tabular-nums tracking-wide ${isUnconfirmed
-                    ? "text-amber-600 dark:text-amber-300"
-                    : "text-foreground"
-                    }`}
-                >
-                  {isUnconfirmed
-                    ? "Unconfirmed"
-                    : `Block ${Number(blockHeight).toLocaleString()}`}
+                <span className="vzn-liquid-glass vzn-liquid-glass-modal inline-flex items-center whitespace-nowrap rounded-full px-3 py-1 text-left">
+                  <span
+                    className={`relative z-10 whitespace-nowrap font-post-mono text-[11px] font-medium tabular-nums tracking-wide ${isUnconfirmed
+                      ? "text-amber-600 dark:text-amber-300"
+                      : "text-foreground"
+                      }`}
+                  >
+                    {isUnconfirmed
+                      ? "Unconfirmed"
+                      : `Block ${Number(blockHeight).toLocaleString()}`}
+                  </span>
                 </span>
               </span>
             )}
@@ -165,13 +160,13 @@ export const PostHeader = React.memo(({ post, currentBlockHeight }: PostHeaderPr
           onClick={(e) => {
             e.stopPropagation();
             if (isTxDetailPage) {
-              window.open(wocTxUrl(post.txid), "_blank", "noopener,noreferrer");
+              window.open(bananaBlocksTxUrl(post.txid), "_blank", "noopener,noreferrer");
             } else {
               router.push(`/tx/${post.txid}`);
             }
           }}
-          title={isTxDetailPage ? "View on Whatsonchain" : "Open post"}
-          aria-label={isTxDetailPage ? "View on Whatsonchain" : "Open post"}
+          title={isTxDetailPage ? "View on BananaBlocks" : "Open post"}
+          aria-label={isTxDetailPage ? "View on BananaBlocks" : "Open post"}
         >
           <span className="sm:hidden">{mobileShortTxid}</span>
           <span className="hidden sm:inline">{shortTxid}</span>

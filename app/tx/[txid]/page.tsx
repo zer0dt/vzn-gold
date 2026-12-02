@@ -9,6 +9,7 @@ import { notFound } from 'next/navigation'
 import BackButton from '@/app/components/BackButton'
 import { PostSkeleton } from '@/app/components/PostSkeleton'
 import { ClientPost } from '@/app/components/ClientPost'
+import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
 import { ScrollToTop } from '@/app/components/ScrollToTop'
 import { ArrowLeft } from 'lucide-react'
 import TxPageTitle from './TxPageTitle'
@@ -92,9 +93,9 @@ async function PostWithData({ params }: { params: Promise<{ txid: string }> }) {
       </div>
 
       <Suspense fallback={
-        <div className="rounded-2xl border border-border/80 dark:border-border/70 bg-card shadow-sm dark:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85)] overflow-hidden">
+        <LiquidGlassCard interactive={false} className="rounded-3xl">
           <PostSkeleton />
-        </div>
+        </LiquidGlassCard>
       }>
         <HydrationBoundary state={dehydrate(queryClient)}>
           <ClientPost post={post} showDivider={false} />
@@ -111,12 +112,12 @@ function TxPageSkeleton() {
       {/* Header skeleton */}
       <div className="flex items-center gap-3 mb-4 px-4">
         <div className="w-9 h-9 rounded-full bg-muted animate-pulse"></div>
-        <div className="h-7 w-28 bg-muted rounded animate-pulse"></div>
+        <div className="h-7 w-28 bg-muted rounded-full animate-pulse"></div>
       </div>
       
-      <div className="rounded-2xl border border-border/80 dark:border-border/70 bg-card shadow-sm dark:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85)] overflow-hidden">
+      <LiquidGlassCard interactive={false} className="rounded-3xl">
         <PostSkeleton />
-      </div>
+      </LiquidGlassCard>
     </div>
   )
 }

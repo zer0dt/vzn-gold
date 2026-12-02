@@ -6,6 +6,7 @@ import { Loader2, RefreshCw } from "lucide-react"
 import { useBlockHeightContext } from "@/app/contexts/BlockHeightContext"
 import { useBSVPrice } from "@/app/hooks/use-bsv-price"
 import { Button } from "@/app/components/ui/button"
+import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card"
 import { formatCompactSupply } from "@/app/lib/formatCompactSupply"
 import { formatTokenTicker } from "@/app/lib/formatTokenTicker"
 import { useNetworkStats } from "@/app/hooks/use-network-stats"
@@ -64,18 +65,18 @@ function NetworkStatsPanelContent() {
   
   return (
     <div className="sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto pb-12">
-      {/* Network info section - Enhanced card design */}
-      <div className="rounded-2xl border border-border/80 bg-card/95 backdrop-blur overflow-hidden shadow-[0_1px_2px_rgba(20,16,12,0.04),0_0_0_1px_rgba(245,158,11,0.08)] dark:border-border/70 dark:bg-card/95 dark:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85),0_0_0_1px_rgba(245,158,11,0.08)] hover:shadow-[0_0_0_1px_rgba(245,158,11,0.16),0_18px_40px_-24px_rgba(245,158,11,0.2)] transition-all duration-300">
+      {/* Network info section - Liquid Glass card */}
+      <LiquidGlassCard className="rounded-3xl">
 
-        <div className="grid grid-cols-2 gap-0.5 p-0.5">
+        <div className="grid grid-cols-2 gap-0.5 p-1">
           {/* Block Height */}
-          <div className="flex flex-col p-3 rounded-xl hover:bg-muted/30 transition-colors">
+          <div className="flex flex-col p-3 rounded-2xl">
             <div className="flex items-center gap-2 mb-1">
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500/70 shadow-[0_0_8px_rgba(16,185,129,0.45)] animate-pulse" />
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500/80 shadow-[0_0_8px_rgba(16,185,129,0.5)] animate-pulse" />
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Block Height</span>
             </div>
             {blockHeight ? (
-              <span className="text-sm font-mono tabular-nums text-center text-foreground/90">
+              <span className="text-sm font-mono tabular-nums text-center text-foreground">
                 {blockHeight.toLocaleString()}
               </span>
             ) : (
@@ -86,13 +87,13 @@ function NetworkStatsPanelContent() {
           </div>
 
           {/* Satoshi Price */}
-          <div className="flex flex-col p-3 rounded-xl hover:bg-muted/30 transition-colors">
+          <div className="flex flex-col p-3 rounded-2xl">
             <div className="flex items-center gap-2 mb-1">
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400/80 shadow-[0_0_8px_rgba(245,158,11,0.55)] animate-pulse" />
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400/90 shadow-[0_0_8px_rgba(245,158,11,0.55)] animate-pulse" />
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">sat price</span>
             </div>
             {bsvPrice ? (
-              <span className="text-sm font-mono tabular-nums text-center text-foreground/90">
+              <span className="text-sm font-mono tabular-nums text-center text-foreground">
                 ${(bsvPrice / 100000000).toFixed(8)}
               </span>
             ) : (
@@ -102,16 +103,16 @@ function NetworkStatsPanelContent() {
             )}
           </div>
 
-          <div className="col-span-2 flex flex-col px-3 pb-3 rounded-xl hover:bg-muted/30 transition-colors">
+          <div className="col-span-2 flex flex-col px-3 pb-3 pt-1 rounded-2xl">
             <div className="flex items-center justify-between gap-2 mb-1">
               <div className="flex items-center gap-2">
-                <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400/80 shadow-[0_0_8px_rgba(245,158,11,0.55)] animate-pulse" />
+                <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400/90 shadow-[0_0_8px_rgba(245,158,11,0.55)] animate-pulse" />
                 <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Minted Supply</span>
               </div>
               <div className="flex items-center gap-0.5">
                 <Link
                   href="/tree"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-sm transition-colors hover:bg-amber-400/10"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-sm transition-colors hover:bg-amber-400/15"
                   title="View mint tree"
                   aria-label="View mint tree"
                 >
@@ -121,7 +122,7 @@ function NetworkStatsPanelContent() {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="h-7 w-7 rounded-full text-muted-foreground hover:bg-amber-400/10 hover:text-amber-600 dark:hover:text-amber-300"
+                  className="h-7 w-7 rounded-full text-muted-foreground hover:bg-amber-400/15 hover:text-amber-600 dark:hover:text-amber-300"
                   onClick={refreshMintedSupply}
                   disabled={isMintedSupplyLoading}
                   title="Refresh minted supply"
@@ -137,14 +138,14 @@ function NetworkStatsPanelContent() {
               </div>
             ) : data ? (
               <>
-                <span className="text-sm font-mono tabular-nums text-center text-foreground/90">
+                <span className="text-sm font-mono tabular-nums text-center text-foreground">
                   {formatCompactSupply(data.mintedTokens)} / {formatCompactSupply(data.totalTokens)}
                   {tokenTicker ? ` ${tokenTicker}` : ''}
                 </span>
                 <span className="mt-1 text-center font-mono tabular-nums text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                   {data.mintedPercentage.toFixed(2)}% minted
                 </span>
-                <div className="mt-3 h-1.5 overflow-hidden rounded-full border border-border/60 bg-background/60 backdrop-blur">
+                <div className="mt-3 h-1.5 overflow-hidden rounded-full border border-white/50 dark:border-white/10 bg-foreground/[0.08] dark:bg-black/35 backdrop-blur-sm">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_12px_-2px_rgba(245,158,11,0.7)] transition-[width] duration-500"
                     style={{ width: `${Math.min(data.mintedPercentage, 100)}%` }}
@@ -189,7 +190,7 @@ function NetworkStatsPanelContent() {
             )}
           </div> */}
         </div>
-      </div>
+      </LiquidGlassCard>
     </div>
   )
 }
@@ -199,7 +200,7 @@ export default function NetworkStatsPanel() {
   return (
     <React.Suspense
       fallback={
-        <div className="h-[300px] rounded-2xl border border-border/60 bg-gradient-to-r from-foreground/[0.04] via-foreground/[0.1] to-foreground/[0.04] bg-[length:200%_100%] animate-gradient-x backdrop-blur" />
+        <LiquidGlassCard interactive={false} className="h-[220px] rounded-3xl animate-pulse" />
       }
     >
       <NetworkStatsPanelContent />

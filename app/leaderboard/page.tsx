@@ -5,6 +5,7 @@ import { Suspense } from 'react'
 import { Loader2, ArrowLeft } from "lucide-react"
 import { TotalValueLockedDisplay } from './TotalValueLockedDisplay'
 import BackButton from '@/app/components/BackButton'
+import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
 import LeaderboardList from './LeaderboardList'
 
 export const dynamic = 'force-dynamic'
@@ -64,16 +65,16 @@ export default async function LeaderboardPage() {
         <BackButton>
           <ArrowLeft className="h-5 w-5" />
         </BackButton>
-        <div className="flex-1 flex justify-between items-center">
-          <h1 className="font-nordwand text-2xl font-bold tracking-tight">Leaderboard</h1>
-        </div>
+        <h1 className="sr-only">Leaderboard</h1>
       </div>
       
       <Suspense fallback={
-        <div className="flex flex-col items-center justify-center min-h-[300px] gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-amber-500 dark:text-amber-400" />
-          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Loading leaderboard…</p>
-        </div>
+        <LiquidGlassCard interactive={false} className="rounded-3xl p-12">
+          <div className="flex flex-col items-center justify-center min-h-[220px] gap-3">
+            <Loader2 className="h-8 w-8 animate-spin text-amber-500 dark:text-amber-400" />
+            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Loading leaderboard…</p>
+          </div>
+        </LiquidGlassCard>
       }>
         <LeaderboardDisplay />
       </Suspense>

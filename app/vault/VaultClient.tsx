@@ -9,6 +9,7 @@ import { useToast } from "@/app/hooks/use-toast"
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/app/contexts/AuthContext'
+import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
 import VaultLoadingState from './VaultLoadingState'
 
 const VaultContent = dynamic(() => import('./VaultContent'))
@@ -46,11 +47,11 @@ export default function VaultClient() {
   // Show connect wallet message if authenticated but no wallet
   if (!walletAddress) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
-        <h2 className="text-lg font-medium text-muted-foreground">
+      <LiquidGlassCard className="rounded-3xl p-10 text-center">
+        <h2 className="text-base font-medium text-muted-foreground">
           Connect your wallet to view locked transactions
         </h2>
-      </div>
+      </LiquidGlassCard>
     )
   }
 

@@ -2,30 +2,26 @@
 
 import { Loader2, RefreshCw } from 'lucide-react'
 import { ThinkingOrb } from 'thinking-orbs'
+import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
 import { useNetworkStats } from '@/app/hooks/use-network-stats'
 import { formatTokenTicker } from '@/app/lib/formatTokenTicker'
 
-export default function WalletTokensTab({
+export default function BasketTokensTab({
   isFetchingVznBalance,
   fetchVznBalance,
   vznBalance,
-  onTradeClick,
 }: {
   isFetchingVznBalance: boolean
   fetchVznBalance: () => void
   vznBalance: number
-  onTradeClick: () => void
 }) {
   const { data } = useNetworkStats()
   const ticker = formatTokenTicker(data?.symbol ?? 'VZN')
 
   return (
-    <div className="rounded-2xl border border-border/80 dark:border-border/70 bg-card/95 backdrop-blur p-4 shadow-sm dark:shadow-[0_0_0_1px_rgba(245,158,11,0.08)]">
+    <LiquidGlassCard className="rounded-3xl p-4 sm:p-5">
       <div className="flex items-center justify-between">
-        <div
-          className="flex items-center space-x-3 group cursor-pointer"
-          onClick={onTradeClick}
-        >
+        <div className="flex items-center space-x-3">
           <div className="w-16 h-16 flex shrink-0 items-center justify-center">
             <ThinkingOrb
               state="searching"
@@ -35,7 +31,7 @@ export default function WalletTokensTab({
             />
           </div>
           <div className="flex items-baseline gap-1.5">
-            <h3 className="font-nordwand text-lg font-bold tracking-tight text-foreground group-hover:underline">Vision</h3>
+            <h3 className="font-nordwand text-lg font-bold tracking-tight text-foreground">Vision</h3>
             <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">({ticker})</span>
           </div>
         </div>
@@ -56,6 +52,6 @@ export default function WalletTokensTab({
           </div>
         </div>
       </div>
-    </div>
+    </LiquidGlassCard>
   )
 }

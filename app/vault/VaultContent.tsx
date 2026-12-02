@@ -4,6 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { ArrowUpDown, Loader2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/app/components/ui/button";
+import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card";
 import {
   Dialog,
   DialogContent,
@@ -19,7 +20,7 @@ import {
   TableRow,
 } from "@/app/components/ui/table";
 import { useLikes } from "@/app/hooks/use-likes";
-import { wocTxUrl } from "@/app/lib/explorer";
+import { bananaBlocksTxUrl } from "@/app/lib/explorer";
 import type {
   BatchUnlockCandidate,
   BatchUnlockProgressEvent,
@@ -691,35 +692,29 @@ export default function VaultContent({
     return (
       <Table className="table-fixed w-full">
         <TableHeader>
-          <TableRow>
-            <TableHead className="w-[34%] text-[10px] sm:text-sm px-1.5 sm:px-3">
-              Transaction
+          <TableRow className="border-foreground/10 dark:border-white/10 hover:bg-transparent">
+            <TableHead className="w-[31%] text-xs sm:text-sm pl-4 pr-1.5 sm:px-4 whitespace-nowrap">
+              <span className="sm:hidden">TXID</span>
+              <span className="hidden sm:inline">Transaction</span>
             </TableHead>
-            <TableHead className="w-[22%] text-[10px] sm:text-sm px-1.5 sm:px-3">
-              <Button
-                variant="ghost"
-                onClick={() => handleSort("sats_amount")}
-                className="flex items-center gap-0.5 h-auto p-0 text-[10px] sm:text-sm max-w-full"
-              >
-                <span className="truncate">Amount</span>
-                <ArrowUpDown className="h-2 w-2 sm:h-3.5 sm:w-3.5 shrink-0" />
-              </Button>
+            <TableHead className="w-[22%] text-xs sm:text-sm px-1.5 sm:px-3 whitespace-nowrap">
+              Amount
             </TableHead>
-            <TableHead className="w-[24%] text-[10px] sm:text-sm px-1.5 sm:px-3">
+            <TableHead className="w-[27%] text-xs sm:text-sm px-1.5 sm:px-3 whitespace-nowrap">
               {tableType === "still-locked" ? (
                 <Button
                   variant="ghost"
                   onClick={() => handleSort("unlock_height")}
-                  className="flex items-center gap-0.5 h-auto p-0 text-[10px] sm:text-sm max-w-full"
+                  className="flex items-center gap-1 h-auto p-0 text-xs sm:text-sm max-w-full hover:bg-transparent hover:text-foreground whitespace-nowrap"
                 >
-                  <span className="truncate">Status</span>
-                  <ArrowUpDown className="h-2 w-2 sm:h-3.5 sm:w-3.5 shrink-0" />
+                  <span className="truncate">Unlocks In</span>
+                  <ArrowUpDown className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
                 </Button>
               ) : (
-                <span className="text-[10px] sm:text-sm">Status</span>
+                <span className="text-xs sm:text-sm">Status</span>
               )}
             </TableHead>
-            <TableHead className="w-[20%] text-[10px] sm:text-sm px-1.5 sm:px-3">
+            <TableHead className="w-[20%] text-xs sm:text-sm pl-1.5 pr-4 sm:px-4 text-right sm:text-left whitespace-nowrap">
               <span className="sm:hidden">USD</span>
               <span className="hidden sm:inline">USD Value</span>
             </TableHead>
@@ -727,32 +722,40 @@ export default function VaultContent({
         </TableHeader>
         <TableBody>
           {displayLikes.map((like) => (
-            <TableRow key={like.txid}>
-              <TableCell className="min-w-0 px-1.5 sm:px-3 py-2">
+            <TableRow
+              key={like.txid}
+              className="border-foreground/10 dark:border-white/10 hover:bg-white/40 dark:hover:bg-white/5"
+            >
+              <TableCell className="min-w-0 pl-4 pr-1.5 sm:px-4 py-2.5 whitespace-nowrap">
                 <a
-                  href={wocTxUrl(like.txid)}
+                  href={bananaBlocksTxUrl(like.txid)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[10px] sm:text-sm font-mono text-muted-foreground hover:text-amber-600 dark:hover:text-amber-300 transition-colors block truncate"
+                  className="text-xs sm:text-sm font-mono text-muted-foreground hover:text-amber-600 dark:hover:text-amber-300 transition-colors block truncate whitespace-nowrap"
                   title={like.txid}
                 >
-                  {formatShortTxid(like.txid, VAULT_TABLE_SHORT_TXID)}
+                  <span className="sm:hidden">
+                    {formatShortTxid(like.txid, { headChars: 4, tailChars: 4 })}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {formatShortTxid(like.txid, VAULT_TABLE_SHORT_TXID)}
+                  </span>
                 </a>
               </TableCell>
-              <TableCell className="font-medium text-[10px] sm:text-sm px-1.5 sm:px-3 py-2 tabular-nums">
-                <span className="block truncate">
+              <TableCell className="font-medium text-xs sm:text-sm px-1.5 sm:px-3 py-2.5 tabular-nums whitespace-nowrap">
+                <span className="block truncate whitespace-nowrap">
                   {formatSatsAbbreviated(like.sats_amount)} sats
                 </span>
               </TableCell>
-              <TableCell className="text-[10px] sm:text-sm px-1.5 sm:px-3 py-2">
-                <span className="block truncate">
+              <TableCell className="text-xs sm:text-sm px-1.5 sm:px-3 py-2.5 whitespace-nowrap">
+                <span className="block truncate whitespace-nowrap">
                   {tableType === "still-locked"
                     ? `${getBlocksUntilUnlock(like.unlock_height)} blocks`
                     : "Unlockable"}
                 </span>
               </TableCell>
-              <TableCell className="text-muted-foreground text-[10px] sm:text-sm px-1.5 sm:px-3 py-2 tabular-nums">
-                <span className="block truncate">
+              <TableCell className="text-muted-foreground text-xs sm:text-sm pl-1.5 pr-4 sm:px-4 py-2.5 tabular-nums text-right sm:text-left whitespace-nowrap">
+                <span className="block truncate whitespace-nowrap">
                   {formatSatsToUSD(like.sats_amount, bsvPrice)}
                 </span>
               </TableCell>
@@ -775,15 +778,13 @@ export default function VaultContent({
   if (hasError) {
     return (
       <div className="relative">
-        <div className="w-full max-w-4xl lg:my-0 mt-4 mx-auto px-2 sm:px-4 pb-4 sm:pb-8">
-          <div className="flex flex-col items-center justify-center py-12 space-y-4">
-            <div className="p-4 rounded-2xl border border-destructive/30 bg-destructive/5 backdrop-blur text-center">
-              <div className="text-sm text-destructive">
-                Failed to load your locked likes. Please try refreshing the
-                page.
-              </div>
+        <div className="w-full max-w-4xl lg:my-0 mt-4 mx-auto pb-4 sm:pb-8">
+          <LiquidGlassCard interactive={false} className="rounded-3xl p-8 text-center">
+            <div className="text-sm text-destructive">
+              Failed to load your locked likes. Please try refreshing the
+              page.
             </div>
-          </div>
+          </LiquidGlassCard>
         </div>
       </div>
     );
@@ -791,96 +792,108 @@ export default function VaultContent({
 
   return (
     <div className="relative">
-      <div className="w-full max-w-4xl lg:my-0 mx-auto px-2 sm:px-4 pb-4 sm:pb-8">
+      <div className="w-full max-w-4xl lg:my-0 mx-auto pb-4 sm:pb-8">
         {/* Stat Cards */}
-        <div className="grid grid-cols-2 gap-1.5 sm:gap-4 mb-4 sm:mb-10">
-          <div
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 mb-4 sm:mb-6">
+          <LiquidGlassCard
+            role="button"
+            tabIndex={0}
             onClick={() => setActiveView("locked")}
-            className={cn(
-              "p-1.5 sm:p-4 border rounded-2xl cursor-pointer transition-all duration-300 min-h-[80px] sm:min-h-[120px] flex flex-col backdrop-blur bg-card/95",
-              activeView === "locked"
-                ? "border-amber-400/50 shadow-[0_0_0_1px_rgba(245,158,11,0.16),0_10px_30px_-20px_rgba(0,0,0,0.35)]"
-                : "border-border/80 dark:border-border/70 shadow-sm dark:shadow-none hover:border-amber-400/40 hover:bg-card",
-            )}
-          >
-            <div className="flex-1 space-y-0.5 sm:space-y-1">
-              <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                Currently Locked ({totalLockedCount})
-              </div>
-              <div className="text-sm sm:text-2xl font-bold font-mono tabular-nums">
-                {formatSatsAbbreviated(totalLockedSats)} sats
-              </div>
-              <div className="text-[10px] sm:text-sm text-muted-foreground">
-                {formatSatsToUSD(totalLockedSats, bsvPrice)}
-              </div>
-            </div>
-            <div className="h-5 sm:h-8 flex items-end">
-              {/* Empty space to match the other card */}
-            </div>
-          </div>
-          <div
-            onClick={() => {
-              setActiveView("unlockable");
-              if (unlockableSats > 0) {
-                // Optional: could still show unlock modal on secondary click
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setActiveView("locked");
               }
             }}
             className={cn(
-              "p-1.5 sm:p-4 border rounded-2xl cursor-pointer transition-all duration-300 min-h-[80px] sm:min-h-[120px] flex flex-col backdrop-blur bg-card/95",
-              activeView === "unlockable"
-                ? "border-amber-400/60 bg-gradient-to-b from-amber-400/[0.12] to-amber-400/[0.02] shadow-[0_0_0_1px_rgba(245,158,11,0.3),0_18px_45px_-20px_rgba(245,158,11,0.45)]"
-                : unlockableSats > 0
-                  ? "border-amber-400/40 shadow-sm dark:shadow-none hover:border-amber-400/60 hover:bg-card"
-                  : "border-border/80 dark:border-border/70 shadow-sm dark:shadow-none hover:border-amber-400/40 hover:bg-card",
+              "rounded-3xl p-3 sm:p-5 cursor-pointer transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 hover:-translate-y-[1px]",
+              activeView === "locked" &&
+                "ring-1 ring-amber-500/50 dark:ring-amber-400/45",
             )}
           >
-            <div className="flex-1 space-y-0.5 sm:space-y-1">
-              <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                Ready to Unlock ({unlockableCount})
+            <div className="min-h-[82px] sm:min-h-[104px] flex flex-col">
+              <div className="flex-1 space-y-1">
+                <div className="font-mono text-[11px] uppercase tracking-[0.08em] sm:tracking-[0.14em] text-muted-foreground whitespace-nowrap truncate">
+                  Currently Locked ({totalLockedCount})
+                </div>
+                <div className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-foreground whitespace-nowrap">
+                  {formatSatsAbbreviated(totalLockedSats)} sats
+                </div>
+                <div className="text-xs sm:text-sm text-muted-foreground whitespace-nowrap">
+                  {formatSatsToUSD(totalLockedSats, bsvPrice)}
+                </div>
               </div>
-              <div className={cn(
-                "text-sm sm:text-2xl font-bold font-mono tabular-nums",
-                unlockableSats > 0 ? "text-transparent bg-clip-text bg-gradient-to-r from-[#B45309] via-[#D97706] to-[#B45309] dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#FBBF24]" : "",
-              )}>
-                {formatSatsAbbreviated(unlockableSats)} sats
-              </div>
-              <div className="text-[10px] sm:text-sm text-muted-foreground">
-                {formatSatsToUSD(unlockableSats, bsvPrice)}
+              <div className="h-6 sm:h-8 flex items-end">
+                {/* Empty space to match the other card */}
               </div>
             </div>
-            <div className="h-5 sm:h-8 flex items-end">
-              <div
-                className={cn(
-                  "w-full transition-all duration-300 ease-in-out",
-                  unlockableSats > 0 && activeView === "unlockable"
-                    ? "opacity-100 transform translate-y-0"
-                    : "opacity-0 transform translate-y-2 pointer-events-none",
-                )}
-              >
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    resetUnlockWizard();
-                    setShowUnlockModal(true);
-                    requestAnimationFrame(() => void runAutomaticVaultUnlock());
-                  }}
-                  className="group relative inline-flex w-full items-center justify-center overflow-hidden rounded-full bg-gradient-to-r from-amber-400 via-amber-500 to-amber-400 px-3 text-[10px] sm:text-xs font-semibold text-black h-5 sm:h-8 shadow-[0_8px_20px_-10px_rgba(245,158,11,0.55)] transition-all hover:scale-[1.01] hover:shadow-[0_12px_30px_-10px_rgba(245,158,11,0.75)]"
+          </LiquidGlassCard>
+
+          <LiquidGlassCard
+            role="button"
+            tabIndex={0}
+            onClick={() => setActiveView("unlockable")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setActiveView("unlockable");
+              }
+            }}
+            className={cn(
+              "rounded-3xl p-3 sm:p-5 cursor-pointer transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 hover:-translate-y-[1px]",
+              activeView === "unlockable" &&
+                "ring-1 ring-amber-500/55 dark:ring-amber-400/50",
+            )}
+          >
+            <div className="min-h-[82px] sm:min-h-[104px] flex flex-col">
+              <div className="flex-1 space-y-1">
+                <div className="font-mono text-[11px] uppercase tracking-[0.08em] sm:tracking-[0.14em] text-muted-foreground whitespace-nowrap truncate">
+                  Ready to Unlock ({unlockableCount})
+                </div>
+                <div className={cn(
+                  "text-lg sm:text-2xl font-bold font-mono tabular-nums text-foreground whitespace-nowrap",
+                  unlockableSats > 0 ? "text-transparent bg-clip-text bg-gradient-to-r from-[#B45309] via-[#D97706] to-[#B45309] dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#FBBF24]" : "",
+                )}>
+                  {formatSatsAbbreviated(unlockableSats)} sats
+                </div>
+                <div className="text-xs sm:text-sm text-muted-foreground whitespace-nowrap">
+                  {formatSatsToUSD(unlockableSats, bsvPrice)}
+                </div>
+              </div>
+              <div className="h-6 sm:h-8 flex items-end">
+                <div
+                  className={cn(
+                    "w-full transition-all duration-300 ease-in-out",
+                    unlockableSats > 0 && activeView === "unlockable"
+                      ? "opacity-100 transform translate-y-0"
+                      : "opacity-0 transform translate-y-2 pointer-events-none",
+                  )}
                 >
-                  <span className="absolute inset-0 bg-gradient-to-r from-amber-300 via-amber-200 to-amber-300 opacity-0 transition-opacity group-hover:opacity-100" />
-                  <span className="relative">Unlock All</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      resetUnlockWizard();
+                      setShowUnlockModal(true);
+                      requestAnimationFrame(() => void runAutomaticVaultUnlock());
+                    }}
+                    className="group relative inline-flex w-full items-center justify-center overflow-hidden rounded-full bg-gradient-to-r from-amber-400 via-amber-500 to-amber-400 px-3 text-xs font-semibold text-black h-6 sm:h-8 shadow-[0_8px_20px_-10px_rgba(245,158,11,0.55)] transition-all hover:scale-[1.01] hover:shadow-[0_12px_30px_-10px_rgba(245,158,11,0.75)] whitespace-nowrap"
+                  >
+                    <span className="absolute inset-0 bg-gradient-to-r from-amber-300 via-amber-200 to-amber-300 opacity-0 transition-opacity group-hover:opacity-100" />
+                    <span className="relative">Unlock All</span>
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          </LiquidGlassCard>
         </div>
 
         {/* Table Content */}
-        <div
-          className="w-full rounded-2xl border border-border/80 dark:border-border/70 overflow-hidden bg-card/95 backdrop-blur shadow-sm dark:shadow-none"
-          style={{ height: VAULT_TABLE_HEIGHT_PX }}
-        >
-          <div className="h-full overflow-y-auto overflow-x-hidden">
+        <LiquidGlassCard interactive={false} className="w-full rounded-3xl">
+          <div
+            className="overflow-y-auto overflow-x-hidden"
+            style={{ height: VAULT_TABLE_HEIGHT_PX }}
+          >
             <div className="w-full max-w-full h-full">
               {activeView === "locked" ? (
                 stillLockedLikes.length > 0 ? (
@@ -900,7 +913,7 @@ export default function VaultContent({
                     unlockableLimit,
                   )}
                   {unlockableLikes.length > unlockableLimit && (
-                    <div className="p-2 sm:p-4 border-t border-border/80 dark:border-border/70 bg-card/95 backdrop-blur">
+                    <div className="p-2 sm:p-4 border-t border-foreground/10 dark:border-white/10">
                       <Button
                         variant="outline"
                         onClick={() =>
@@ -908,7 +921,7 @@ export default function VaultContent({
                             (prev) => prev + VAULT_TABLE_VISIBLE_ROWS,
                           )
                         }
-                        className="w-full rounded-full border-border/80 dark:border-border/70 bg-card/95 backdrop-blur text-xs sm:text-sm hover:border-amber-400/60 hover:bg-amber-400/10 hover:text-amber-600 dark:hover:text-amber-300"
+                        className="vzn-liquid-glass-btn w-full rounded-full font-sans font-semibold text-xs sm:text-sm focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground hover:text-foreground"
                       >
                         Show More ({unlockableLikes.length - unlockableLimit}{" "}
                         remaining)
@@ -925,27 +938,39 @@ export default function VaultContent({
               )}
             </div>
           </div>
-        </div>
+        </LiquidGlassCard>
 
         {/* Unlock Status Modal */}
         <Dialog
           open={showUnlockModal}
           onOpenChange={(open) => {
+            if (!open && (isUnlocking || unlockStatus.isProcessing)) return;
             setShowUnlockModal(open);
             if (!open) {
               resetUnlockWizard();
             }
           }}
         >
-          <DialogContent className="w-[92vw] max-w-md max-h-[85vh] p-5 sm:p-6 mx-auto rounded-2xl flex flex-col gap-0 border border-border/60 bg-background/95 backdrop-blur-xl shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)] overflow-hidden">
+          <DialogContent
+            liquidGlass
+            closeDisabled={isUnlocking || unlockStatus.isProcessing}
+            onInteractOutside={(e) => {
+              if (isUnlocking || unlockStatus.isProcessing) e.preventDefault();
+            }}
+            onEscapeKeyDown={(e) => {
+              if (isUnlocking || unlockStatus.isProcessing) e.preventDefault();
+            }}
+            className="gap-0 w-[calc(100%-1.5rem)] max-w-md p-0"
+          >
+            <div className="flex max-h-[85dvh] flex-col p-5 sm:p-6">
             <DialogHeader className="pb-3 text-center shrink-0">
               <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight">
                 {unlockComplete ? (
-                  <>Unlock <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">complete</span></>
+                  <>Unlock <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#B45309] via-[#D97706] to-[#B45309] dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#FBBF24]">complete</span></>
                 ) : unlockError ? (
-                  <>Unlock <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">failed</span></>
+                  <>Unlock <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#B45309] via-[#D97706] to-[#B45309] dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#FBBF24]">failed</span></>
                 ) : (
-                  <>Unlock <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">vault</span></>
+                  <>Unlock <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#B45309] via-[#D97706] to-[#B45309] dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#FBBF24]">vault</span></>
                 )}
               </DialogTitle>
               {!unlockComplete && !unlockError && (
@@ -987,11 +1012,11 @@ export default function VaultContent({
                     );
                     return (
                       <div className="space-y-3 w-full">
-                        <div className="rounded-xl border border-border/60 bg-background/60 backdrop-blur px-3 py-2.5 text-left space-y-1">
+                        <div className="vzn-liquid-glass-inset rounded-2xl px-3.5 py-3 text-left space-y-1">
                           <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                             {running ? "In progress" : "Starting…"}
                           </div>
-                          <div className="text-sm sm:text-base font-semibold leading-tight">
+                          <div className="text-sm sm:text-base font-semibold leading-tight text-foreground">
                             {headline}
                           </div>
                           <p className="text-xs sm:text-sm text-muted-foreground leading-snug">
@@ -1000,9 +1025,9 @@ export default function VaultContent({
                         </div>
 
                         <div className="w-full space-y-1.5">
-                          <div className="h-2 w-full overflow-hidden rounded-full bg-border/60">
+                          <div className="h-2 w-full overflow-hidden rounded-full border border-white/40 bg-foreground/10 dark:border-white/10 dark:bg-black/35">
                             <div
-                              className="h-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 transition-[width] duration-150"
+                              className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_12px_-2px_rgba(245,158,11,0.7)] transition-[width] duration-150"
                               style={{ width: `${progressPct}%` }}
                             />
                           </div>
@@ -1022,15 +1047,15 @@ export default function VaultContent({
                         </div>
 
                         {unlockBroadcastTxid ? (
-                          <div className="rounded-xl border border-border/60 bg-background/60 backdrop-blur px-3 py-2 text-left">
+                          <div className="vzn-liquid-glass-inset rounded-2xl px-3.5 py-2.5 text-left">
                             <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                               Unlock transaction
                             </div>
                             <a
-                              href={wocTxUrl(unlockBroadcastTxid)}
+                              href={bananaBlocksTxUrl(unlockBroadcastTxid)}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="mt-1 inline-block text-xs sm:text-sm font-medium font-mono text-amber-600 dark:text-amber-300 hover:underline break-all"
+                              className="mt-1 inline-block text-xs sm:text-sm font-medium font-mono text-amber-700 dark:text-amber-300 hover:underline break-all"
                               title={unlockBroadcastTxid}
                             >
                               {unlockBroadcastTxid}
@@ -1041,7 +1066,7 @@ export default function VaultContent({
                     );
                   })()}
 
-                  <div className="w-full flex-1 min-h-[100px] max-h-[200px] overflow-auto rounded-xl border border-border/60 p-2.5 bg-background/40 backdrop-blur text-[10px] sm:text-xs text-left">
+                  <div className="vzn-liquid-glass-inset w-full flex-1 min-h-[100px] max-h-[200px] overflow-auto rounded-2xl p-3 text-[10px] sm:text-xs text-left">
                     <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground mb-1.5">
                       Activity log
                     </div>
@@ -1085,12 +1110,12 @@ export default function VaultContent({
                             : "Your vault has been updated."}
                     </div>
                     {unlockBroadcastTxid ? (
-                      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-left">
+                      <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-left">
                         <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                           Unlock transaction
                         </div>
                         <a
-                          href={wocTxUrl(unlockBroadcastTxid)}
+                          href={bananaBlocksTxUrl(unlockBroadcastTxid)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="mt-1 inline-block text-sm font-medium font-mono text-emerald-700 dark:text-emerald-400 hover:underline break-all"
@@ -1113,7 +1138,7 @@ export default function VaultContent({
                     setShowUnlockModal(false);
                     setUnlockError(null);
                   }}
-                  className="w-full inline-flex items-center justify-center rounded-full border border-border/70 bg-background/60 px-6 py-3 text-sm font-medium text-foreground backdrop-blur transition-colors hover:bg-muted/60"
+                  className="vzn-liquid-glass-pill w-full inline-flex items-center justify-center rounded-full px-6 py-3 text-sm font-medium text-foreground transition-all"
                 >
                   Close
                 </button>
@@ -1129,7 +1154,7 @@ export default function VaultContent({
               ) : (
                 <div
                   aria-hidden
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-full border border-border/60 bg-muted/30 px-6 py-3 text-sm text-muted-foreground"
+                  className="vzn-liquid-glass-inset w-full inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm text-muted-foreground"
                 >
                   {isUnlocking || unlockStatus.isProcessing ? (
                     <>
@@ -1144,6 +1169,7 @@ export default function VaultContent({
                   )}
                 </div>
               )}
+            </div>
             </div>
           </DialogContent>
         </Dialog>

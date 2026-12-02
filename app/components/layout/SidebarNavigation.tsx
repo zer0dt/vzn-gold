@@ -3,6 +3,7 @@
 import { useState, useRef } from "react"
 import { Wallet as WalletIcon, Loader2, Trophy } from "lucide-react"
 import { Button } from "@/app/components/ui/button"
+import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card"
 import { usePathname, useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import Link from "next/link"
@@ -50,6 +51,10 @@ export default function SidebarNavigation() {
   const pathname = usePathname()
   const isBasketActive = pathname === '/basket' || pathname?.startsWith('/vault')
   const isLeaderboardActive = pathname === '/leaderboard'
+  const ownProfileHref = user ? (profilePath({ bap_id: user.bapId }) ?? '/profile') : null
+  const isProfileActive = Boolean(
+    ownProfileHref && (pathname === ownProfileHref || pathname === '/profile')
+  )
 
   let badgeColor = '';
   if (!isAuthLoading && user && !isFetchingProfile) { // Ensure user is logged in and profile is loaded
@@ -78,128 +83,111 @@ export default function SidebarNavigation() {
 
   return (
     <>
-      <nav className="space-y-4 sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto pb-12">
-        {/* User Profile Section - Render based on context user and loading state */}
-        {user && (
-          <ProfileBadge
-            isAuthLoading={isAuthLoading}
-            isFetchingProfile={isFetchingProfile}
-            profileUsername={profileUsername}
-            profileAvatarUrl={profileAvatarUrl}
-            fallbackUsername={user.bapId || user.ownerAddress}
-            onNavigateProfile={() =>
-              router.push(profilePath({ bap_id: user.bapId }) ?? '/profile')
-            }
-          />
-        )}
+      <nav className="sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto pb-12">
+        <LiquidGlassCard className="rounded-3xl p-3.5">
+          <div className="space-y-2.5">
+            {/* User Profile Section - Render based on context user and loading state */}
+            {user && (
+              <ProfileBadge
+                isAuthLoading={isAuthLoading}
+                isFetchingProfile={isFetchingProfile}
+                profileUsername={profileUsername}
+                profileAvatarUrl={profileAvatarUrl}
+                fallbackUsername={user.bapId || user.ownerAddress}
+                isActive={isProfileActive}
+                onNavigateProfile={() =>
+                  router.push(ownProfileHref ?? '/profile')
+                }
+              />
+            )}
 
-        {/* Wallet Button - Conditionally render if user is authenticated */}
-        {!isAuthLoading && user && (
-          <Button
-            variant="ghost"
-            className={`w-full justify-start group relative rounded-full transition-colors ${
-              isBasketActive
-                ? 'bg-card border border-border/80 dark:border-border/70 shadow-sm dark:shadow-none text-foreground font-semibold hover:bg-card'
-                : 'border border-transparent hover:bg-card/60'
-            }`}
-            onClick={() => router.push('/basket')}
-          >
-            {/* Icon Wrapper for Badge Positioning */} 
-            <span className="relative mr-3"> 
-              {isFetchingProfile ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
-              ) : (
-                <>
-                  <WalletIcon className={`h-5 w-5 ${isBasketActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
-                  {/* Notification Badge */} 
-                  {badgeColor && (
-                    <span 
-                      className={`absolute -top-1 -right-1 h-3 w-3 rounded-full animate-pulse border-2 border-background ${badgeColor === 'red' ? 'bg-red-500' : 'bg-green-500'}`}
-                      title={badgeColor === 'red' ? 'Basket needs attention' : 'Basket connected'}
-                    />
+            {/* Wallet Button - Conditionally render if user is authenticated */}
+            {!isAuthLoading && user && (
+              <Button
+                variant="ghost"
+                className={`w-full justify-start group relative rounded-full transition-all duration-200 ${
+                  isBasketActive
+                    ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active text-foreground hover:text-foreground font-semibold'
+                    : 'border border-transparent hover:bg-white/35 dark:hover:bg-white/[0.06] hover:text-foreground'
+                }`}
+                onClick={() => router.push('/basket')}
+              >
+                {/* Icon Wrapper for Badge Positioning */}
+                <span className="relative mr-3">
+                  {isFetchingProfile ? (
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                  ) : (
+                    <>
+                      <WalletIcon className={`h-5 w-5 ${isBasketActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
+                      {/* Notification Badge */}
+                      {badgeColor && (
+                        <span
+                          className={`absolute -top-1 -right-1 h-3 w-3 rounded-full animate-pulse border-2 border-card ${badgeColor === 'red' ? 'bg-red-500' : 'bg-green-500'}`}
+                          title={badgeColor === 'red' ? 'Basket needs attention' : 'Basket connected'}
+                        />
+                      )}
+                    </>
                   )}
-                </>
-              )}
-            </span>
-            <span className="text-base font-sans">Basket</span>
-          </Button>
-        )}
+                </span>
+                <span className="text-base font-sans">Basket</span>
+              </Button>
+            )}
 
-        {/* Leaderboard Button - Always visible */}
-        <Button
-          variant="ghost"
-          className={`w-full justify-start group rounded-full transition-colors ${
-            isLeaderboardActive
-              ? 'bg-card border border-border/80 dark:border-border/70 shadow-sm dark:shadow-none text-foreground font-semibold hover:bg-card'
-              : 'border border-transparent hover:bg-card/60'
-          }`}
-          onClick={() => router.push('/leaderboard')}
-        >
-          <Trophy className={`mr-3 h-5 w-5 ${isLeaderboardActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
-          <span className="text-base font-sans">Leaderboard</span>
-        </Button>
-
-        {/* Profile Button - Conditionally render if user is authenticated */}
-        {/* Removed the explicit Profile button
-        {!isAuthLoading && user && (
-          <Button
-            variant="ghost"
-            className="w-full justify-start group"
-            onClick={() => router.push('/profile')}
-          >
-            <User className="mr-3 h-5 w-5" />
-            <span className="text-base font-sans">Profile</span>
-          </Button>
-        )}
-        */}
-
-
-        
-        {/* Smaller Post Button below search - Now always visible */}
-        <div className={`px-3 mt-8 ${user ? 'pt-4' : ''}`}> 
+            {/* Leaderboard Button - Always visible */}
             <Button
-              ref={postButtonRef}
-              variant="outline" // Apply outline variant
-              onClick={() => {
-                if (user) {
-                  if (badgeColor === 'green') {
-                    setShowPostSheet(true);
+              variant="ghost"
+              className={`w-full justify-start group rounded-full transition-all duration-200 ${
+                isLeaderboardActive
+                  ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active text-foreground hover:text-foreground font-semibold'
+                  : 'border border-transparent hover:bg-white/35 dark:hover:bg-white/[0.06] hover:text-foreground'
+              }`}
+              onClick={() => router.push('/leaderboard')}
+            >
+              <Trophy className={`mr-3 h-5 w-5 ${isLeaderboardActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
+              <span className="text-base font-sans">Leaderboard</span>
+            </Button>
+
+            {/* Post Button - Always visible */}
+            <div className="px-1 pt-3">
+              <Button
+                ref={postButtonRef}
+                variant="outline"
+                onClick={() => {
+                  if (user) {
+                    if (badgeColor === 'green') {
+                      setShowPostSheet(true);
+                    } else {
+                      toast({
+                        title: "Basket Required",
+                        description: "Posting is free, but connect a wallet to sign your posts",
+                        variant: "default",
+                      });
+                    }
                   } else {
                     toast({
-                      title: "Basket Required",
-                      description: "Posting is free, but connect a wallet to sign your posts",
+                      title: "Login Required",
+                      description: "Please login to post",
                       variant: "default",
                     });
                   }
-                } else {
-                  toast({
-                    title: "Login Required",
-                    description: "Please login to post",
-                    variant: "default",
-                  });
-                }
-              }}
-              className={`w-fit min-w-[160px] mx-auto rounded-full py-3 bg-card hover:bg-card/85 text-base font-semibold font-sans flex items-center justify-center 
-                          border border-border/80 dark:border-border/70 shadow-sm dark:shadow-none
-                          hover:border-amber-500/60 focus:border-amber-400
-                          focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0
-                          transition-colors duration-200 ease-in-out
-                          text-foreground`
-                        }
-            >
-              Post
-            </Button>
-        </div>
+                }}
+                className="vzn-liquid-glass-btn w-full rounded-full py-3 text-base font-semibold font-sans flex items-center justify-center focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground hover:text-foreground"
+              >
+                Post
+              </Button>
+            </div>
 
-        <div className="pt-3 text-center text-[11px] text-muted-foreground/70">
-          <Link href="/terms" className="hover:text-foreground/90 transition-colors">
-            Terms
-          </Link>
-          <span className="px-1.5">·</span>
-          <Link href="/privacy" className="hover:text-foreground/90 transition-colors">
-            Privacy
-          </Link>
-        </div>
+            <div className="pt-3 mt-2 border-t border-foreground/[0.07] dark:border-white/[0.08] text-center text-[11px] text-muted-foreground/80">
+              <Link href="/terms" className="hover:text-foreground transition-colors">
+                Terms
+              </Link>
+              <span className="px-1.5">·</span>
+              <Link href="/privacy" className="hover:text-foreground transition-colors">
+                Privacy
+              </Link>
+            </div>
+          </div>
+        </LiquidGlassCard>
       </nav>
 
       <PostSheet 

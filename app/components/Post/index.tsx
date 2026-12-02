@@ -157,24 +157,22 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
   return (
     <article className="font-post-sans">
       <div
-        className={`relative flex gap-3 px-4 pt-3 pb-1 cursor-pointer transition-colors hover:bg-muted/55${showDivider ? ' border-b border-border/60' : ''}`}
-        onClick={() => router.push(`/tx/${post.txid}`)}
+        className={`relative flex gap-3 px-4 pt-3 pb-1${
+          disableCommentSheet ? '' : ' vzn-post-row cursor-pointer'
+        }${showDivider ? ' border-b border-border/60' : ''}`}
+        onClick={disableCommentSheet ? undefined : () => router.push(`/tx/${post.txid}`)}
       >
         {/* Left: Avatar — self-start so the hit target is only the avatar,
             not the full post height (flex stretch would steal left-side clicks). */}
         <div 
           className={`flex-shrink-0 self-start${
-            post.profile?.bap_id || post.user_id || post.author_address || post.wallet_address ? ' cursor-pointer' : ''
+            post.profile?.bap_id || post.app?.toLowerCase() === 'twetch' || post.author_address || post.wallet_address ? ' cursor-pointer' : ''
           }`}
           onClick={(e) => {
             e.stopPropagation();
-            if (post.profile?.bap_id || post.user_id) {
-              const path = profilePath({
-                bap_id: post.profile?.bap_id,
-                username: post.profile?.username,
-                user_id: post.user_id,
-              })
-              if (path) router.push(path)
+            const path = profilePath({ bap_id: post.profile?.bap_id })
+            if (path) {
+              router.push(path)
               return;
             }
             // Twetch logo → their on-site tx page; other overlay posts → WOC address.

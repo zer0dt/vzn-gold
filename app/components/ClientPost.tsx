@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 
 import { Post } from './Post/index'
 import CommentSheet from './CommentSheet'
+import { LiquidGlassCard } from './ui/liquid-glass-card'
 import { useBlockHeightContext } from '@/app/contexts/BlockHeightContext'
 import { useMinterStream } from '@/app/hooks/useMinterStream'
 import {
@@ -52,7 +53,7 @@ export function ClientPost({ post }: ClientPostProps) {
   useMinterStream({ enabled: Boolean(post.txid), onMint: handleNewMint })
 
   return (
-    <div className="rounded-2xl border border-border/80 dark:border-border/70 bg-card shadow-sm dark:shadow-[0_8px_28px_-14px_rgba(0,0,0,0.85)] overflow-hidden">
+    <LiquidGlassCard interactive={false} className="rounded-3xl">
       <Post
         post={post}
         blockHeight={blockHeight}
@@ -68,6 +69,6 @@ export function ClientPost({ post }: ClientPostProps) {
         ownerUserId={post.user_id ?? ''}
         ownerBapId={post.profile?.bap_id}
       />
-    </div>
+    </LiquidGlassCard>
   )
 }

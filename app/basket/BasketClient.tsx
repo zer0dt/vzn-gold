@@ -34,16 +34,16 @@ const ConnectBrc100View = dynamic(
   () => import('@/app/components/wallet/ConnectBrc100View'),
   { loading: () => <div className="py-6" /> }
 );
-const WalletTokensTab = dynamic(
-  () => import('./tabs/WalletTokensTab'),
+const BasketTokensTab = dynamic(
+  () => import('./tabs/BasketTokensTab'),
   { loading: () => <div className="py-6" /> }
 );
-const WalletDetailsTab = dynamic(
-  () => import('./tabs/WalletDetailsTab'),
+const BasketDetailsTab = dynamic(
+  () => import('./tabs/BasketDetailsTab'),
   { loading: () => <div className="py-6" /> }
 );
 
-export default function WalletPage() {
+export default function BasketClient() {
   // --- Hooks ---
   const router = useRouter();
   const { user: authUser, isLoading: isAuthLoading } = useAuth();
@@ -484,31 +484,24 @@ export default function WalletPage() {
         {isWalletInitialized && !localWalletActiveButMismatched && (
           <div className="w-full max-w-2xl lg:mt-8 mt-8 mx-auto px-4 pb-24 lg:pb-8">
             {/* Header with Back Button and Vault Button */}
-            <div className="flex items-center gap-3 mb-6">
+            <div className="flex items-center justify-between gap-3 mb-6">
               <BackButton>
                 <ArrowLeft className="h-5 w-5" />
               </BackButton>
-              <div className="flex-1 flex justify-between items-center">
-                <div className="flex items-center gap-3">
-                  <h1 className="font-nordwand text-2xl font-bold tracking-tight">Basket</h1>
-                  <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-amber-700 dark:text-amber-300">
-                    BRC-100
-                  </span>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => router.push('/vault')}
-                  className="flex items-center gap-2 rounded-full border-border/80 dark:border-border/70 bg-card/95 text-muted-foreground shadow-sm dark:shadow-none hover:border-amber-400/60 hover:bg-card hover:text-amber-600 dark:hover:text-amber-300 transition-colors backdrop-blur"
-                >
-                  <Lock className="h-4 w-4" />
-                  <span className="font-sans">Vault</span>
-                </Button>
-              </div>
+              <h1 className="sr-only">Basket</h1>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => router.push('/vault')}
+                className="vzn-liquid-glass-btn flex items-center gap-2 rounded-full font-sans font-semibold focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground hover:text-foreground"
+              >
+                <Lock className="h-4 w-4" />
+                <span className="font-sans">Vault</span>
+              </Button>
             </div>
 
             <div className="w-full space-y-4">
-              <WalletDetailsTab
+              <BasketDetailsTab
                 isFetchingBalance={isFetchingBalance}
                 fetchDetailedBalance={fetchDetailedBalance}
                 walletBalance={walletBalance}
@@ -522,11 +515,10 @@ export default function WalletPage() {
                 setIsSweepDialogOpen={setIsSweepDialogOpen}
               />
 
-              <WalletTokensTab
+              <BasketTokensTab
                 isFetchingVznBalance={isFetchingVznBalance}
                 fetchVznBalance={fetchVznBalance}
                 vznBalance={vznBalance}
-                onTradeClick={() => router.push('/trade')}
               />
             </div>
           </div>
@@ -541,12 +533,22 @@ export default function WalletPage() {
             if (!open) setSweepProgress({ stage: 'idle' });
           }}
         >
-          <DialogContent className="max-w-[420px] rounded-2xl z-[200] border border-border/60 bg-background/95 p-0 backdrop-blur-xl shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)]">
+          <DialogContent
+            liquidGlass
+            closeDisabled={sweepProgress.stage === 'sweeping'}
+            onInteractOutside={(e) => {
+              if (sweepProgress.stage === 'sweeping') e.preventDefault();
+            }}
+            onEscapeKeyDown={(e) => {
+              if (sweepProgress.stage === 'sweeping') e.preventDefault();
+            }}
+            className="gap-0 max-w-[420px] p-0"
+          >
             <div className="p-6">
-              <DialogHeader className="pb-4">
+              <DialogHeader className="pb-4 pr-8 text-left">
                 <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight">
                   Sweep to{' '}
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">
+                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#B45309] via-[#D97706] to-[#B45309] dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#FBBF24]">
                     Wallet
                   </span>
                 </DialogTitle>
@@ -557,11 +559,11 @@ export default function WalletPage() {
               </DialogHeader>
 
               <div className="space-y-3">
-                <div className="rounded-xl border border-border/60 bg-background/70 px-3 py-2.5 backdrop-blur">
+                <div className="vzn-liquid-glass-inset rounded-2xl px-3.5 py-3">
                   <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                     Mint funding balance
                   </p>
-                  <p className="mt-1 font-mono text-sm font-semibold tabular-nums">
+                  <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
                     {walletBalance.toLocaleString()}
                     <span className="ml-1 text-[11px] font-sans font-medium text-muted-foreground">
                       sats
@@ -574,7 +576,7 @@ export default function WalletPage() {
                   your wallet.
                 </p>
                 {sweepProgress.stage !== 'idle' && (
-                  <div className="rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5 text-xs text-muted-foreground">
+                  <div className="vzn-liquid-glass-inset rounded-2xl px-3.5 py-2.5 text-xs text-muted-foreground">
                     {sweepProgress.stage === 'sweeping' && (
                       <p className="flex items-center gap-2">
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -591,7 +593,7 @@ export default function WalletPage() {
               </div>
             </div>
 
-            <div className="px-6 py-4 border-t border-border/60 bg-background/60 backdrop-blur rounded-b-2xl">
+            <div className="px-6 py-4 border-t border-foreground/10 dark:border-white/10">
               <div className="flex gap-3">
                 <button
                   type="button"
@@ -600,7 +602,7 @@ export default function WalletPage() {
                     setSweepProgress({ stage: 'idle' });
                   }}
                   disabled={sweepProgress.stage === 'sweeping'}
-                  className="flex-1 rounded-full border border-border/70 bg-background/60 px-6 py-3 text-sm font-medium text-foreground backdrop-blur transition-colors hover:bg-muted/60 disabled:pointer-events-none disabled:opacity-60"
+                  className="vzn-liquid-glass-btn flex-1 rounded-full px-6 py-3 text-sm font-semibold text-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-60"
                 >
                   {sweepProgress.stage === 'completed' ? 'Close' : 'Cancel'}
                 </button>
@@ -613,7 +615,7 @@ export default function WalletPage() {
                       isSending ||
                       walletBalance <= 0
                     }
-                    className="group relative flex-1 inline-flex items-center justify-center gap-2 overflow-hidden rounded-full bg-gradient-to-r from-amber-400 via-amber-500 to-amber-400 px-6 py-3 text-sm font-semibold text-black shadow-[0_10px_30px_-10px_rgba(245,158,11,0.55)] transition-all hover:scale-[1.01] hover:shadow-[0_14px_40px_-10px_rgba(245,158,11,0.75)] disabled:pointer-events-none disabled:opacity-60"
+                    className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active group flex-1 inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-55"
                   >
                     {sweepProgress.stage === 'idle' ? (
                       'Sweep all'
@@ -643,9 +645,33 @@ export default function WalletPage() {
             }
           }}
         >
-          <DialogContent className="max-w-[440px] max-h-[90vh] flex flex-col rounded-2xl z-[200] border border-border/60 bg-background/95 p-0 backdrop-blur-xl shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)]">
+          <DialogContent
+            liquidGlass
+            closeDisabled={
+              prepareMintProgress.stage !== 'idle' &&
+              prepareMintProgress.stage !== 'completed'
+            }
+            onInteractOutside={(e) => {
+              if (
+                prepareMintProgress.stage !== 'idle' &&
+                prepareMintProgress.stage !== 'completed'
+              ) {
+                e.preventDefault();
+              }
+            }}
+            onEscapeKeyDown={(e) => {
+              if (
+                prepareMintProgress.stage !== 'idle' &&
+                prepareMintProgress.stage !== 'completed'
+              ) {
+                e.preventDefault();
+              }
+            }}
+            className="gap-0 max-w-[440px] p-0"
+          >
+            <div className="flex max-h-[88dvh] flex-col">
             <div className="p-6 overflow-y-auto">
-              <DialogHeader className="pb-4">
+              <DialogHeader className="pb-4 pr-8 text-left">
                 <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight">
                   Prepare{' '}
                   <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#FBBF24]">
@@ -660,11 +686,11 @@ export default function WalletPage() {
 
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-2.5">
-                  <div className="rounded-xl border border-amber-400/30 bg-gradient-to-b from-amber-400/[0.10] to-amber-400/[0.02] px-3 py-2.5">
+                  <div className="rounded-2xl border border-amber-500/30 bg-amber-400/10 px-3.5 py-2.5 dark:border-amber-400/30 dark:bg-amber-400/10">
                     <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                       Per Mint UTXO
                     </p>
-                    <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                    <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-amber-800 dark:text-amber-300">
                       {mintOutputSatoshis !== null
                         ? mintOutputSatoshis.toLocaleString()
                         : isContractConfigLoading
@@ -677,7 +703,7 @@ export default function WalletPage() {
                       ) : null}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-border/60 bg-background/70 px-3 py-2.5 backdrop-blur">
+                  <div className="vzn-liquid-glass-inset rounded-2xl px-3.5 py-2.5">
                     <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                       BRC-100 spendable
                     </p>
@@ -697,13 +723,13 @@ export default function WalletPage() {
                 </div>
 
                 {/* Live contract mint breakdown */}
-                <div className="rounded-xl border border-border/60 bg-muted/25 px-3.5 py-3 space-y-2">
+                <div className="vzn-liquid-glass-inset rounded-2xl px-3.5 py-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                       Per Lock Like Mint (from contract)
                     </span>
                     {formattedContractLim && (
-                      <span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                      <span className="rounded-full border border-amber-500/40 bg-amber-400/15 px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-amber-800 dark:border-amber-400/40 dark:text-amber-300">
                         +{formattedContractLim} {tokenSymbol}
                       </span>
                     )}
@@ -748,9 +774,9 @@ export default function WalletPage() {
                       </span>
                     </div>
                     {mintOutputSatoshis !== null && (
-                      <div className="flex items-baseline justify-between gap-2 border-t border-border/50 pt-1.5 font-medium">
+                      <div className="flex items-baseline justify-between gap-2 border-t border-foreground/10 dark:border-white/10 pt-1.5 font-medium">
                         <span className="text-foreground">UTXO size</span>
-                        <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
+                        <span className="font-mono tabular-nums text-amber-800 dark:text-amber-300">
                           {mintOutputSatoshis.toLocaleString()} sats · ${calculateUSDValue(mintOutputSatoshis)}
                         </span>
                       </div>
@@ -781,7 +807,7 @@ export default function WalletPage() {
                       setMintSplitCount(rawValue ? parseInt(rawValue, 10).toLocaleString() : '');
                     }}
                     type="text"
-                    className="h-11 rounded-xl border-border/70 bg-background/70 text-base sm:text-sm backdrop-blur focus-visible:border-amber-400/60 focus-visible:ring-amber-400/30"
+                    className="vzn-liquid-glass-input h-11 rounded-2xl text-base sm:text-sm focus-visible:ring-2 focus-visible:ring-amber-400/30"
                     disabled={prepareMintProgress.stage !== 'idle' || isContractConfigLoading}
                   />
                   <div className="flex justify-end">
@@ -804,7 +830,7 @@ export default function WalletPage() {
                 </div>
 
                 {/* Live total summary */}
-                <div className="rounded-xl border border-amber-400/35 bg-gradient-to-b from-amber-400/[0.08] to-amber-400/[0.02] px-3.5 py-3">
+                <div className="rounded-2xl border border-amber-500/35 bg-amber-400/10 px-3.5 py-3 dark:border-amber-400/30 dark:bg-amber-400/10">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                       Total to move
@@ -835,7 +861,7 @@ export default function WalletPage() {
                 </div>
 
                 {prepareMintProgress.stage !== 'idle' && (
-                  <div className="rounded-2xl border border-border/60 bg-background/60 p-4 backdrop-blur space-y-2">
+                  <div className="vzn-liquid-glass-inset rounded-2xl p-4 space-y-2">
                     {[
                       { stage: 'building', label: 'Building transaction' },
                       { stage: 'broadcasting', label: 'Broadcasting' },
@@ -849,10 +875,10 @@ export default function WalletPage() {
                       return (
                         <div
                           key={step.stage}
-                          className={`flex items-center gap-3 p-2 rounded-lg ${isActive
-                            ? 'bg-amber-400/10 text-amber-700 dark:text-amber-300'
+                          className={`flex items-center gap-3 p-2 rounded-xl ${isActive
+                            ? 'bg-amber-400/15 text-amber-800 dark:text-amber-300'
                             : isDone
-                              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                              ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
                               : 'text-muted-foreground'
                             }`}
                         >
@@ -873,7 +899,7 @@ export default function WalletPage() {
               </div>
             </div>
 
-            <div className="px-6 py-4 border-t border-border/60 bg-background/60 backdrop-blur rounded-b-2xl">
+            <div className="px-6 py-4 border-t border-foreground/10 dark:border-white/10">
               <div className="flex gap-3">
                 <button
                   type="button"
@@ -885,7 +911,7 @@ export default function WalletPage() {
                     prepareMintProgress.stage !== 'idle' &&
                     prepareMintProgress.stage !== 'completed'
                   }
-                  className="flex-1 rounded-full border border-border/70 bg-background/60 px-6 py-3 text-sm font-medium text-foreground backdrop-blur transition-colors hover:bg-muted/60 disabled:pointer-events-none disabled:opacity-60"
+                  className="vzn-liquid-glass-btn flex-1 rounded-full px-6 py-3 text-sm font-semibold text-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-60"
                 >
                   {prepareMintProgress.stage === 'completed' ? 'Close' : 'Cancel'}
                 </button>
@@ -903,7 +929,7 @@ export default function WalletPage() {
                       requestedMintSplits < 1 ||
                       requestedMintSplits > maxMintSplits
                     }
-                    className="group relative flex-1 inline-flex items-center justify-center gap-2 overflow-hidden rounded-full bg-gradient-to-r from-amber-400 via-amber-500 to-amber-400 px-6 py-3 text-sm font-semibold text-black shadow-[0_10px_30px_-10px_rgba(245,158,11,0.55)] transition-all hover:scale-[1.01] hover:shadow-[0_14px_40px_-10px_rgba(245,158,11,0.75)] disabled:pointer-events-none disabled:opacity-60"
+                    className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active group flex-1 inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-55"
                   >
                     <span className="relative flex items-center justify-center gap-2">
                       {prepareMintProgress.stage === 'idle' ? (
@@ -919,16 +945,21 @@ export default function WalletPage() {
                 )}
               </div>
             </div>
+            </div>
           </DialogContent>
         </Dialog>
 
         {/* Send BSV Dialog - Available for both tabs */}
         <Dialog open={isSendDialogOpen} onOpenChange={setIsSendDialogOpen}>
-          <DialogContent className="max-w-[420px] rounded-2xl z-[200] border border-border/60 bg-background/95 p-0 backdrop-blur-xl shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_20px_50px_-20px_rgba(0,0,0,0.55)]">
+          <DialogContent
+            liquidGlass
+            closeDisabled={sendProgress.stage !== 'idle' && sendProgress.stage !== 'completed'}
+            className="gap-0 max-w-[420px] p-0"
+          >
             <div className="p-6">
-              <DialogHeader className="pb-4">
+              <DialogHeader className="pb-4 pr-8 text-left">
                 <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight">
-                  Send <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]">sats</span>
+                  Send <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#B45309] via-[#D97706] to-[#B45309] dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#FBBF24]">sats</span>
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground">
                   Send BSV to any address securely
@@ -948,7 +979,7 @@ export default function WalletPage() {
                       value={sendAddress}
                       onChange={(e) => setSendAddress(e.target.value)}
                       type="text"
-                      className="h-11 rounded-xl border-border/70 bg-background/70 font-mono text-base sm:text-sm backdrop-blur focus-visible:border-amber-400/60 focus-visible:ring-amber-400/30"
+                      className="vzn-liquid-glass-input h-11 rounded-2xl font-mono text-base sm:text-sm focus-visible:ring-2 focus-visible:ring-amber-400/30"
                       disabled={sendProgress.stage !== 'idle'}
                     />
                   </div>
@@ -967,7 +998,7 @@ export default function WalletPage() {
                         setSendAmount(formattedValue);
                       }}
                       type="text"
-                      className="h-11 rounded-xl border-border/70 bg-background/70 text-base sm:text-sm backdrop-blur focus-visible:border-amber-400/60 focus-visible:ring-amber-400/30"
+                      className="vzn-liquid-glass-input h-11 rounded-2xl text-base sm:text-sm focus-visible:ring-2 focus-visible:ring-amber-400/30"
                       disabled={sendProgress.stage !== 'idle'}
                     />
 
@@ -998,7 +1029,7 @@ export default function WalletPage() {
 
                 {/* Progress Section */}
                 {sendProgress.stage !== 'idle' && (
-                  <div className="rounded-2xl border border-border/60 bg-background/60 p-4 backdrop-blur">
+                  <div className="vzn-liquid-glass-inset rounded-2xl p-4">
                     <div className="space-y-3">
                       {/* Progress Header */}
                       <div className="flex items-center justify-between">
@@ -1030,10 +1061,10 @@ export default function WalletPage() {
                         ].map((step, index) => (
                           <div
                             key={step.stage}
-                            className={`flex items-center gap-3 p-2 rounded-lg transition-all ${sendProgress.stage === step.stage
-                              ? 'bg-amber-400/10 text-amber-700 dark:text-amber-300'
+                            className={`flex items-center gap-3 p-2 rounded-xl transition-all ${sendProgress.stage === step.stage
+                              ? 'bg-amber-400/15 text-amber-800 dark:text-amber-300'
                               : index < ['calculating', 'building', 'broadcasting', 'completed'].indexOf(sendProgress.stage)
-                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
                                 : 'text-muted-foreground'
                               }`}
                           >
@@ -1053,10 +1084,10 @@ export default function WalletPage() {
                             Selected UTXOs
                           </h4>
                           <div className="space-y-1">
-                            {sendProgress.selectedUtxos.map((utxo, index) => (
+                            {sendProgress.selectedUtxos.map((utxo) => (
                               <div
                                 key={`${utxo.txid}-${utxo.vout}`}
-                                className="flex items-center justify-between p-2 rounded-lg border border-border/60 bg-background/70 backdrop-blur"
+                                className="flex items-center justify-between p-2 rounded-xl border border-foreground/10 bg-white/40 dark:border-white/10 dark:bg-black/30"
                               >
                                 <div className="flex items-center gap-2">
                                   <div className="w-2 h-2 bg-amber-500 rounded-full animate-pulse"></div>
@@ -1075,7 +1106,7 @@ export default function WalletPage() {
 
                       {/* Success Message */}
                       {sendProgress.stage === 'completed' && sendProgress.txid && (
-                        <div className="mt-4 p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10">
+                        <div className="mt-4 p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10">
                           <p className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
                             Transaction successful! 🎉
                           </p>
@@ -1091,7 +1122,7 @@ export default function WalletPage() {
             </div>
 
             {/* Footer */}
-            <div className="px-6 py-4 border-t border-border/60 bg-background/60 backdrop-blur rounded-b-2xl">
+            <div className="px-6 py-4 border-t border-foreground/10 dark:border-white/10">
               <div className="flex gap-3">
                 <button
                   type="button"
@@ -1100,7 +1131,7 @@ export default function WalletPage() {
                     setSendProgress({ stage: 'idle', selectedUtxos: [] });
                   }}
                   disabled={sendProgress.stage !== 'idle' && sendProgress.stage !== 'completed'}
-                  className="flex-1 rounded-full border border-border/70 bg-background/60 px-6 py-3 text-sm font-medium text-foreground backdrop-blur transition-colors hover:bg-muted/60 disabled:pointer-events-none disabled:opacity-60"
+                  className="vzn-liquid-glass-pill flex-1 rounded-full px-6 py-3 text-sm font-medium text-foreground transition-all disabled:pointer-events-none disabled:opacity-60"
                 >
                   {sendProgress.stage === 'completed' ? 'Close' : 'Cancel'}
                 </button>

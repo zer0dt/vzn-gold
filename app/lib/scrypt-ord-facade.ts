@@ -1,14 +1,12 @@
 import {
   assert,
   bsv,
-  DefaultProvider,
   method,
   prop,
   SmartContract,
   toByteString,
   Utils,
   type ByteString,
-  Provider,
 } from './scrypt-ts-facade';
 import { Ordinal as ScryptOrdinal } from 'scrypt-ord/dist/contracts/ordinal';
 
@@ -108,57 +106,5 @@ export class BSV20V2 extends SmartContract {
     const cloned = super.next(opt as never);
     cloned.prependNOPScript(this.getPrependNOPScript());
     return cloned;
-  }
-}
-
-export class OrdiProvider extends Provider {
-  private network: any;
-  private provider: DefaultProvider;
-
-  constructor(network?: any) {
-    super();
-    this.network = network || bsv.Networks.mainnet;
-    this.provider = new DefaultProvider({ network: this.network });
-  }
-
-  isConnected(): boolean {
-    return this.provider.isConnected();
-  }
-
-  async connect(): Promise<this> {
-    await this.provider.connect();
-    this.emit('connected', true);
-    return this;
-  }
-
-  updateNetwork(network: any): void {
-    this.network = network;
-    this.provider.updateNetwork(network);
-    this.emit('networkChange', network);
-  }
-
-  getNetwork(): any {
-    return this.network;
-  }
-
-  sendRawTransaction(rawTxHex: string): Promise<string> {
-    return this.provider.sendRawTransaction(rawTxHex);
-  }
-
-  listUnspent(address: InstanceType<typeof bsv.Address> | string, options?: unknown): Promise<unknown[]> {
-    void options;
-    return this.provider.listUnspent(address);
-  }
-
-  getBalance(address: InstanceType<typeof bsv.Address> | string): Promise<{ confirmed: number; unconfirmed: number }> {
-    return this.provider.getBalance(address);
-  }
-
-  getTransaction(txHash: string): Promise<InstanceType<typeof bsv.Transaction>> {
-    return this.provider.getTransaction(txHash);
-  }
-
-  getFeePerKb(): Promise<number> {
-    return this.provider.getFeePerKb();
   }
 }

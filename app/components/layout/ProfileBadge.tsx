@@ -14,6 +14,7 @@ type ProfileBadgeProps = {
   profileUsername: string | null
   profileAvatarUrl: string | null
   fallbackUsername: string
+  isActive?: boolean
   onNavigateProfile: () => void
 }
 
@@ -61,6 +62,7 @@ export default function ProfileBadge({
   profileUsername,
   profileAvatarUrl,
   fallbackUsername,
+  isActive = false,
   onNavigateProfile,
 }: ProfileBadgeProps) {
   if (isAuthLoading) return null
@@ -69,10 +71,10 @@ export default function ProfileBadge({
   const avatarSrc = useBapMediaSrc(profileAvatarUrl)
 
   return (
-    <div className="px-3 py-2 mb-4">
-      <div className="flex justify-center mb-1">
+    <div className="px-0.5 pt-0.5 pb-1 mb-2">
+      <div className="flex justify-center">
         {isFetchingProfile ? (
-          <div className="inline-flex items-center gap-3 rounded-full border border-border/80 dark:border-border/70 bg-card px-3 py-1.5 shadow-sm dark:shadow-none animate-pulse">
+          <div className="vzn-liquid-glass-btn inline-flex items-center gap-3 rounded-full px-3 py-1.5 animate-pulse">
             <div className="flex items-center gap-2">
               <div className="w-10 h-10 rounded-full bg-muted" />
               <div className="w-20 h-4 rounded bg-muted" />
@@ -82,7 +84,9 @@ export default function ProfileBadge({
         ) : (
           <button
             type="button"
-            className="inline-flex items-center gap-2.5 rounded-full border border-border/80 dark:border-border/70 bg-card px-3 py-1.5 shadow-sm dark:shadow-none cursor-pointer transition-colors hover:border-amber-500/60 hover:bg-card/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
+            className={`vzn-liquid-glass-btn inline-flex items-center gap-2.5 rounded-full px-3 py-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${
+              isActive ? 'vzn-liquid-glass-btn-active' : ''
+            }`}
             onClick={onNavigateProfile}
             title={fullLabel}
           >

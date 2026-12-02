@@ -41,12 +41,6 @@ const bitcountPropSingle = localFont({
   display: 'swap',
 });
 
-const yeezyFont = localFont({
-  src: './yeezy.ttf',
-  variable: '--font-yeezy',
-  display: 'swap',
-});
-
 const vznHeadingsFont = localFont({
   src: '../public/fonts/vzn_headings.woff',
   variable: '--font-vzn-headings-local',
@@ -104,6 +98,7 @@ export const viewport = {
   initialScale: 1,
   maximumScale: 5,
   userScalable: true,
+  colorScheme: 'light dark' as const,
   // Required for env(safe-area-inset-*) on notched iPhones / Safari bottom chrome
   viewportFit: 'cover' as const,
 }
@@ -117,7 +112,7 @@ export default async function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} ${spaceGrotesk.variable} ${ibmPlexMono.variable} ${bitcountPropSingle.variable} ${yeezyFont.variable} ${vznHeadingsFont.variable}`}
+      className={`${geistSans.variable} ${geistMono.variable} ${spaceGrotesk.variable} ${ibmPlexMono.variable} ${bitcountPropSingle.variable} ${vznHeadingsFont.variable}`}
     >
       <body className="dark:antialiased bg-background">
         <Providers>
