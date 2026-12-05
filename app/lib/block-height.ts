@@ -56,7 +56,7 @@ export async function fetchLiveBlockHeight(options?: { noStore?: boolean }): Pro
 const getCachedBlockHeightInner = unstable_cache(
   async () => fetchLiveBlockHeight({ noStore: true }),
   ['vzn-block-height'],
-  { revalidate: 10, tags: ['block-height'] }
+  { revalidate: 30, tags: ['block-height'] }
 )
 
 /**

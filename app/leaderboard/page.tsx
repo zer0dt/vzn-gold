@@ -23,7 +23,7 @@ const getCachedBsvPrice = unstable_cache(
     return parseFloat(priceData.rate)
   },
   ['vzn-bsv-price'],
-  { revalidate: 60, tags: ['bsv-price'] }
+  { revalidate: 300, tags: ['bsv-price'] }
 )
 
 async function getLeaderboardData() {

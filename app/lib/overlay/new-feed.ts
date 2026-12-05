@@ -3,6 +3,7 @@ import { unstable_cache } from 'next/cache'
 import { getCachedBlockHeight } from '@/app/lib/block-height'
 import { DEFAULT_APP_NAME } from '@/app/lib/bsocial-payload'
 import { fetchRecentOverlayPosts } from '@/app/lib/overlay/bsocial'
+import { getOverlayCacheEpoch } from '@/app/lib/overlay/cache-epoch'
 import { hydrateOverlayFeed } from '@/app/lib/overlay/hydrate-post'
 import { MAIN_FEED_PAGE_SIZE, type MainFeedPage } from '@/app/lib/posts'
 
@@ -36,11 +37,16 @@ const loadCachedOverlayNewFeedPage = unstable_cache(
     limit: number,
     offset: number,
     app: string,
-    tip: number
-  ): Promise<MainFeedPage> =>
-    loadOverlayNewFeedUncached({ limit, offset, app, blockHeight: tip }),
+    tip: number,
+    postsEpoch: number,
+    locksEpoch: number
+  ): Promise<MainFeedPage> => {
+    void postsEpoch
+    void locksEpoch
+    return loadOverlayNewFeedUncached({ limit, offset, app, blockHeight: tip })
+  },
   ['vzn-overlay-new-feed'],
-  { revalidate: 10, tags: ['new-feed', 'lock-likes'] }
+  { revalidate: 120, tags: ['new-feed', 'lock-likes'] }
 )
 
 export async function fetchOverlayNewFeed(params: {
@@ -68,5 +74,12 @@ export async function fetchOverlayNewFeed(params: {
       ? Math.floor(params.blockHeight)
       : await getCachedBlockHeight().catch(() => 0)
 
-  return loadCachedOverlayNewFeedPage(limit, offset, app, tip)
+  return loadCachedOverlayNewFeedPage(
+    limit,
+    offset,
+    app,
+    tip,
+    getOverlayCacheEpoch('posts'),
+    getOverlayCacheEpoch('locks')
+  )
 }

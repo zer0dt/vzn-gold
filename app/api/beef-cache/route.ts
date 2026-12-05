@@ -1,4 +1,5 @@
 import { revalidateTag } from 'next/cache'
+import { bumpOverlayCacheEpoch } from '@/app/lib/overlay/cache-epoch'
 import { NextResponse } from 'next/server'
 
 import {
@@ -20,7 +21,6 @@ import {
   persistLockLikeForCurrentUser,
   type SubmitLockLikeRequest,
 } from '@/app/lib/lock-like-submit'
-import { invalidateLockLikesSnapshot } from '@/app/lib/overlay/lock-likes'
 import { submitBeefToOverlay } from '@/app/lib/overlay-submit'
 
 export async function GET(request: Request) {
@@ -191,9 +191,9 @@ export async function POST(request: Request) {
 
       // Immediately clear per-instance lock-like snapshot and trigger Next.js cache revalidation
       // so newly admitted lock-likes reflect in TOP / NEW feeds right away.
-      invalidateLockLikesSnapshot()
-      revalidateTag('lock-likes', 'max')
-      revalidateTag('top-feed', 'max')
+      bumpOverlayCacheEpoch('locks')
+      revalidateTag('lock-likes', { expire: 0 })
+      revalidateTag('top-feed', { expire: 0 })
       revalidateTag('network-stats', { expire: 0 })
 
       if (wantsLikePersist) {

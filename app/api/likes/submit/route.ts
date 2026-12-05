@@ -6,15 +6,15 @@ import {
   persistLockLikeForCurrentUser,
   type SubmitLockLikeRequest,
 } from '@/app/lib/lock-like-submit'
-import { invalidateLockLikesSnapshot } from '@/app/lib/overlay/lock-likes'
+import { bumpOverlayCacheEpoch } from '@/app/lib/overlay/cache-epoch'
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as SubmitLockLikeRequest
     const result = await persistLockLikeForCurrentUser(body)
-    invalidateLockLikesSnapshot()
-    revalidateTag('lock-likes', 'max')
-    revalidateTag('top-feed', 'max')
+    bumpOverlayCacheEpoch('locks')
+    revalidateTag('lock-likes', { expire: 0 })
+    revalidateTag('top-feed', { expire: 0 })
     revalidateTag('network-stats', { expire: 0 })
     return NextResponse.json({ like: result.like }, { status: result.status })
   } catch (error) {

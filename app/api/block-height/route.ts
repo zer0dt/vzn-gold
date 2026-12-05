@@ -16,7 +16,7 @@ function jsonResponse(height: number, fresh: boolean) {
       headers: {
         'Cache-Control': fresh
           ? 'no-store, no-cache, must-revalidate, max-age=0'
-          : 'public, s-maxage=5, stale-while-revalidate=15',
+          : 'public, max-age=15, stale-while-revalidate=30',
       },
     }
   )

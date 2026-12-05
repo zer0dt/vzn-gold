@@ -9,6 +9,7 @@ import {
   resolveUnconfirmedPostHeights,
   type OverlayFeedPost,
 } from '@/app/lib/overlay/bsocial'
+import { getOverlayCacheEpoch } from '@/app/lib/overlay/cache-epoch'
 import { hydrateOverlayFeed } from '@/app/lib/overlay/hydrate-post'
 import {
   loadOverlayLockLikes,
@@ -159,11 +160,16 @@ const loadCachedOverlayTopFeedPage = unstable_cache(
     timePeriod: MainFeedTimePeriod,
     tip: number,
     page: number,
-    pageSize: number
-  ): Promise<MainFeedPage> =>
-    loadOverlayTopFeedUncached({ timePeriod, tip, page, pageSize }),
+    pageSize: number,
+    postsEpoch: number,
+    locksEpoch: number
+  ): Promise<MainFeedPage> => {
+    void postsEpoch
+    void locksEpoch
+    return loadOverlayTopFeedUncached({ timePeriod, tip, page, pageSize })
+  },
   ['vzn-overlay-top-feed'],
-  { revalidate: 10, tags: ['top-feed', 'lock-likes'] }
+  { revalidate: 120, tags: ['top-feed', 'lock-likes'] }
 )
 
 /**
@@ -194,5 +200,12 @@ export async function fetchOverlayTopFeed(params: {
     })
   }
 
-  return loadCachedOverlayTopFeedPage(params.timePeriod, tip, page, pageSize)
+  return loadCachedOverlayTopFeedPage(
+    params.timePeriod,
+    tip,
+    page,
+    pageSize,
+    getOverlayCacheEpoch('posts'),
+    getOverlayCacheEpoch('locks')
+  )
 }

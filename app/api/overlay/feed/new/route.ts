@@ -33,9 +33,7 @@ export async function GET(request: Request) {
       },
       {
         headers: {
-          'Cache-Control': refresh
-            ? 'no-store, no-cache, must-revalidate, max-age=0'
-            : 'public, s-maxage=5, stale-while-revalidate=30',
+          'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
         },
       }
     )

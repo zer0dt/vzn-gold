@@ -36,7 +36,7 @@ export async function GET(request: Request) {
     // Add cache headers to the response
     return NextResponse.json(data, {
       headers: {
-        'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+        'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
         'CDN-Cache-Control': 'public, max-age=3600',
       },
     });

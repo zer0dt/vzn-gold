@@ -1,5 +1,6 @@
 import { Transaction } from '@bsv/sdk'
 import { revalidateTag, unstable_cache } from 'next/cache'
+import { getOverlayCacheEpoch } from '@/app/lib/overlay/cache-epoch'
 import { NextResponse } from 'next/server'
 
 import { isBsv21MinterPoolOp } from '@/app/lib/bsv21-minter-pool'
@@ -328,7 +329,10 @@ const getCachedNetworkStatsByVersion = unstable_cache(
 )
 
 const getCachedNetworkStatsLatest = unstable_cache(
-  async (originId: string) => fetchMintedSupply(originId),
+  async (originId: string, locksEpoch: number) => {
+    void locksEpoch
+    return fetchMintedSupply(originId)
+  },
   ['vzn-network-stats-latest'],
   {
     revalidate: UNVERSIONED_REVALIDATE_SECONDS,
@@ -387,7 +391,10 @@ export async function GET(request: Request) {
       })
     }
 
-    const mintedSupply = await getCachedNetworkStatsLatest(originId)
+    const mintedSupply = await getCachedNetworkStatsLatest(
+      originId,
+      getOverlayCacheEpoch('locks')
+    )
     return NextResponse.json(mintedSupply, {
       headers: {
         'Cache-Control': 'no-store',

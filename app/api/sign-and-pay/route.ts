@@ -1,4 +1,5 @@
 import { revalidateTag } from 'next/cache';
+import { bumpOverlayCacheEpoch } from '@/app/lib/overlay/cache-epoch';
 import { NextResponse } from 'next/server';
 import { getRawTransactionHexForTxid } from '@/app/lib/beef-cache';
 import { PrivateKey, Transaction, P2PKH, Script } from '@bsv/sdk';
@@ -417,7 +418,8 @@ export async function POST(req: Request) {
             }
 
             if (postType === 'post') {
-                revalidateTag('new-feed', 'max');
+                bumpOverlayCacheEpoch('posts');
+                revalidateTag('new-feed', { expire: 0 });
             }
 
             return NextResponse.json({ txid: result.txid }, { status: 201 });
