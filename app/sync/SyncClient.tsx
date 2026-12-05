@@ -23,7 +23,7 @@ function formatTime(at: string): string {
   return new Date(at).toLocaleTimeString([], { hour12: false })
 }
 
-export default function CatchupClient() {
+export default function SyncClient() {
   const [secret, setSecret] = useState('')
   const [running, setRunning] = useState<'dry' | 'live' | null>(null)
   const [events, setEvents] = useState<CatchupLogEvent[]>([])
@@ -136,7 +136,7 @@ export default function CatchupClient() {
               className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active rounded-full px-5 font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
             >
               {running === 'live' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Run catch-up &amp; repair
+              Run sync and repair
             </Button>
             {running !== null && (
               <Button
@@ -162,7 +162,7 @@ export default function CatchupClient() {
         <LiquidGlassCard interactive={false} className="rounded-3xl p-5 sm:p-6 space-y-4 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-medium text-foreground">
-              {result.dryRun ? 'Dry run' : 'Catch-up'} stopped:{' '}
+              {result.dryRun ? 'Dry run' : 'Sync'} stopped:{' '}
               <span className="font-mono text-amber-700 dark:text-amber-300">
                 {result.stoppedBecause}
               </span>

@@ -66,7 +66,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
   const initialTab: FeedType =
     ssrInitialTab ?? (searchParams?.get('tab') === 'top' ? 'top' : 'new')
   const [activeTab, setActiveTab] = useState<FeedType>(initialTab)
-  const [timePeriod, setTimePeriod] = useState<TimePeriod>("1k")
+  const [timePeriod, setTimePeriod] = useState<TimePeriod>("all")
   const reduceMotion = useReducedMotion()
   const { blockHeight: contextBlockHeight } = useBlockHeightContext()
   const currentBlockHeight = contextBlockHeight || initialBlockHeight || 0

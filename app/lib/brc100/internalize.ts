@@ -777,3 +777,159 @@ export async function relinquishStaleFundingOutputs(
 
   return { relinquished, errors }
 }
+
+export type AppBasketOutputEntry = {
+  basket: string
+  outpoint: string
+  txid: string
+  vout: number
+  satoshis: number
+  spendable: boolean
+}
+
+const APP_OWNED_BASKETS = [
+  BRC100_FUNDING_BASKET,
+  BRC100_LOCKS_BASKET,
+  BRC100_TOKENS_BASKET,
+] as const
+
+function parseDotOrUnderscoreOutpoint(raw: string): { txid: string; vout: number } | null {
+  const m = raw.trim().match(/^([0-9a-fA-F]{64})[._:](\d+)$/)
+  if (!m) return null
+  return { txid: m[1].toLowerCase(), vout: Number.parseInt(m[2], 10) }
+}
+
+/**
+ * List all outputs across the app-owned BRC-100 baskets
+ * (`vzn mint funding`, `vzn locks`, `bsv21`).
+ */
+export async function listAppBasketOutputs(): Promise<{
+  outputs: AppBasketOutputEntry[]
+  errors: string[]
+}> {
+  const outputs: AppBasketOutputEntry[] = []
+  const errors: string[] = []
+
+  const wallet = getBrc100WalletClient()
+  await wallet.connectToSubstrate()
+  await wallet.waitForAuthentication({})
+
+  for (const basket of APP_OWNED_BASKETS) {
+    try {
+      const listed = await wallet.listOutputs({
+        basket,
+        limit: 1000,
+      })
+      for (const item of listed.outputs ?? []) {
+        const parsed = parseDotOrUnderscoreOutpoint(item.outpoint)
+        if (!parsed) continue
+        outputs.push({
+          basket,
+          outpoint: `${parsed.txid}.${parsed.vout}`,
+          txid: parsed.txid,
+          vout: parsed.vout,
+          satoshis: item.satoshis ?? 0,
+          spendable: item.spendable !== false,
+        })
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      errors.push(`${basket}: ${message}`)
+      console.warn(`[brc100] listOutputs(${basket}) failed:`, error)
+    }
+  }
+
+  return { outputs, errors }
+}
+
+/**
+ * Scan all app-owned BRC-100 baskets against WhatsOnChain (`/api/woc/txs`)
+ * and return outputs whose txid does not exist on-chain (unbroadcast ghosts).
+ */
+export async function findUnbroadcastBasketOutputs(): Promise<{
+  ghosts: AppBasketOutputEntry[]
+  checkedTxids: number
+  totalOutputs: number
+  errors: string[]
+}> {
+  const { outputs, errors } = await listAppBasketOutputs()
+  const uniqueTxids = Array.from(new Set(outputs.map((o) => o.txid)))
+  const confirmedOnChain = new Set<string>()
+  const failedTxids = new Set<string>()
+
+  const BATCH_SIZE = 20
+  for (let i = 0; i < uniqueTxids.length; i += BATCH_SIZE) {
+    const batch = uniqueTxids.slice(i, i + BATCH_SIZE)
+    try {
+      const res = await fetch('/api/woc/txs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ txids: batch }),
+      })
+      if (!res.ok) {
+        const text = await res.text().catch(() => res.statusText)
+        errors.push(`WoC batch check failed (${res.status}): ${text.slice(0, 140)}`)
+        for (const txid of batch) failedTxids.add(txid)
+        continue
+      }
+      const rows = (await res.json()) as Array<{ txid?: string }>
+      if (Array.isArray(rows)) {
+        for (const row of rows) {
+          if (typeof row?.txid === 'string' && row.txid.length === 64) {
+            confirmedOnChain.add(row.txid.toLowerCase())
+          }
+        }
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      errors.push(`WoC batch check error: ${message}`)
+      for (const txid of batch) failedTxids.add(txid)
+    }
+  }
+
+  const ghosts = outputs.filter(
+    (o) => !confirmedOnChain.has(o.txid) && !failedTxids.has(o.txid)
+  )
+
+  return {
+    ghosts,
+    checkedTxids: uniqueTxids.length - failedTxids.size,
+    totalOutputs: outputs.length,
+    errors,
+  }
+}
+
+/**
+ * Relinquish arbitrary outputs across app-owned BRC-100 baskets.
+ */
+export async function relinquishBasketOutputs(
+  targets: Array<{ basket: string; outpoint: string }>
+): Promise<{
+  relinquished: Array<{ basket: string; outpoint: string }>
+  errors: string[]
+}> {
+  const relinquished: Array<{ basket: string; outpoint: string }> = []
+  const errors: string[] = []
+  if (targets.length === 0) return { relinquished, errors }
+
+  const wallet = getBrc100WalletClient()
+  await wallet.connectToSubstrate()
+  await wallet.waitForAuthentication({})
+
+  for (const target of targets) {
+    const outpoint = toOutpointDot(target.outpoint)
+    try {
+      await wallet.relinquishOutput({
+        basket: target.basket,
+        output: outpoint,
+      })
+      relinquished.push({ basket: target.basket, outpoint })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      errors.push(`${target.basket} ${outpoint.slice(0, 10)}…: ${message}`)
+      console.warn('[brc100] relinquishBasketOutputs failed:', target.basket, outpoint, error)
+    }
+  }
+
+  return { relinquished, errors }
+}

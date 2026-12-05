@@ -47,9 +47,12 @@ import {
   type SweepActionRecord,
 } from '@/app/lib/brc100/funding'
 import {
+  findUnbroadcastBasketOutputs,
   importMintByTxid,
   internalizeFundingOutputs,
+  relinquishBasketOutputs,
   relinquishStaleFundingOutputs,
+  type AppBasketOutputEntry,
 } from '@/app/lib/brc100/internalize'
 import { wocTxUrl } from '@/app/lib/explorer'
 import {
@@ -461,6 +464,14 @@ export default function Brc100Client() {
   const [manualAbortRef, setManualAbortRef] = useState('')
   const [importTxid, setImportTxid] = useState('')
   const [isImporting, setIsImporting] = useState(false)
+  const [isScanningGhosts, setIsScanningGhosts] = useState(false)
+  const [ghostScanResult, setGhostScanResult] = useState<{
+    ghosts: AppBasketOutputEntry[]
+    checkedTxids: number
+    totalOutputs: number
+    errors: string[]
+  } | null>(null)
+  const [relinquishBusyKey, setRelinquishBusyKey] = useState<string | null>(null)
 
   const loadBaskets = useCallback(async () => {
     setIsLoading(true)
@@ -1198,6 +1209,79 @@ export default function Brc100Client() {
       })
     } finally {
       setIsImporting(false)
+    }
+  }
+
+  const handleScanGhostOutputs = async () => {
+    setIsScanningGhosts(true)
+    try {
+      const result = await findUnbroadcastBasketOutputs()
+      setGhostScanResult(result)
+      toast({
+        description:
+          result.ghosts.length > 0
+            ? `Found ${result.ghosts.length} unbroadcast ghost ${result.ghosts.length === 1 ? 'output' : 'outputs'} across ${result.checkedTxids} checked txids`
+            : `All ${result.totalOutputs} outputs across ${result.checkedTxids} txids exist on-chain`,
+        duration: 3500,
+      })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      toast({
+        variant: 'destructive',
+        title: 'Ghost scan failed',
+        description: message,
+        duration: 4000,
+      })
+    } finally {
+      setIsScanningGhosts(false)
+    }
+  }
+
+  const handleRelinquishGhostOutputs = async (
+    entries: AppBasketOutputEntry[],
+    busyKey: string
+  ) => {
+    if (entries.length === 0) return
+    setRelinquishBusyKey(busyKey)
+    try {
+      const result = await relinquishBasketOutputs(
+        entries.map((entry) => ({
+          basket: entry.basket,
+          outpoint: entry.outpoint,
+        }))
+      )
+      const removedKeys = new Set(
+        result.relinquished.map((item) => `${item.basket}:${item.outpoint}`)
+      )
+      setGhostScanResult((prev) =>
+        prev
+          ? {
+              ...prev,
+              ghosts: prev.ghosts.filter(
+                (entry) => !removedKeys.has(`${entry.basket}:${entry.outpoint}`)
+              ),
+            }
+          : prev
+      )
+      toast({
+        variant: result.relinquished.length === 0 && result.errors.length > 0 ? 'destructive' : 'default',
+        description:
+          result.errors.length > 0
+            ? `Relinquished ${result.relinquished.length} output(s) with ${result.errors.length} error(s): ${result.errors[0]}`
+            : `Relinquished ${result.relinquished.length} ghost ${result.relinquished.length === 1 ? 'output' : 'outputs'}`,
+        duration: 3500,
+      })
+      await Promise.all([loadBaskets(), fetchDetailedBalance()])
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      toast({
+        variant: 'destructive',
+        title: 'Relinquish failed',
+        description: message,
+        duration: 4000,
+      })
+    } finally {
+      setRelinquishBusyKey(null)
     }
   }
 
@@ -2277,6 +2361,204 @@ export default function Brc100Client() {
                     'Internalize mint'
                   )}
                 </Button>
+              </div>
+            </LiquidGlassCard>
+
+            {/* Relinquish Ghost / Unbroadcast Outputs Card */}
+            <LiquidGlassCard interactive={false} className="w-full rounded-3xl p-5 sm:p-6">
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-nordwand text-base font-bold tracking-tight">
+                        Relinquish ghost / unbroadcast outputs
+                      </p>
+                      {ghostScanResult && ghostScanResult.ghosts.length > 0 ? (
+                        <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-amber-800 dark:text-amber-300">
+                          {ghostScanResult.ghosts.length} ghost
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      Scan <span className="font-mono">vzn mint funding</span>,{' '}
+                      <span className="font-mono">vzn locks</span>, and{' '}
+                      <span className="font-mono">bsv21</span> for outputs whose txid
+                      returns 404 on-chain, grouped by txid so you can relinquish them.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {ghostScanResult && ghostScanResult.ghosts.length > 0 ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={Boolean(relinquishBusyKey) || isScanningGhosts}
+                        onClick={() =>
+                          void handleRelinquishGhostOutputs(
+                            ghostScanResult.ghosts,
+                            '__relinquish_all__'
+                          )
+                        }
+                        className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active h-9 rounded-full px-3.5 text-xs font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
+                      >
+                        {relinquishBusyKey === '__relinquish_all__' ? (
+                          <>
+                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                            Relinquishing…
+                          </>
+                        ) : (
+                          <>
+                            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                            Relinquish all ({ghostScanResult.ghosts.length})
+                          </>
+                        )}
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isScanningGhosts || Boolean(relinquishBusyKey)}
+                      onClick={() => void handleScanGhostOutputs()}
+                      className="vzn-liquid-glass-btn h-9 rounded-full px-3.5 text-xs font-sans font-semibold text-foreground hover:text-foreground"
+                    >
+                      {isScanningGhosts ? (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Search className="mr-1.5 h-3.5 w-3.5" />
+                      )}
+                      {ghostScanResult === null ? 'Scan 404 outputs' : 'Re-scan'}
+                    </Button>
+                  </div>
+                </div>
+
+                {ghostScanResult ? (
+                  ghostScanResult.ghosts.length > 0 ? (
+                    <div className="space-y-2.5">
+                      {(() => {
+                        const grouped = new Map<string, AppBasketOutputEntry[]>()
+                        for (const entry of ghostScanResult.ghosts) {
+                          const list = grouped.get(entry.txid)
+                          if (list) list.push(entry)
+                          else grouped.set(entry.txid, [entry])
+                        }
+                        return Array.from(grouped.entries()).map(([txid, entries]) => {
+                          const sorted = [...entries].sort((a, b) => a.vout - b.vout)
+                          const totalSats = sorted.reduce(
+                            (sum, item) => sum + item.satoshis,
+                            0
+                          )
+                          const groupKey = `tx:${txid}`
+                          const isGroupBusy =
+                            relinquishBusyKey === groupKey ||
+                            relinquishBusyKey === '__relinquish_all__'
+                          return (
+                            <div
+                              key={txid}
+                              className="rounded-2xl border border-amber-400/35 bg-gradient-to-b from-amber-400/[0.10] to-amber-400/[0.02] p-3.5 space-y-2.5"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="min-w-0 space-y-0.5">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-mono text-xs font-semibold text-foreground">
+                                      {formatShortTxid(txid, {
+                                        headChars: 10,
+                                        tailChars: 10,
+                                      })}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => copy(txid, 'Txid')}
+                                      className="text-muted-foreground/70 hover:text-foreground transition-colors cursor-pointer"
+                                      title="Copy txid"
+                                    >
+                                      <Copy className="h-3 w-3" />
+                                    </button>
+                                  </div>
+                                  <p className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                                    {sorted.length}{' '}
+                                    {sorted.length === 1 ? 'output' : 'outputs'} ·{' '}
+                                    {totalSats.toLocaleString()} sats total
+                                  </p>
+                                </div>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={Boolean(relinquishBusyKey)}
+                                  onClick={() =>
+                                    void handleRelinquishGhostOutputs(sorted, groupKey)
+                                  }
+                                  className="vzn-liquid-glass-btn h-8 rounded-full px-3 text-xs font-sans font-semibold text-foreground hover:text-foreground"
+                                >
+                                  {isGroupBusy ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <>
+                                      <Trash2 className="mr-1.5 h-3 w-3" />
+                                      Relinquish tx ({sorted.length})
+                                    </>
+                                  )}
+                                </Button>
+                              </div>
+
+                              <div className="flex flex-wrap gap-1.5">
+                                {sorted.map((entry) => {
+                                  const rowKey = `${entry.basket}:${entry.outpoint}`
+                                  const isRowBusy =
+                                    isGroupBusy || relinquishBusyKey === rowKey
+                                  return (
+                                    <button
+                                      key={rowKey}
+                                      type="button"
+                                      disabled={Boolean(relinquishBusyKey)}
+                                      onClick={() =>
+                                        void handleRelinquishGhostOutputs(
+                                          [entry],
+                                          rowKey
+                                        )
+                                      }
+                                      title={`Relinquish ${entry.outpoint} from ${entry.basket}`}
+                                      className="inline-flex items-center gap-1.5 rounded-full border border-foreground/10 bg-foreground/[0.04] hover:border-amber-400/50 hover:bg-amber-400/10 px-2.5 py-1 font-mono text-[10px] text-foreground/85 transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                      <span>{entry.basket}</span>
+                                      <span className="text-muted-foreground">
+                                        .{entry.vout}
+                                      </span>
+                                      <span className="tabular-nums text-foreground">
+                                        {entry.satoshis.toLocaleString()}s
+                                      </span>
+                                      {isRowBusy ? (
+                                        <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                                      ) : (
+                                        <Trash2 className="h-2.5 w-2.5 text-muted-foreground" />
+                                      )}
+                                    </button>
+                                  )
+                                })}
+                              </div>
+                            </div>
+                          )
+                        })
+                      })()}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.06] px-3.5 py-2.5 text-xs text-emerald-700 dark:text-emerald-300">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        No unbroadcast 404 outputs found ({ghostScanResult.totalOutputs}{' '}
+                        outputs checked across {ghostScanResult.checkedTxids} txids).
+                      </span>
+                    </div>
+                  )
+                ) : null}
+
+                {ghostScanResult && ghostScanResult.errors.length > 0 ? (
+                  <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                    Scan warnings: {ghostScanResult.errors.join(' · ')}
+                  </p>
+                ) : null}
               </div>
             </LiquidGlassCard>
           </div>

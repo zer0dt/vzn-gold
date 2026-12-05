@@ -15,7 +15,7 @@ import {
 
 export const dynamic = 'force-dynamic'
 
-const DEFAULT_TOP_PERIOD: MainFeedTimePeriod = '1k'
+const DEFAULT_TOP_PERIOD: MainFeedTimePeriod = 'all'
 
 async function InitialFeed({
   searchParams,
