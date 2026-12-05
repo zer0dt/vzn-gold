@@ -124,12 +124,12 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
 
   useEffect(() => {
     if (activeTab === 'new' && previousActiveTabRef.current !== 'new' && previousActiveTabRef.current !== null) {
-      // Switching TOP → NEW: load the tip and clear the pending indicator.
-      // Runs AFTER useInfiniteQuery so the observer is already bound to NEW_FEED_QUERY_KEY.
+      // If handleTabChange didn't already trigger a stale refetch on mount, force one now.
       setNewPostsCount(0)
       scrollFeedToTop()
-      forceNextRefreshRef.current = true
-      void refetchActiveFeed()
+      if (forceNextRefreshRef.current) {
+        void refetchActiveFeed()
+      }
     }
     previousActiveTabRef.current = activeTab
   }, [activeTab, refetchActiveFeed, scrollFeedToTop])
@@ -416,6 +416,11 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
 
   const handleTabChange = (value: string) => {
     const newTab = value as FeedType
+    if (newTab === 'new' && activeTab !== 'new') {
+      setNewPostsCount(0)
+      scrollFeedToTop()
+      forceNextRefreshRef.current = true
+    }
     setActiveTab(newTab)
   }
 
