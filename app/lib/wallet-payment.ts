@@ -1,4 +1,6 @@
 import { bsv } from 'scrypt-ts';
+import { listBrc100BasketOutputs, parseOutpoint } from '@/app/lib/brc100/baskets';
+import { BRC100_FUNDING_BASKET } from '@/app/lib/brc100/constants';
 
 const P2PKH_SIGSCRIPT_SIZE = 1 + 73 + 1 + 33;
 // Estimated miner fee rate. Expressed in satoshis per kilobyte for historical reasons.
@@ -9,19 +11,6 @@ export const P2PKH_INPUT_SIZE = 36 + 1 + P2PKH_SIGSCRIPT_SIZE + 4;
 export const FEE_FACTOR = FEE_PER_KB / 1000; // 0.5 sat/byte
 
 const toOutpointKey = (txid: string, vout: number): string => `${txid}:${vout}`;
-
-type WocUnspentRow = {
-  value?: number;
-  satoshis?: number;
-  txid?: string;
-  tx_hash?: string;
-  vout?: number;
-  tx_pos?: number;
-  height?: number;
-  block_height?: number;
-  confirmations?: number;
-  isSpentInMempoolTx?: boolean;
-};
 
 export type NormalizedUtxo = {
   satoshis: number;
@@ -38,73 +27,34 @@ export type PaymentUtxo = bsv.Transaction.IUnspentOutput & {
   confirmations?: number | null;
 };
 
-const getUtxoHeight = (utxo: WocUnspentRow): number | null => {
-  const height = utxo.height ?? utxo.block_height;
-  return typeof height === 'number' && height > 0 ? height : null;
-};
-
-const getUtxoConfirmations = (utxo: WocUnspentRow): number | null => {
-  return typeof utxo.confirmations === 'number' ? utxo.confirmations : null;
-};
-
-const isConfirmedUtxo = (utxo: WocUnspentRow): boolean => {
-  const confirmations = getUtxoConfirmations(utxo);
-  if (confirmations !== null) {
-    return confirmations > 0;
-  }
-
-  return getUtxoHeight(utxo) !== null;
-};
-
-const normalizeUTXOs = (utxos: WocUnspentRow[]): NormalizedUtxo[] => {
-  return utxos.map((utxo) => {
-    return {
-      satoshis: utxo?.value || utxo?.satoshis || 0,
-      txid: utxo?.txid || utxo.tx_hash || '',
-      vout: utxo.vout === undefined ? utxo.tx_pos ?? 0 : utxo.vout,
-      confirmed: isConfirmedUtxo(utxo),
-      height: getUtxoHeight(utxo),
-      confirmations: getUtxoConfirmations(utxo),
-    };
-  });
-};
-
 export const fetchAvailablePaymentUTXOs = async (address: string): Promise<NormalizedUtxo[]> => {
   if (!address) {
-    console.error('btUTXOs called without a valid address.');
+    console.error('fetchAvailablePaymentUTXOs called without a valid address.');
     throw new Error('Cannot fetch UTXOs without a valid address.');
   }
-  console.log(`Calling WhatsOnChain UTXOs endpoint for address: ${address}`);
-  const r = await fetch(
-    `https://api.whatsonchain.com/v1/bsv/main/address/${address}/unspent/all`
-  );
 
-  if (!r.ok) {
-    const errorText = await r.text();
-    console.error(`WhatsOnChain API error (${r.status}) for address ${address}:`, errorText);
-    throw new Error(`Failed to fetch UTXOs from WhatsOnChain (status: ${r.status})`);
+  const listing = await listBrc100BasketOutputs(BRC100_FUNDING_BASKET);
+  const utxos: NormalizedUtxo[] = [];
+
+  for (const output of listing.spendableOutputs) {
+    const parsed = parseOutpoint(output.outpoint);
+    const satoshis = typeof output.satoshis === 'number' ? output.satoshis : 0;
+    if (!parsed || satoshis <= 0) continue;
+    utxos.push({
+      txid: parsed.txid,
+      vout: parsed.vout,
+      satoshis,
+      confirmed: true,
+      height: null,
+      confirmations: null,
+    });
   }
 
-  const responseData = await r.json();
-  const allUtxos: WocUnspentRow[] =
-    responseData && Array.isArray(responseData.result) ? responseData.result : [];
-  console.log(`Received ${allUtxos.length} total UTXOs from WOC for ${address}`);
-
-  const availableUtxos = allUtxos.filter((utxo: WocUnspentRow) => {
-    const isAvailable = !utxo.isSpentInMempoolTx;
-    if (!isAvailable) {
-      console.log(
-        `Filtering out UTXO ${utxo.tx_hash}:${utxo.tx_pos} - already spent in mempool`
-      );
-    }
-    return isAvailable;
-  });
-
   console.log(
-    `Filtered to ${availableUtxos.length} available UTXOs (${allUtxos.length - availableUtxos.length} filtered out as spent in mempool)`
+    `[wallet-payment] Loaded ${utxos.length} spendable funding UTXO(s) from basket "${BRC100_FUNDING_BASKET}"`
   );
 
-  return normalizeUTXOs(availableUtxos);
+  return utxos;
 };
 
 export const selectPaymentUTXOs = (
