@@ -7,6 +7,7 @@ import {
 } from "@/app/lib/display-username"
 import { useBapMediaSrc } from "@/app/hooks/use-bap-media-src"
 import { shortenAddress } from "@/app/lib/overlay/address"
+import { formatSatsAbbreviated } from "@/app/lib/utils"
 
 type ProfileBadgeProps = {
   isAuthLoading: boolean
@@ -14,6 +15,8 @@ type ProfileBadgeProps = {
   profileUsername: string | null
   profileAvatarUrl: string | null
   fallbackUsername: string
+  lockedSats?: number | null
+  isLoadingLockedSats?: boolean
   isActive?: boolean
   onNavigateProfile: () => void
 }
@@ -62,6 +65,8 @@ export default function ProfileBadge({
   profileUsername,
   profileAvatarUrl,
   fallbackUsername,
+  lockedSats = null,
+  isLoadingLockedSats = false,
   isActive = false,
   onNavigateProfile,
 }: ProfileBadgeProps) {
@@ -69,34 +74,41 @@ export default function ProfileBadge({
 
   const { label, fullLabel } = resolveBadgeLabel(profileUsername, fallbackUsername)
   const avatarSrc = useBapMediaSrc(profileAvatarUrl)
+  const hasLockedSats = typeof lockedSats === "number"
+  const buttonTitle = hasLockedSats
+    ? `${fullLabel} · ${lockedSats.toLocaleString()} sats locked`
+    : fullLabel
 
   return (
     <div className="px-0.5 pt-0.5 pb-1 mb-2">
       <div className="flex justify-center">
         {isFetchingProfile ? (
-          <div className="vzn-liquid-glass-btn inline-flex items-center gap-3 rounded-full px-3 py-1.5 animate-pulse">
-            <div className="flex items-center gap-2">
-              <div className="w-10 h-10 rounded-full bg-muted" />
-              <div className="w-20 h-4 rounded bg-muted" />
-              <div className="w-4 h-4 rounded-full bg-muted" />
+          <div className="vzn-liquid-glass-btn inline-flex items-center gap-3 rounded-full pl-2.5 pr-5 py-2 animate-pulse">
+            <div className="w-11 h-11 rounded-full bg-muted shrink-0" />
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center gap-1.5">
+                <div className="w-24 h-4 rounded bg-muted" />
+                <div className="w-4 h-4 rounded-full bg-muted" />
+              </div>
+              <div className="w-20 h-3 rounded bg-muted/80" />
             </div>
           </div>
         ) : (
           <button
             type="button"
-            className={`vzn-liquid-glass-btn inline-flex items-center gap-2.5 rounded-full px-3 py-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${
+            className={`vzn-liquid-glass-btn inline-flex items-center gap-3 max-w-full rounded-full pl-2.5 pr-5 py-2 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${
               isActive ? 'vzn-liquid-glass-btn-active' : ''
             }`}
             onClick={onNavigateProfile}
-            title={fullLabel}
+            title={buttonTitle}
           >
-            <div className="relative w-10 h-10 flex-shrink-0 rounded-full overflow-hidden ring-1 ring-border bg-muted">
+            <div className="relative w-11 h-11 flex-shrink-0 rounded-full overflow-hidden ring-1 ring-border bg-muted">
               {avatarSrc ? (
                 <Image
                   src={avatarSrc}
                   alt={label}
                   fill
-                  sizes="40px"
+                  sizes="44px"
                   className="object-cover"
                   loading="lazy"
                   fetchPriority="low"
@@ -107,26 +119,45 @@ export default function ProfileBadge({
                   src="/default-avy.png"
                   alt="Default Avatar"
                   fill
-                  sizes="40px"
+                  sizes="44px"
                   className="object-cover"
                   loading="lazy"
                   fetchPriority="low"
                 />
               )}
             </div>
-            <span className="font-nordwand text-base font-bold tracking-tight whitespace-nowrap">
-              {label}
-            </span>
-            <Image
-              src="/icons/orange-verified.svg"
-              alt="Verified"
-              title="Verified"
-              width={16}
-              height={16}
-              className="inline-block align-middle flex-shrink-0"
-              loading="lazy"
-              fetchPriority="low"
-            />
+            <div className="flex flex-col items-start min-w-0 leading-tight">
+              <div className="flex items-center gap-1.5 max-w-full">
+                <span className="font-nordwand text-[17px] font-bold tracking-tight truncate">
+                  {label}
+                </span>
+                <Image
+                  src="/icons/orange-verified.svg"
+                  alt="Verified"
+                  title="Verified"
+                  width={17}
+                  height={17}
+                  className="inline-block align-middle flex-shrink-0"
+                  loading="lazy"
+                  fetchPriority="low"
+                />
+              </div>
+              {isLoadingLockedSats ? (
+                <span
+                  aria-hidden="true"
+                  className="mt-1 h-3 w-20 rounded-full bg-amber-500/15 dark:bg-amber-400/15 animate-pulse"
+                />
+              ) : hasLockedSats ? (
+                <span className="mt-0.5 inline-flex items-baseline gap-1 text-xs leading-none">
+                  <span className="font-mono font-semibold tabular-nums tracking-tight text-amber-800/90 dark:text-amber-300/90">
+                    {formatSatsAbbreviated(lockedSats)}
+                  </span>
+                  <span className="font-sans text-[11px] font-medium text-muted-foreground/85">
+                    sats locked
+                  </span>
+                </span>
+              ) : null}
+            </div>
           </button>
         )}
       </div>

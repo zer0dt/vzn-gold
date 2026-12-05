@@ -1,4 +1,5 @@
 import { Transaction } from '@bsv/sdk'
+import { revalidateTag, unstable_cache } from 'next/cache'
 import { NextResponse } from 'next/server'
 
 import { isBsv21MinterPoolOp } from '@/app/lib/bsv21-minter-pool'
@@ -6,10 +7,16 @@ import { getRawTransactionHexForTxid } from '@/app/lib/beef-cache'
 import { decodeBrc162 } from '@/app/lib/brc162'
 import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
-const DYNAMIC_REVALIDATE_SECONDS = 60
+const NETWORK_STATS_CACHE_TAG = 'network-stats'
+const UNVERSIONED_REVALIDATE_SECONDS = 30
+const VERSIONED_REVALIDATE_SECONDS = 300
+const REFRESH_REVALIDATE_COOLDOWN_MS = 3_000
+const VERSION_OUTPOINT_RE = /^[0-9a-f]{64}[._]\d+$/i
 const OVERLAY_UNSPENT_PAGE_SIZE = 1000
 const OVERLAY_UNSPENT_MAX_PAGES = 50
 const IMMUTABLE_REVALIDATE_SECONDS = 60 * 60 * 24 * 365
+
+let lastRefreshRevalidateAt = 0
 
 type GorillaTokenInfoResponse = {
   amt?: string
@@ -94,13 +101,14 @@ function isRemainingMinterOutput(output: OverlayOutputData, originId: string): b
   )
 }
 
-/** Payee / wallet holdings: transfer outputs with an address (mint rewards + later moves). */
+/** Payee / wallet holdings: unspent transfer outputs with an address (mint rewards + later moves). */
 function isPayeeTokenOutput(output: OverlayOutputData, originId: string): boolean {
   const bsv21 = output.data?.bsv21
   if (!bsv21) return false
 
   return (
     bsv21.id === originId &&
+    bsv21.op?.toLowerCase() === 'transfer' &&
     typeof bsv21.address === 'string' &&
     bsv21.address.length > 0 &&
     typeof bsv21.amt === 'string' &&
@@ -118,8 +126,7 @@ type OverlaySupplyBreakdown = {
 }
 
 async function fetchSupplyBreakdownFromOverlay(
-  originId: string,
-  options?: { refresh?: boolean }
+  originId: string
 ): Promise<OverlaySupplyBreakdown> {
   const stackUrl = getOneSatStackUrl()
   const outputs: Array<OverlayOutputData & { score?: number | string }> = []
@@ -133,9 +140,7 @@ async function fetchSupplyBreakdownFromOverlay(
     const response = await fetch(url, {
       method: 'GET',
       headers: overlayUpstreamHeaders(stackUrl, { Accept: 'application/json' }),
-      ...(options?.refresh
-        ? { cache: 'no-store' as const }
-        : { next: { revalidate: DYNAMIC_REVALIDATE_SECONDS } }),
+      cache: 'no-store',
     })
 
     if (!response.ok) {
@@ -175,6 +180,14 @@ async function fetchSupplyBreakdownFromOverlay(
   return { remainingFromMinters, mintedFromPayees, symbol }
 }
 
+type CachedDeployMeta = {
+  totalTokens: number
+  symbol: string
+  mintLimit: number
+}
+
+const deployMetaCache = new Map<string, CachedDeployMeta>()
+
 /** Deploy output amount and symbol for a BRC-162 token GorillaPool does not index. */
 async function totalFromBrc162Deploy(
   originId: string
@@ -193,42 +206,94 @@ async function totalFromBrc162Deploy(
   }
 }
 
-async function fetchMintedSupply(options?: { refresh?: boolean }) {
-  const originId = process.env.NEXT_PUBLIC_LLM21_ORIGIN_ID
-  if (!originId) {
-    throw new Error('Token ID not configured')
+/** Read deploy output amount & symbol directly from the local 1sat-stack BSV-21 index. */
+async function totalFromOverlayDeploy(
+  originId: string
+): Promise<{ totalTokens: number; symbol: string } | null> {
+  const stackUrl = getOneSatStackUrl()
+  const url = `${stackUrl}/1sat/bsv21/${encodeURIComponent(originId)}/outputs/${encodeURIComponent(originId)}`
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: overlayUpstreamHeaders(stackUrl, { Accept: 'application/json' }),
+      cache: 'no-store',
+    })
+    if (!response.ok) return null
+    const row = (await response.json()) as OverlayOutputData
+    const bsv21 = row?.data?.bsv21
+    if (!bsv21 || typeof bsv21.amt !== 'string' || !/^[0-9]+$/.test(bsv21.amt)) return null
+    return {
+      totalTokens: parseAmount(bsv21.amt),
+      symbol: typeof bsv21.sym === 'string' ? bsv21.sym.trim() : '',
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Resolve immutable deploy metadata once per originId (local 1sat-stack first, then BRC-162 raw tx / GorillaPool). */
+async function resolveDeployMeta(
+  originId: string,
+  options?: { refresh?: boolean }
+): Promise<CachedDeployMeta> {
+  const cached = deployMetaCache.get(originId)
+  if (cached) return cached
+
+  const overlayDeploy = await totalFromOverlayDeploy(originId)
+  if (overlayDeploy) {
+    const meta: CachedDeployMeta = {
+      totalTokens: overlayDeploy.totalTokens,
+      symbol: overlayDeploy.symbol,
+      mintLimit: 1000,
+    }
+    deployMetaCache.set(originId, meta)
+    return meta
+  }
+
+  const brc162Deploy = await totalFromBrc162Deploy(originId)
+  if (brc162Deploy && brc162Deploy.totalTokens !== null) {
+    const meta: CachedDeployMeta = {
+      totalTokens: brc162Deploy.totalTokens,
+      symbol: brc162Deploy.symbol,
+      mintLimit: 1000,
+    }
+    deployMetaCache.set(originId, meta)
+    return meta
   }
 
   const tokenInfoUrl = `https://ordinals.gorillapool.io/api/bsv20/id/${originId}`
-
-  const fetchOptions = options?.refresh
-    ? { cache: 'no-store' as const }
-    : undefined
-
-  const [tokenInfoResponse, supply] = await Promise.all([
-    fetch(
-      tokenInfoUrl,
-      fetchOptions ?? { next: { revalidate: IMMUTABLE_REVALIDATE_SECONDS } }
-    ),
-    fetchSupplyBreakdownFromOverlay(originId, options),
-  ])
-
+  const tokenInfoResponse = await fetch(
+    tokenInfoUrl,
+    options?.refresh
+      ? { cache: 'no-store' as const }
+      : { next: { revalidate: IMMUTABLE_REVALIDATE_SECONDS } }
+  )
   const tokenInfo = tokenInfoResponse.ok
     ? ((await tokenInfoResponse.json()) as GorillaTokenInfoResponse)
     : null
 
   const gorillaTotal =
     tokenInfo?.amt !== undefined ? parseAmount(tokenInfo.amt) : null
-  const brc162Deploy =
-    gorillaTotal === null || !(typeof tokenInfo?.sym === 'string' && tokenInfo.sym.trim())
-      ? await totalFromBrc162Deploy(originId)
-      : null
-  const totalTokens = gorillaTotal ?? brc162Deploy?.totalTokens ?? null
-  if (totalTokens === null) {
-    throw new Error(
-      `Failed to fetch token info: ${tokenInfoResponse.status}`
-    )
+  if (gorillaTotal === null) {
+    throw new Error(`Failed to fetch token info: ${tokenInfoResponse.status}`)
   }
+
+  const meta: CachedDeployMeta = {
+    totalTokens: gorillaTotal,
+    symbol: typeof tokenInfo?.sym === 'string' ? tokenInfo.sym.trim() : '',
+    mintLimit: (tokenInfo ? parseMintLimitPerLock(tokenInfo) : null) ?? 1000,
+  }
+  deployMetaCache.set(originId, meta)
+  return meta
+}
+
+async function fetchMintedSupply(originId: string, options?: { refresh?: boolean }) {
+  const [deployMeta, supply] = await Promise.all([
+    resolveDeployMeta(originId, options),
+    fetchSupplyBreakdownFromOverlay(originId),
+  ])
+
+  const { totalTokens, mintLimit } = deployMeta
 
   // Prefer payee holdings for "minted". `total - minterRemaining` overstates minted when the
   // parallel mint tree has gaps (spent parents / missing tips) on the overlay — locally that
@@ -237,13 +302,8 @@ async function fetchMintedSupply(options?: { refresh?: boolean }) {
   const mintedTokens = supply.mintedFromPayees > 0 ? supply.mintedFromPayees : treeMinted
   const remainingTokens = Math.max(totalTokens - mintedTokens, 0)
 
-  const rawSym =
-    (typeof tokenInfo?.sym === 'string' ? tokenInfo.sym.trim() : '') ||
-    brc162Deploy?.symbol ||
-    supply.symbol
+  const rawSym = deployMeta.symbol || supply.symbol
   const symbol = rawSym.startsWith('$') ? rawSym.slice(1).trim() : rawSym
-
-  const mintLimit = (tokenInfo ? parseMintLimitPerLock(tokenInfo) : null) ?? 1000
 
   return {
     symbol,
@@ -255,25 +315,84 @@ async function fetchMintedSupply(options?: { refresh?: boolean }) {
   }
 }
 
+const getCachedNetworkStatsByVersion = unstable_cache(
+  async (originId: string, version: string) => {
+    void version
+    return fetchMintedSupply(originId)
+  },
+  ['vzn-network-stats-version'],
+  {
+    revalidate: VERSIONED_REVALIDATE_SECONDS,
+    tags: [NETWORK_STATS_CACHE_TAG],
+  }
+)
+
+const getCachedNetworkStatsLatest = unstable_cache(
+  async (originId: string) => fetchMintedSupply(originId),
+  ['vzn-network-stats-latest'],
+  {
+    revalidate: UNVERSIONED_REVALIDATE_SECONDS,
+    tags: [NETWORK_STATS_CACHE_TAG],
+  }
+)
+
+function normalizeVersionParam(raw: string | null): string | null {
+  const trimmed = raw?.trim() ?? ''
+  if (!trimmed || !VERSION_OUTPOINT_RE.test(trimmed)) return null
+  return trimmed.replace('_', '.').toLowerCase()
+}
+
+export const dynamic = 'force-dynamic'
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const shouldRefresh = searchParams.get('refresh') === '1'
+  const version = normalizeVersionParam(searchParams.get('v'))
+  const originId = process.env.NEXT_PUBLIC_LLM21_ORIGIN_ID?.trim()
+
+  if (!originId) {
+    return NextResponse.json(
+      {
+        error: 'Token ID not configured',
+        mintedTokens: 0,
+        mintedPercentage: 0,
+        mintLimit: 1000,
+      },
+      { status: 500 }
+    )
+  }
 
   try {
-    const mintedSupply = shouldRefresh
-      ? await fetchMintedSupply({ refresh: true })
-      : await fetchMintedSupply()
-
-    return NextResponse.json(
-      mintedSupply,
-      {
-        headers: {
-          'Cache-Control': shouldRefresh
-            ? 'no-store, no-cache, must-revalidate, max-age=0'
-            : 's-maxage=60, stale-while-revalidate=300',
-        },
+    if (shouldRefresh) {
+      const now = Date.now()
+      if (now - lastRefreshRevalidateAt >= REFRESH_REVALIDATE_COOLDOWN_MS) {
+        lastRefreshRevalidateAt = now
+        revalidateTag(NETWORK_STATS_CACHE_TAG, { expire: 0 })
       }
-    )
+
+      const mintedSupply = await fetchMintedSupply(originId, { refresh: true })
+      return NextResponse.json(mintedSupply, {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        },
+      })
+    }
+
+    if (version) {
+      const mintedSupply = await getCachedNetworkStatsByVersion(originId, version)
+      return NextResponse.json(mintedSupply, {
+        headers: {
+          'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=120',
+        },
+      })
+    }
+
+    const mintedSupply = await getCachedNetworkStatsLatest(originId)
+    return NextResponse.json(mintedSupply, {
+      headers: {
+        'Cache-Control': 'no-store',
+      },
+    })
   } catch (error) {
     console.error('Error fetching network stats:', error)
 

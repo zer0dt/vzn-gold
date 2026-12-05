@@ -26,7 +26,9 @@ function toOutpoint(row: HistoryRow): string | null {
  * Lightweight newest-minter-outpoint probe replacing long-lived Lambda SSE streams.
  * Cached briefly at CloudFront so concurrent tabs share a single upstream check.
  */
-export async function GET() {
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url)
+  const shouldRefresh = searchParams.get('refresh') === '1'
   const originId = process.env.NEXT_PUBLIC_LLM21_ORIGIN_ID?.trim()
   if (!originId) {
     return NextResponse.json({ error: 'NEXT_PUBLIC_LLM21_ORIGIN_ID is not configured' }, { status: 500 })
@@ -61,7 +63,9 @@ export async function GET() {
       },
       {
         headers: {
-          'Cache-Control': 'public, s-maxage=5, stale-while-revalidate=15',
+          'Cache-Control': shouldRefresh
+            ? 'no-store, no-cache, must-revalidate, max-age=0'
+            : 'public, s-maxage=2',
         },
       }
     )

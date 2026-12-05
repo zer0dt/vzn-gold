@@ -2,10 +2,10 @@ import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { HydrationBoundary, QueryClient, dehydrate } from '@tanstack/react-query'
-import { ArrowLeft, Loader2 } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 
 import BackButton from '@/app/components/BackButton'
-import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
+import { ProfileSkeleton } from '@/app/components/ProfileSkeleton'
 import { UserProfileClient } from '@/app/components/UserProfileClient'
 import { getCachedBlockHeight } from '@/app/lib/block-height'
 import type { ProfileFeedPage } from '@/app/lib/posts'
@@ -110,18 +110,7 @@ export default function BapProfilePage({
         </BackButton>
       </div>
 
-      <Suspense
-        fallback={
-          <LiquidGlassCard interactive={false} className="rounded-3xl p-12">
-            <div className="flex flex-col items-center justify-center min-h-[220px] gap-3">
-              <Loader2 className="h-8 w-8 animate-spin text-amber-500 dark:text-amber-400" />
-              <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
-                Loading profile…
-              </p>
-            </div>
-          </LiquidGlassCard>
-        }
-      >
+      <Suspense fallback={<ProfileSkeleton />}>
         <BapProfileContent params={params} />
       </Suspense>
     </div>

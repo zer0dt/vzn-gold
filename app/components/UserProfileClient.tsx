@@ -11,7 +11,7 @@ import { ScrollToTop } from "@/app/components/ScrollToTop"
 import Image from 'next/image' // Import Image component
 import { Pencil, X } from "lucide-react"
 import { useAuth } from '@/app/contexts/AuthContext'
-import { useBapMediaSrc } from '@/app/hooks/use-bap-media-src'
+import { useBapMedia } from '@/app/hooks/use-bap-media-src'
 import { formatProfileDisplayName, isBapIdLikeUsername } from '@/app/lib/display-username'
 import type { UpdateBapProfileResult } from '@/app/lib/brc100/update-bap-profile'
 import type { Profile } from '@/types'
@@ -48,8 +48,10 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
     bapId: currentProfile.bap_id,
     fallback: fullUsername,
   })
-  const coverUrl = useBapMediaSrc(currentProfile.cover_url)
-  const avatarUrl = useBapMediaSrc(currentProfile.avatar_url)
+  const coverMedia = useBapMedia(currentProfile.cover_url)
+  const avatarMedia = useBapMedia(currentProfile.avatar_url)
+  const coverUrl = coverMedia.status === 'loaded' ? coverMedia.src : null
+  const avatarUrl = avatarMedia.status === 'loaded' ? avatarMedia.src : null
 
   const handleProfileUpdated = (result: UpdateBapProfileResult) => {
     setCurrentProfile((prev) => ({
@@ -102,15 +104,30 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
         <div className="px-4">
           <div
             className={`vzn-liquid-glass-inset relative w-full h-48 rounded-2xl overflow-hidden ${coverUrl ? 'cursor-pointer' : ''}`}
-            style={coverUrl ? {
-              backgroundImage: `url(${coverUrl})`,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center'
-            } : {
-              background: 'linear-gradient(135deg, rgba(245,158,11,0.18) 0%, rgba(245,158,11,0.06) 50%, rgba(245,158,11,0.02) 100%)'
+            style={{
+              background:
+                'linear-gradient(135deg, rgba(245,158,11,0.18) 0%, rgba(245,158,11,0.06) 50%, rgba(245,158,11,0.02) 100%)',
             }}
             onClick={() => openModal(coverUrl)}
-          />
+          >
+            {coverUrl ? (
+              <Image
+                src={coverUrl}
+                alt={`${shownUsername} profile banner`}
+                fill
+                unoptimized
+                className="object-cover"
+              />
+            ) : null}
+            {coverMedia.isLoading ? (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <progress
+                  aria-label="Loading profile banner"
+                  className="vzn-loading-spinner"
+                />
+              </div>
+            ) : null}
+          </div>
         </div>
 
         {/* Profile section */}
@@ -118,17 +135,31 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
           <div className="relative -mt-16">
             <div className="flex items-end justify-between gap-4">
               {/* Wrap Avatar interaction */}
-              <div className="cursor-pointer inline-block group" onClick={() => openModal(avatarUrl)}>
+              <div
+                className={`inline-block group ${avatarUrl ? 'cursor-pointer' : ''}`}
+                onClick={() => openModal(avatarUrl)}
+              >
                 <Avatar className="h-32 w-32 ring-4 ring-white/80 dark:ring-black/60 bg-muted shadow-[0_12px_32px_-12px_rgba(245,158,11,0.35)] transition-transform group-hover:scale-[1.02]">
                   {avatarUrl ? (
-                    <AvatarImage src={avatarUrl} alt={currentProfile.username || 'User Avatar'} />
-                  ) : (
+                    <AvatarImage
+                      src={avatarUrl}
+                      alt={currentProfile.username || 'User Avatar'}
+                      className="object-cover"
+                    />
+                  ) : !avatarMedia.isLoading ? (
                     <>
                       <AvatarImage src="/default-avy.png" alt="Default Avatar" className="transition-opacity duration-200 dark:opacity-0" />
                       <AvatarImage src="/default-avy.png" alt="Default Avatar" className="absolute inset-0 transition-opacity duration-200 opacity-0 dark:opacity-100" />
                     </>
-                  )}
-                  <AvatarFallback className="bg-gray-200 dark:bg-gray-700 animate-pulse" />
+                  ) : null}
+                  <AvatarFallback className="bg-muted">
+                    {avatarMedia.isLoading ? (
+                      <progress
+                        aria-label="Loading profile avatar"
+                        className="vzn-loading-spinner vzn-loading-spinner-sm"
+                      />
+                    ) : null}
+                  </AvatarFallback>
                 </Avatar>
               </div>
 

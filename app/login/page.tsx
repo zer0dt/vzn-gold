@@ -22,7 +22,7 @@ export default function LoginPage() {
         window.clearTimeout(closeRedirectTimeoutRef.current)
         closeRedirectTimeoutRef.current = null
       }
-      router.replace('/basket')
+      router.replace('/')
     }
   }, [isLoading, router, user])
 

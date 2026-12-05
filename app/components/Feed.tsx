@@ -393,15 +393,6 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
     }
   }, [activeTab, timePeriod, scrollFeedToTop]);
 
-  // Helper mapping for block window text
-  const timePeriodTextMap: { [key in typeof timePeriod]: string } = {
-    "100": "in the last 100 blocks",
-    "1k": "in the last 1K blocks",
-    "5k": "in the last 5K blocks",
-    "50k": "in the last 50K blocks",
-    "all": "all time"
-  };
-
   const handleTabChange = (value: string) => {
     const newTab = value as FeedType
     setActiveTab(newTab)
@@ -436,23 +427,39 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
   const hasPendingNewPosts =
     newPostsCount > 0 && !isRefreshingNewFeed && !(isRefreshing && activeTab === 'new')
 
-  const renderNewTabLabel = () => (
-    <span className="flex items-center gap-1.5">
-      {(isRefreshingNewFeed || (isRefreshing && activeTab === 'new')) ? (
-        <Loader2 className="h-4 w-4 animate-spin" />
-      ) : (
-        "New"
-      )}
-      {hasPendingNewPosts && (
-        <span
-          className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-amber-400 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-amber-950 shadow-[0_0_0_1px_rgba(251,191,36,0.45)] animate-pulse"
-          aria-label={`${newPostsCount} new posts`}
-        >
-          {newPostsCount > 99 ? '99+' : newPostsCount}
+  const renderNewTabLabel = () => {
+    const showSpinner = isRefreshingNewFeed || (isRefreshing && activeTab === 'new')
+    return (
+      <span className="flex items-center gap-1.5">
+        <span className="relative inline-flex items-center justify-center">
+          <span className={showSpinner ? 'invisible' : undefined}>New</span>
+          {showSpinner && (
+            <Loader2 className="absolute h-4 w-4 animate-spin" aria-label="Refreshing new feed" />
+          )}
         </span>
-      )}
-    </span>
-  )
+        {hasPendingNewPosts && (
+          <span
+            className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-amber-400 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-amber-950 shadow-[0_0_0_1px_rgba(251,191,36,0.45)] animate-pulse"
+            aria-label={`${newPostsCount} new posts`}
+          >
+            {newPostsCount > 99 ? '99+' : newPostsCount}
+          </span>
+        )}
+      </span>
+    )
+  }
+
+  const renderTopTabLabel = () => {
+    const showSpinner = isRefreshing && activeTab === 'top'
+    return (
+      <span className="relative inline-flex items-center justify-center">
+        <span className={showSpinner ? 'invisible' : undefined}>Top</span>
+        {showSpinner && (
+          <Loader2 className="absolute h-4 w-4 animate-spin" aria-label="Refreshing top feed" />
+        )}
+      </span>
+    )
+  }
 
   return (
     <div className="relative bg-transparent lg:flex lg:h-screen lg:flex-col lg:pt-0">
@@ -521,11 +528,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
                       </motion.span>
                     )}
                     <span className="relative z-10 flex items-center justify-center">
-                      {isRefreshing && activeTab === 'top' ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        "Top"
-                      )}
+                      {renderTopTabLabel()}
                     </span>
                   </TabsTrigger>
                 </TabsList>
@@ -656,11 +659,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
                      </motion.span>
                    )}
                    <span className="relative z-10 flex items-center justify-center">
-                     {isRefreshing && activeTab === 'top' ? (
-                       <Loader2 className="h-4 w-4 animate-spin" />
-                     ) : (
-                       "Top"
-                     )}
+                     {renderTopTabLabel()}
                    </span>
                  </TabsTrigger>
                </TabsList>
@@ -788,7 +787,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
                        {activeTab === 'new' && newPostsCount > 0
                          ? "Tap New to show new posts"
                          : activeTab === 'top'
-                          ? `No satoshis locked to posts ${timePeriodTextMap[timePeriod]}`
+                          ? "No satoshis locked"
                           : "No posts found for this feed"
                        }
                      </div>

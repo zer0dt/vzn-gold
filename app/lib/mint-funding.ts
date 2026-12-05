@@ -6,7 +6,7 @@
  */
 export const MINT_FUNDING_INPUT_HEADROOM_SATS = 10_000;
 
-export const MAX_MINT_FUNDING_SPLIT_COUNT = 50;
+export const MAX_MINT_FUNDING_SPLIT_COUNT = 100;
 
 /**
  * Extracts the satoshi amount (little-endian uint64) from a serialized Bitcoin

@@ -9,6 +9,8 @@ export type Brc100BasketListing = {
   totalOutputs: number
   outputs: WalletOutput[]
   satoshis: number
+  spendableOutputs: WalletOutput[]
+  spendableSatoshis: number
 }
 
 /**
@@ -44,12 +46,19 @@ export async function listBrc100BasketOutputs(
   }
 
   const satoshis = outputs.reduce((sum, output) => sum + (output.satoshis ?? 0), 0)
+  const spendableOutputs = outputs.filter((output) => output.spendable !== false)
+  const spendableSatoshis = spendableOutputs.reduce(
+    (sum, output) => sum + (output.satoshis ?? 0),
+    0
+  )
 
   return {
     basket,
     totalOutputs: reportedTotal || outputs.length,
     outputs,
     satoshis,
+    spendableOutputs,
+    spendableSatoshis,
   }
 }
 

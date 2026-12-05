@@ -23,6 +23,8 @@ import {
   mintFundingOutputSatoshis,
   parseFeeOutputSatoshis,
 } from '@/app/lib/mint-funding';
+import { applyOptimisticNetworkStatsDelta } from '@/app/lib/network-stats-client';
+import { pollMinterHeadNow } from '@/app/hooks/useMinterStream';
 
 type ToastFunction = typeof import('@/app/hooks/use-toast').toast;
 
@@ -275,6 +277,7 @@ function internalizeMintAfterBroadcast(params: {
   rewardPkhHex: string;
   mintId: string;
   toast: ToastFunction;
+  onComplete?: () => void | Promise<void>;
 }): void {
   void (async () => {
     try {
@@ -297,7 +300,6 @@ function internalizeMintAfterBroadcast(params: {
         lockAmount: params.contractSats,
         unlockHeight: params.unlockHeight,
         likedTxid: params.postTxid,
-        postTxid: params.postTxid,
         spentFundingOutpoints: params.spentFundingOutpoints,
         rewardPkhHex: params.rewardPkhHex,
       });
@@ -317,10 +319,10 @@ function internalizeMintAfterBroadcast(params: {
         params.toast({
           title: 'Mint submitted',
           description: failedInternalize
-            ? 'Wallet basket update had an issue — lock is on-chain; check /brc100 after refresh.'
+            ? 'Wallet basket update had an issue — lock is on-chain; check /basket/details after refresh.'
             : missedReward
-              ? 'The lock is on-chain, but HandCash did not accept the minted tokens into Collectables. Try again from /brc100.'
-              : 'Wallet basket update had an issue — lock is on-chain; check /brc100 after refresh.',
+              ? 'The lock is on-chain, but HandCash did not accept the minted tokens into Collectables. Try again from /basket/details.'
+              : 'Wallet basket update had an issue — lock is on-chain; check /basket/details after refresh.',
           duration: 4000,
         });
       }
@@ -329,9 +331,15 @@ function internalizeMintAfterBroadcast(params: {
       params.toast({
         title: 'Mint submitted',
         description:
-          'Could not update BRC-100 baskets — lock is on-chain; try again from /brc100 later.',
+          'Could not update BRC-100 baskets — lock is on-chain; try again from /basket/details later.',
         duration: 4000,
       });
+    } finally {
+      try {
+        await params.onComplete?.();
+      } catch (refreshError) {
+        console.warn('[mint-beef] failed to refresh basket balance after internalize:', refreshError);
+      }
     }
   })();
 }
@@ -1080,11 +1088,19 @@ export async function handleConfirmLockAction(params: {
           void queryClient.invalidateQueries({ queryKey: ['lock-likes', post.txid] });
         });
 
-      // Refresh any active TOP feed in the background so rankings reflect the new lock.
+      // Refresh any active TOP feed and user vault-locks totals in the background.
       void queryClient.invalidateQueries({
         queryKey: ['posts', 'top'],
         refetchType: 'active',
       });
+      void queryClient.invalidateQueries({
+        queryKey: ['likes'],
+        refetchType: 'active',
+      });
+      // Immediately reflect the minted reward in NetworkStatsPanel / mobile FAB and pull the
+      // new overlay head so CloudFront caches `/api/network-stats?v=<newHead>` right away.
+      applyOptimisticNetworkStatsDelta(Number(latestContract.calculateReward(lockAmount)));
+      void pollMinterHeadNow({ refresh: true });
       keepFundingReservations = true;
       keepContractReservation = true;
       // Reservations are now held, so the re-warmed prefetch will skip the outpoints this mint
@@ -1117,6 +1133,7 @@ export async function handleConfirmLockAction(params: {
         rewardPkhHex: ownerPkhHex,
         mintId,
         toast,
+        onComplete: () => walletContext.fetchDetailedBalance?.(),
       });
 
     } catch (e: any) {

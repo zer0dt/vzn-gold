@@ -66,6 +66,7 @@ export async function POST(request: Request) {
       responseFormat,
       submitOverlay,
       broadcastArc,
+      includeBeef,
       topics,
       likeSubmit,
     } = await request.json()
@@ -193,6 +194,7 @@ export async function POST(request: Request) {
       invalidateLockLikesSnapshot()
       revalidateTag('lock-likes', 'max')
       revalidateTag('top-feed', 'max')
+      revalidateTag('network-stats', { expire: 0 })
 
       if (wantsLikePersist) {
         const tLikePersist0 = Date.now()
@@ -272,6 +274,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           ...broadcast,
+          ...(includeBeef === true ? { beef: beefBytesToHex(data.beefBytes) } : {}),
           timings,
         },
         { status: 201 }

@@ -53,7 +53,14 @@ export async function POST(request: Request) {
       }
 
       try {
-        const result = await catchUpMinterFrontier({ originId, maxRounds, dryRun, log })
+        const overlayAdminToken = process.env.OVERLAY_ADMIN_TOKEN?.trim() || secret
+        const result = await catchUpMinterFrontier({
+          originId,
+          maxRounds,
+          dryRun,
+          overlayAdminToken,
+          log,
+        })
         write({ phase: 'result', ...result })
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)

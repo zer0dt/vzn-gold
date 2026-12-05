@@ -1,16 +1,14 @@
 'use client'
 
 import React from "react"
-import Link from "next/link"
-import { Loader2, RefreshCw } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import { useBlockHeightContext } from "@/app/contexts/BlockHeightContext"
 import { useBSVPrice } from "@/app/hooks/use-bsv-price"
-import { Button } from "@/app/components/ui/button"
 import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card"
 import { formatCompactSupply } from "@/app/lib/formatCompactSupply"
 import { formatTokenTicker } from "@/app/lib/formatTokenTicker"
 import { useNetworkStats } from "@/app/hooks/use-network-stats"
-import { useMinterStream } from "@/app/hooks/useMinterStream"
+import { pollMinterHeadNow } from "@/app/hooks/useMinterStream"
 
 // Wrap the panel content in a separate component
 function NetworkStatsPanelContent() {
@@ -19,47 +17,22 @@ function NetworkStatsPanelContent() {
   const {
     data,
     isLoading: isMintedSupplyLoading,
-    refetch,
   } = useNetworkStats({ refreshOnMount: false });
-  const refreshMintedSupply = React.useCallback(() => refetch({ refresh: true }), [refetch]);
-  const reconciliationTimersRef = React.useRef<Array<ReturnType<typeof setTimeout>>>([]);
-
-  const reconcileMintedSupplyFresh = React.useCallback(() => {
-    void refetch({ refresh: true, silent: true });
-  }, [refetch]);
-
-  const reconcileMintedSupplyCached = React.useCallback(() => {
-    void refetch({ refresh: false, silent: true });
-  }, [refetch]);
-
-  const handleNewMint = React.useCallback(() => {
-    reconciliationTimersRef.current.forEach(clearTimeout);
-    reconciliationTimersRef.current = [
-      setTimeout(reconcileMintedSupplyFresh, 750),
-      setTimeout(reconcileMintedSupplyFresh, 2500),
-    ];
-  }, [reconcileMintedSupplyFresh]);
-
-  useMinterStream({ enabled: true, onMint: handleNewMint });
 
   React.useEffect(() => {
-    const refreshWhenVisible = () => {
+    const checkHeadWhenVisible = () => {
       if (document.visibilityState === 'visible') {
-        reconcileMintedSupplyCached();
+        void pollMinterHeadNow();
       }
     };
-    const interval = window.setInterval(refreshWhenVisible, 60_000);
-    window.addEventListener('focus', refreshWhenVisible);
-    document.addEventListener('visibilitychange', refreshWhenVisible);
+    window.addEventListener('focus', checkHeadWhenVisible);
+    document.addEventListener('visibilitychange', checkHeadWhenVisible);
 
     return () => {
-      window.clearInterval(interval);
-      window.removeEventListener('focus', refreshWhenVisible);
-      document.removeEventListener('visibilitychange', refreshWhenVisible);
-      reconciliationTimersRef.current.forEach(clearTimeout);
-      reconciliationTimersRef.current = [];
+      window.removeEventListener('focus', checkHeadWhenVisible);
+      document.removeEventListener('visibilitychange', checkHeadWhenVisible);
     };
-  }, [reconcileMintedSupplyCached]);
+  }, []);
 
   const tokenTicker = data ? formatTokenTicker(data.symbol) : '';
   
@@ -104,33 +77,9 @@ function NetworkStatsPanelContent() {
           </div>
 
           <div className="col-span-2 flex flex-col px-3 pb-3 pt-1 rounded-2xl">
-            <div className="flex items-center justify-between gap-2 mb-1">
-              <div className="flex items-center gap-2">
-                <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400/90 shadow-[0_0_8px_rgba(245,158,11,0.55)] animate-pulse" />
-                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Minted Supply</span>
-              </div>
-              <div className="flex items-center gap-0.5">
-                <Link
-                  href="/tree"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-sm transition-colors hover:bg-amber-400/15"
-                  title="View mint tree"
-                  aria-label="View mint tree"
-                >
-                  🌳
-                </Link>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 rounded-full text-muted-foreground hover:bg-amber-400/15 hover:text-amber-600 dark:hover:text-amber-300"
-                  onClick={refreshMintedSupply}
-                  disabled={isMintedSupplyLoading}
-                  title="Refresh minted supply"
-                  aria-label="Refresh minted supply"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${isMintedSupplyLoading ? 'animate-spin' : ''}`} />
-                </Button>
-              </div>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400/90 shadow-[0_0_8px_rgba(245,158,11,0.55)] animate-pulse" />
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Minted Supply</span>
             </div>
             {isMintedSupplyLoading && data === null ? (
               <div className="flex items-center justify-center h-12">

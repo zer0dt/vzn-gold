@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getRawTransactionHexForTxid } from '@/app/lib/beef-cache';
 import { PrivateKey, Transaction, P2PKH, Script } from '@bsv/sdk';
 import {
     appendAIPToOutputs,
@@ -299,12 +300,8 @@ export async function POST(req: Request) {
 
         // Add inputs with source transactions
         for (const utxo of utxos) {
-            // Fetch source transaction
-            const sourceTxResponse = await fetch(`https://api.whatsonchain.com/v1/bsv/main/tx/${utxo.txid}/hex`);
-            if (!sourceTxResponse.ok) {
-                throw new Error(`Failed to fetch source transaction ${utxo.txid}`);
-            }
-            const sourceTxHex = (await sourceTxResponse.text()).replace(/"/g, '');
+            // Fetch source transaction (1sat-stack BEEF first, then WOC/Bitails fallback)
+            const sourceTxHex = (await getRawTransactionHexForTxid(utxo.txid)).replace(/"/g, '');
             const sourceTransaction = Transaction.fromHex(sourceTxHex);
 
             // Create unlocking script template for P2PKH

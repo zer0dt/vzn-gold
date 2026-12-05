@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { useAuth } from '@/app/contexts/AuthContext'
 import { useToast } from '@/app/hooks/use-toast'
 import {
@@ -21,7 +20,6 @@ interface AuthModalProps {
 export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
   const { loginWithBrc100Wallet } = useAuth()
   const { toast } = useToast()
-  const router = useRouter()
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   useEffect(() => {
@@ -57,7 +55,6 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
         return
       }
       onOpenChange(false)
-      router.push('/basket')
     } finally {
       setIsSubmitting(false)
     }
@@ -107,22 +104,19 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
               type="button"
               onClick={() => void handleConnect()}
               disabled={isSubmitting}
-              className="group relative inline-flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-full border border-amber-500/70 bg-amber-400/20 px-6 py-3 text-sm font-semibold text-amber-900 shadow-[0_8px_26px_-12px_rgba(245,158,11,0.45),inset_0_1px_0_rgba(255,255,255,0.65)] backdrop-blur-md transition-all hover:scale-[1.01] hover:border-amber-500 hover:bg-amber-400/30 hover:shadow-[0_14px_36px_-14px_rgba(245,158,11,0.52)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 dark:border-amber-400/65 dark:bg-amber-400/15 dark:text-amber-200 dark:shadow-[0_10px_30px_-16px_rgba(245,158,11,0.4),inset_0_1px_0_rgba(255,246,222,0.18)] dark:hover:border-amber-400 dark:hover:bg-amber-400/25 disabled:pointer-events-none disabled:opacity-55"
+              className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active group inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-55"
             >
-              <span className="absolute inset-0 bg-gradient-to-r from-amber-400/0 via-amber-400/15 to-amber-400/0 opacity-0 transition-opacity group-hover:opacity-100" />
-              <span className="relative flex items-center justify-center gap-2">
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Waiting for wallet…
-                  </>
-                ) : (
-                  <>
-                    <Wallet className="h-4 w-4" />
-                    Continue with BRC-100
-                  </>
-                )}
-              </span>
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Waiting for wallet…
+                </>
+              ) : (
+                <>
+                  <Wallet className="h-4 w-4" />
+                  Continue with BRC-100
+                </>
+              )}
             </button>
           </div>
 

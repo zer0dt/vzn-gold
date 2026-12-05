@@ -7,6 +7,7 @@ import {
   prefetchOverlayBsv21ParentBeefBase64,
 } from '@/app/lib/beef-cache'
 import { decodeBrc162, isBrc162Script } from '@/app/lib/brc162'
+import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 import { parseFeeOutputSatoshis } from '@/app/lib/mint-funding'
 import brc162Artifact from '@/artifacts/LockLikeMintBRC162Parallel.json'
 import bsv21Artifact from '@/artifacts/LockLikeMintBSV21Parallel.json'
@@ -167,12 +168,33 @@ async function readMinterContractState(
     let totalRaw: string | undefined
     let sym: string | undefined
     try {
-      const deployTx = Transaction.fromHex(await getRawTransactionHexForTxid(originTxid))
-      const decodedDeploy = decodeBrc162(deployTx.outputs[0]?.lockingScript.toHex() ?? '')
-      totalRaw = decodedDeploy?.amt
-      sym = decodedDeploy?.sym
+      const stackUrl = getOneSatStackUrl()
+      const deployRes = await fetch(
+        `${stackUrl}/1sat/bsv21/${encodeURIComponent(originId)}/outputs/${encodeURIComponent(originId)}`,
+        {
+          headers: overlayUpstreamHeaders(stackUrl, { Accept: 'application/json' }),
+          cache: 'no-store',
+        }
+      )
+      if (deployRes.ok) {
+        const deployRow = (await deployRes.json()) as {
+          data?: { bsv21?: { amt?: string; sym?: string } }
+        }
+        totalRaw = deployRow?.data?.bsv21?.amt
+        sym = deployRow?.data?.bsv21?.sym
+      }
     } catch {
-      totalRaw = undefined
+      // fall through to raw tx decode
+    }
+    if (!totalRaw) {
+      try {
+        const deployTx = Transaction.fromHex(await getRawTransactionHexForTxid(originTxid))
+        const decodedDeploy = decodeBrc162(deployTx.outputs[0]?.lockingScript.toHex() ?? '')
+        totalRaw = decodedDeploy?.amt
+        sym = sym || decodedDeploy?.sym
+      } catch {
+        totalRaw = undefined
+      }
     }
 
     return {

@@ -169,11 +169,7 @@ export default function PostSheet({
     [content]
   );
 
-  // Add ref for the textarea
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
-  // Add ref for the sheet content
-  const sheetContentRef = useRef<HTMLDivElement>(null);
   const previousIsOpenRef = useRef(false);
 
   // Function to reset component state
@@ -227,40 +223,6 @@ export default function PostSheet({
     };
   }, [isLoading]);
 
-  // Handle iOS specific issues with focus
-  useEffect(() => {
-    if (isOpen) {
-      // For iOS detection
-      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || 
-                   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      
-      if (isIOS) {
-        // iOS needs special handling for software keyboard
-        const scrollToInput = () => {
-          // Wait for iOS to render the input field
-          setTimeout(() => {
-            // Ensure the input is in view
-            textareaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            // Try to focus it again
-            textareaRef.current?.focus();
-          }, 300);
-        };
-        
-        // Run the iOS specific handling
-        scrollToInput();
-        
-        // Add additional iOS specific event
-        document.addEventListener('visibilitychange', scrollToInput);
-        window.addEventListener('resize', scrollToInput);
-        
-        return () => {
-          document.removeEventListener('visibilitychange', scrollToInput);
-          window.removeEventListener('resize', scrollToInput);
-        };
-      }
-    }
-  }, [isOpen]);
-
   useEffect(() => {
     return () => {
       if (selectedImage?.previewUrl) {
@@ -306,51 +268,6 @@ export default function PostSheet({
       imageInputRef.current.value = "";
     }
   };
-
-  // Modified useEffect with mobile-specific fixes
-  useEffect(() => {
-    if (isOpen && textareaRef.current) {
-      // Force blur any active element first (helps on mobile)
-      if (document.activeElement instanceof HTMLElement) {
-        document.activeElement.blur();
-      }
-      
-      // More aggressive approach for mobile
-      const focusTextarea = () => {
-        if (textareaRef.current) {
-          // Try multiple focus techniques
-          textareaRef.current.focus();
-          // Mobile-specific technique
-          setTimeout(() => {
-            textareaRef.current?.click();
-            textareaRef.current?.focus();
-          }, 50);
-        }
-      };
-      
-      // Initial focus attempts with increasing delays
-      [100, 300, 500, 800, 1200].forEach(delay => {
-        setTimeout(focusTextarea, delay);
-      });
-      
-      // Add touch event listeners specifically for mobile
-      const sheetContent = sheetContentRef.current || document.querySelector('.w-full.md\\:w-1\\/3.mx-auto') as HTMLElement;
-      if (sheetContent) {
-        const touchHandler = () => {
-          focusTextarea();
-          return false; // Prevent default
-        };
-        
-        sheetContent.addEventListener('touchstart', touchHandler, { passive: false });
-        sheetContent.addEventListener('click', focusTextarea);
-        
-        return () => {
-          sheetContent.removeEventListener('touchstart', touchHandler);
-          sheetContent.removeEventListener('click', focusTextarea);
-        };
-      }
-    }
-  }, [isOpen]);
 
   const handlePost = async () => {
     // Wait for the wallet session before posting.
@@ -522,9 +439,11 @@ export default function PostSheet({
   return (
     <Dialog open={isOpen} onOpenChange={handleDialogOpenChange}>
       <DialogContent
-        ref={sheetContentRef}
         liquidGlass
         closeDisabled={isLoading}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+        }}
         onInteractOutside={(event) => {
           if (isLoading) event.preventDefault();
         }}
@@ -655,7 +574,6 @@ export default function PostSheet({
           ) : (
             <div className="relative">
               <Textarea
-                ref={textareaRef}
                 placeholder={selectedImage ? "Add a caption…" : "What's happening?"}
                 value={content}
                 onChange={(e) => {
@@ -684,7 +602,6 @@ export default function PostSheet({
                   fontSize: "16px"
                 }}
                 maxLength={2000}
-                autoFocus
                 autoComplete="off"
                 autoCorrect="off"
                 autoCapitalize="off"

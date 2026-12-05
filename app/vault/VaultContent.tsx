@@ -586,7 +586,7 @@ export default function VaultContent({
           addLog(
             basketResult.internalized
               ? `BRC-100 baskets updated (${basketResult.relinquished.length} lock${basketResult.relinquished.length === 1 ? "" : "s"} dropped).`
-              : "Unlock on-chain; BRC-100 basket update skipped — check /brc100.",
+              : "Unlock on-chain; BRC-100 basket update skipped — check /basket/details.",
           );
           if (basketResult.errors.length > 0) {
             console.warn("[VAULT] BRC-100 unlock basket errors", basketResult);
@@ -594,7 +594,7 @@ export default function VaultContent({
         } catch (basketError) {
           console.warn("[VAULT] BRC-100 unlock basket finalize failed:", basketError);
           addLog(
-            "Unlock on-chain; could not update BRC-100 baskets — try /brc100 import later.",
+            "Unlock on-chain; could not update BRC-100 baskets — try /basket/details import later.",
           );
         }
       }
@@ -811,20 +811,15 @@ export default function VaultContent({
                 "ring-1 ring-amber-500/50 dark:ring-amber-400/45",
             )}
           >
-            <div className="min-h-[82px] sm:min-h-[104px] flex flex-col">
-              <div className="flex-1 space-y-1">
-                <div className="font-mono text-[11px] uppercase tracking-[0.08em] sm:tracking-[0.14em] text-muted-foreground whitespace-nowrap truncate">
-                  Currently Locked ({totalLockedCount})
-                </div>
-                <div className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-foreground whitespace-nowrap">
-                  {formatSatsAbbreviated(totalLockedSats)} sats
-                </div>
-                <div className="text-xs sm:text-sm text-muted-foreground whitespace-nowrap">
-                  {formatSatsToUSD(totalLockedSats, bsvPrice)}
-                </div>
+            <div className="flex flex-col space-y-1">
+              <div className="font-mono text-[11px] uppercase tracking-[0.08em] sm:tracking-[0.14em] text-muted-foreground whitespace-nowrap truncate">
+                Currently Locked ({totalLockedCount})
               </div>
-              <div className="h-6 sm:h-8 flex items-end">
-                {/* Empty space to match the other card */}
+              <div className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-foreground whitespace-nowrap">
+                {formatSatsAbbreviated(totalLockedSats)} sats
+              </div>
+              <div className="text-xs sm:text-sm text-muted-foreground whitespace-nowrap">
+                {formatSatsToUSD(totalLockedSats, bsvPrice)}
               </div>
             </div>
           </LiquidGlassCard>
@@ -845,8 +840,8 @@ export default function VaultContent({
                 "ring-1 ring-amber-500/55 dark:ring-amber-400/50",
             )}
           >
-            <div className="min-h-[82px] sm:min-h-[104px] flex flex-col">
-              <div className="flex-1 space-y-1">
+            <div className="flex flex-col">
+              <div className="space-y-1">
                 <div className="font-mono text-[11px] uppercase tracking-[0.08em] sm:tracking-[0.14em] text-muted-foreground whitespace-nowrap truncate">
                   Ready to Unlock ({unlockableCount})
                 </div>
@@ -860,15 +855,8 @@ export default function VaultContent({
                   {formatSatsToUSD(unlockableSats, bsvPrice)}
                 </div>
               </div>
-              <div className="h-6 sm:h-8 flex items-end">
-                <div
-                  className={cn(
-                    "w-full transition-all duration-300 ease-in-out",
-                    unlockableSats > 0 && activeView === "unlockable"
-                      ? "opacity-100 transform translate-y-0"
-                      : "opacity-0 transform translate-y-2 pointer-events-none",
-                  )}
-                >
+              {unlockableSats > 0 && activeView === "unlockable" ? (
+                <div className="mt-3">
                   <button
                     type="button"
                     onClick={(e) => {
@@ -877,13 +865,13 @@ export default function VaultContent({
                       setShowUnlockModal(true);
                       requestAnimationFrame(() => void runAutomaticVaultUnlock());
                     }}
-                    className="group relative inline-flex w-full items-center justify-center overflow-hidden rounded-full bg-gradient-to-r from-amber-400 via-amber-500 to-amber-400 px-3 text-xs font-semibold text-black h-6 sm:h-8 shadow-[0_8px_20px_-10px_rgba(245,158,11,0.55)] transition-all hover:scale-[1.01] hover:shadow-[0_12px_30px_-10px_rgba(245,158,11,0.75)] whitespace-nowrap"
+                    className="group relative inline-flex w-full items-center justify-center overflow-hidden rounded-full bg-gradient-to-r from-amber-400 via-amber-500 to-amber-400 px-3 text-xs font-semibold text-black h-7 sm:h-8 shadow-[0_8px_20px_-10px_rgba(245,158,11,0.55)] transition-all hover:scale-[1.01] hover:shadow-[0_12px_30px_-10px_rgba(245,158,11,0.75)] whitespace-nowrap"
                   >
                     <span className="absolute inset-0 bg-gradient-to-r from-amber-300 via-amber-200 to-amber-300 opacity-0 transition-opacity group-hover:opacity-100" />
                     <span className="relative">Unlock All</span>
                   </button>
                 </div>
-              </div>
+              ) : null}
             </div>
           </LiquidGlassCard>
         </div>
@@ -892,14 +880,14 @@ export default function VaultContent({
         <LiquidGlassCard interactive={false} className="w-full rounded-3xl">
           <div
             className="overflow-y-auto overflow-x-hidden"
-            style={{ height: VAULT_TABLE_HEIGHT_PX }}
+            style={{ maxHeight: VAULT_TABLE_HEIGHT_PX }}
           >
-            <div className="w-full max-w-full h-full">
+            <div className="w-full max-w-full">
               {activeView === "locked" ? (
                 stillLockedLikes.length > 0 ? (
                   renderLikesTable(stillLockedLikes, "still-locked")
                 ) : (
-                  <div className="flex items-center justify-center h-full p-2 sm:p-4">
+                  <div className="flex items-center justify-center py-10 px-4">
                     <div className="text-center text-muted-foreground text-xs sm:text-sm">
                       No likes are currently locked
                     </div>
@@ -930,7 +918,7 @@ export default function VaultContent({
                   )}
                 </>
               ) : (
-                <div className="flex items-center justify-center h-full p-2 sm:p-4">
+                <div className="flex items-center justify-center py-10 px-4">
                   <div className="text-center text-muted-foreground text-xs sm:text-sm">
                     No likes are ready to unlock in your wallet
                   </div>

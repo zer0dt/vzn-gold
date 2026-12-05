@@ -52,9 +52,11 @@ interface WalletState {
   profileUsername: string | null; // Username from profile
   profileAvatarUrl: string | null; // Avatar URL from profile
   walletBalance: number;
-  confirmedBalance: number; // NEW: Confirmed balance
-  unconfirmedBalance: number; // NEW: Unconfirmed balance (will be 0 due to API issues)
-  unconfirmedTxs: Array<{txid: string; value: number}>; // NEW: Array of unconfirmed transactions
+  confirmedBalance: number; // Spendable funding basket balance
+  unconfirmedBalance: number;
+  unconfirmedTxs: Array<{txid: string; value: number}>;
+  fundingUtxoCount: number;
+  fundingOutputSummaries: Array<{ satoshis: number; isChangeTag: boolean }>;
   bsvPrice: number;
   isWalletReady: boolean; // NEW: Computed property for wallet readiness
   isLoading: boolean;
@@ -102,6 +104,10 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
   const [confirmedBalance, setConfirmedBalance] = useState<number>(0);
   const [unconfirmedBalance, setUnconfirmedBalance] = useState<number>(0);
   const [unconfirmedTxs, setUnconfirmedTxs] = useState<Array<{txid: string; value: number}>>([]);
+  const [fundingUtxoCount, setFundingUtxoCount] = useState<number>(0);
+  const [fundingOutputSummaries, setFundingOutputSummaries] = useState<
+    Array<{ satoshis: number; isChangeTag: boolean }>
+  >([]);
 
   // Profile Wallet State
   const [profileOwnerAddress, setProfileOwnerAddress] = useState<string | null>(null);
@@ -146,115 +152,56 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     setOwnerAddress('');
   }, []);
 
-  const fetchBalance = useCallback(async () => {
-    // Use internal state `walletAddress` instead of localStorage directly
-    if (!isWalletInitialized || !walletAddress) {
-      console.log('Skipping balance fetch: Wallet not initialized or address missing.');
-      return;
-    }
-    console.log('Fetching balance for address:', walletAddress);
-    setIsFetchingBalance(true);
-    try {
-      // Payment address is the derived mint funding address — balance via WOC.
-      const { getWalletBalance } = await loadWalletPayment();
-      const balanceInSatoshis = await getWalletBalance(walletAddress);
-      setWalletBalance(balanceInSatoshis);
-      console.log('Balance updated:', balanceInSatoshis);
-    } catch (error) {
-      console.error('Error fetching balance:', error);
-      toast({
-        variant: 'destructive',
-        description:
-          error instanceof Error ? error.message : 'Error fetching balance',
-        duration: 2500,
-      });
-      setWalletBalance(0); // Reset balance on error
-    } finally {
-      setIsFetchingBalance(false);
-    }
-  }, [isWalletInitialized, walletAddress, walletMode, toast]);
-
-  // --- New Function: Fetch detailed balance (confirmed and unconfirmed) ---
+  // --- Fetch funding basket balance directly from BRC-100 (no WhatsOnChain dependency) ---
   const fetchDetailedBalance = useCallback(async () => {
     if (!isWalletInitialized || !walletAddress) {
       console.log('Skipping detailed balance fetch: Wallet not initialized or address missing.');
       return;
     }
-    console.log('Fetching detailed balance for address:', walletAddress);
     setIsFetchingBalance(true);
     try {
-      // Payment / mint-funding address on-chain. The server talks to WhatsOnChain
-      // and retries rate limits. A browser call gets a 429 page with no CORS
-      // header, which shows up here as "Failed to fetch".
-      const response = await fetch(
-        `/api/woc/address-balance?address=${encodeURIComponent(walletAddress)}`
-      );
-      const payload = (await response.json().catch(() => ({}))) as {
-        error?: string
-        all?: { result?: any[] }
-        confirmed?: { result?: any[] }
-        unconfirmed?: { result?: any[] }
-      };
-      if (!response.ok) {
-        throw new Error(payload.error || `Failed to fetch balance (${response.status})`);
-      }
-      const allData = payload.all ?? { result: [] };
-      const confirmedData = payload.confirmed ?? { result: [] };
-      const unconfirmedData = payload.unconfirmed ?? { result: [] };
+      const [{ listBrc100BasketOutputs }, { BRC100_FUNDING_BASKET }] = await Promise.all([
+        import('@/app/lib/brc100/baskets'),
+        import('@/app/lib/brc100/constants'),
+      ]);
+      const listing = await listBrc100BasketOutputs(BRC100_FUNDING_BASKET);
+      const spendableSats = listing.spendableSatoshis;
+      const utxoCount = listing.spendableOutputs.length;
 
-      const allUtxos = (allData.result || []).filter((utxo: any) => !utxo.isSpentInMempoolTx);
-      const totalBalance = allUtxos.reduce(
-        (sum: number, utxo: any) => sum + (utxo.value || utxo.satoshis || 0),
-        0
+      setWalletBalance(spendableSats);
+      setConfirmedBalance(spendableSats);
+      setUnconfirmedBalance(0);
+      setUnconfirmedTxs([]);
+      setFundingUtxoCount(utxoCount);
+      setFundingOutputSummaries(
+        listing.spendableOutputs.map((output) => ({
+          satoshis: output.satoshis ?? 0,
+          isChangeTag: Boolean(output.tags?.includes('change')),
+        }))
       );
 
-      const confirmedUtxos = confirmedData.result || [];
-      const availableConfirmedUtxos = confirmedUtxos.filter((utxo: any) => !utxo.isSpentInMempoolTx);
-      const confirmedSats = availableConfirmedUtxos.reduce(
-        (sum: number, utxo: any) => sum + (utxo.value || 0),
-        0
-      );
-
-      const unconfirmedUtxos = unconfirmedData.result || [];
-      const unconfirmedTxList = unconfirmedUtxos.map((utxo: any) => ({
-        txid: utxo.tx_hash || utxo.txid,
-        value: utxo.value || 0,
-      }));
-      const unconfirmedSats = Math.max(0, totalBalance - confirmedSats);
-
-      setWalletBalance(totalBalance);
-      setConfirmedBalance(confirmedSats);
-      setUnconfirmedBalance(unconfirmedSats);
-      setUnconfirmedTxs(unconfirmedTxList);
-
-      console.log('Detailed balance updated using WhatsOnChain APIs:', {
-        address: walletAddress,
-        total: totalBalance,
-        confirmed: confirmedSats,
-        unconfirmed: unconfirmedSats,
-        confirmedUtxoCount: availableConfirmedUtxos.length,
-        allUtxoCount: allUtxos.length,
-        unconfirmedTxCount: unconfirmedTxList.length,
-        unconfirmedTxs: unconfirmedTxList,
+      console.log('Basket balance updated from BRC-100 funding basket:', {
+        basket: BRC100_FUNDING_BASKET,
+        spendableSats,
+        utxoCount,
+        totalOutputs: listing.totalOutputs,
       });
-
     } catch (error) {
-      console.error('Error fetching detailed balance:', error);
-      toast({
-        variant: 'destructive',
-        description:
-          error instanceof Error ? error.message : 'Error fetching balance details',
-        duration: 2500,
-      });
-      // Reset balances on error
+      console.warn('Error fetching BRC-100 funding basket balance:', error);
       setWalletBalance(0);
       setConfirmedBalance(0);
       setUnconfirmedBalance(0);
       setUnconfirmedTxs([]);
+      setFundingUtxoCount(0);
+      setFundingOutputSummaries([]);
     } finally {
       setIsFetchingBalance(false);
     }
-  }, [isWalletInitialized, walletAddress, walletMode, toast]);
+  }, [isWalletInitialized, walletAddress]);
+
+  const fetchBalance = useCallback(async () => {
+    await fetchDetailedBalance();
+  }, [fetchDetailedBalance]);
 
   // --- Effect to fetch detailed balance when local wallet initializes ---
   useEffect(() => {
@@ -441,10 +388,6 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
         const { topUpBrc100Funding } = await import('@/app/lib/brc100/funding');
         const { txid } = await topUpBrc100Funding(outputSatoshis, count);
         await fetchDetailedBalance();
-        toast({
-          description: `Prepared ${count} LLM UTXO${count === 1 ? '' : 's'}: ${txid.substring(0, 8)}...`,
-          duration: 2500,
-        });
         return txid;
       } catch (error) {
         console.error('Prepare LLM funding error:', error);
@@ -675,6 +618,8 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     confirmedBalance,
     unconfirmedBalance,
     unconfirmedTxs,
+    fundingUtxoCount,
+    fundingOutputSummaries,
     bsvPrice,
     isWalletReady: !!authUser && !!profileOwnerAddress && !!profilePaymentAddress && isWalletInitialized && ownerAddress === profileOwnerAddress && walletAddress === profilePaymentAddress && !isFetchingProfile,
     isLoading,

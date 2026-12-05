@@ -8,6 +8,7 @@ import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card"
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { useBlockHeightContext } from '@/app/contexts/BlockHeightContext'
 import { Post } from './Post/index'
+import { PostSkeleton } from './PostSkeleton'
 import { useSearchParams } from 'next/navigation'
 import { useMinterStream } from '@/app/hooks/useMinterStream'
 import { useOverlayNewPosts } from '@/app/hooks/useOverlayNewPosts'
@@ -590,11 +591,12 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
               >
                 {/* === Conditional Rendering Logic using status === */}
                 {status === 'pending' ? (
-                  // 1. Initial Load: Show spinner when status is 'pending'
-                  <LiquidGlassCard interactive={false} className="rounded-3xl py-12">
-                    <div className="flex flex-col justify-center items-center gap-3">
-                      <Loader2 className="h-8 w-8 animate-spin text-amber-500 dark:text-amber-400" />
-                      <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Loading posts…</p>
+                  // 1. Initial Load: Show staggered post skeletons when status is 'pending'
+                  <LiquidGlassCard interactive={false} className="rounded-3xl">
+                    <div className="divide-y divide-foreground/10 dark:divide-white/10">
+                      {Array.from({ length: 5 }).map((_, i) => (
+                        <PostSkeleton key={i} delayMs={i * 100} />
+                      ))}
                     </div>
                   </LiquidGlassCard>
                 ) : status === 'error' ? (
@@ -608,7 +610,7 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
                   // 3. Empty State: Show message only if status is 'success' and no posts
                   <LiquidGlassCard interactive={false} className="rounded-3xl py-10 text-center">
                     <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
-                      {activeTab === "new" ? "No posts yet" : "No satoshis locked to posts yet"}
+                      {activeTab === "new" ? "No posts yet" : "No satoshis locked"}
                     </div>
                   </LiquidGlassCard>
                 ) : (

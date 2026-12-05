@@ -15,6 +15,7 @@ export async function POST(request: Request) {
     invalidateLockLikesSnapshot()
     revalidateTag('lock-likes', 'max')
     revalidateTag('top-feed', 'max')
+    revalidateTag('network-stats', { expire: 0 })
     return NextResponse.json({ like: result.like }, { status: result.status })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to submit like'

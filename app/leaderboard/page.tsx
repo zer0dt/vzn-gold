@@ -2,11 +2,11 @@ import { unstable_cache } from 'next/cache'
 import { getCachedBlockHeight } from '@/app/lib/block-height'
 import { loadLockLeaderboard } from '@/app/lib/overlay/lock-likes'
 import { Suspense } from 'react'
-import { Loader2, ArrowLeft } from "lucide-react"
+import { ArrowLeft } from "lucide-react"
 import { TotalValueLockedDisplay } from './TotalValueLockedDisplay'
 import BackButton from '@/app/components/BackButton'
-import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
 import LeaderboardList from './LeaderboardList'
+import { LeaderboardSkeleton } from './LeaderboardSkeleton'
 
 export const dynamic = 'force-dynamic'
 
@@ -68,14 +68,7 @@ export default async function LeaderboardPage() {
         <h1 className="sr-only">Leaderboard</h1>
       </div>
       
-      <Suspense fallback={
-        <LiquidGlassCard interactive={false} className="rounded-3xl p-12">
-          <div className="flex flex-col items-center justify-center min-h-[220px] gap-3">
-            <Loader2 className="h-8 w-8 animate-spin text-amber-500 dark:text-amber-400" />
-            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Loading leaderboard…</p>
-          </div>
-        </LiquidGlassCard>
-      }>
+      <Suspense fallback={<LeaderboardSkeleton />}>
         <LeaderboardDisplay />
       </Suspense>
     </div>

@@ -943,6 +943,27 @@ body {
   }
 }
 
+@keyframes vzn-tab-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.vzn-tab-panel-in {
+  animation: vzn-tab-panel-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vzn-tab-panel-in {
+    animation: none;
+  }
+}
+
 /* Recessed Liquid Glass Input / Textarea (unlayered to beat shadcn bg-transparent / border-input) */
 .vzn-liquid-glass-input {
   background: linear-gradient(
@@ -1074,6 +1095,143 @@ body {
     background: transparent;
     border-color: Highlight;
     box-shadow: none;
+  }
+}
+
+/* ============================================================================
+   Accessible Indeterminate Loading Spinner (<progress class="vzn-loading-spinner">)
+   ============================================================================ */
+@property --arc-start {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --arc-end {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --progress-dash-animation {
+  syntax: "*";
+  inherits: false;
+  initial-value: , vzn-progress-dash 3s ease-in-out infinite;
+}
+
+progress.vzn-loading-spinner:indeterminate::-webkit-progress-bar {
+  display: none;
+  background: none;
+}
+
+progress.vzn-loading-spinner:indeterminate::-webkit-progress-value {
+  display: none;
+  background: none;
+}
+
+progress.vzn-loading-spinner:indeterminate::-moz-progress-bar {
+  display: none;
+  background: none;
+}
+
+progress.vzn-loading-spinner:indeterminate {
+  --_from: calc(90deg + var(--arc-start, 0deg));
+  --_to: calc(90deg + var(--arc-end, 158deg));
+  --size: 28px;
+  --thickness: 2.5px;
+  --spinner-color: #f59e0b;
+  --track-color: rgba(245, 158, 11, 0.22);
+  --spinner-duration: 1.5s;
+  --_used-spinner-duration: var(--spinner-duration);
+
+  position: relative;
+  display: block;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  appearance: none;
+  border: 0;
+  background: conic-gradient(
+      from var(--_from),
+      var(--spinner-color) calc(var(--_to) - var(--_from)),
+      transparent 0
+    )
+    var(--track-color);
+  animation:
+    vzn-progress-spin var(--_used-spinner-duration) linear infinite
+    var(--progress-dash-animation, );
+}
+
+.dark progress.vzn-loading-spinner:indeterminate {
+  --spinner-color: #fbbf24;
+  --track-color: rgba(251, 191, 36, 0.2);
+}
+
+progress.vzn-loading-spinner-sm:indeterminate {
+  --size: 24px;
+  --thickness: 2px;
+}
+
+@supports (background-clip: border-area) {
+  progress.vzn-loading-spinner:indeterminate {
+    background-clip: border-area;
+    border: var(--thickness) solid transparent;
+    background-origin: border-box;
+  }
+}
+
+@supports not (background-clip: border-area) {
+  progress.vzn-loading-spinner:indeterminate {
+    --clip-boundary: calc(100% - var(--thickness));
+    -webkit-mask-image: radial-gradient(
+      farthest-side,
+      transparent var(--clip-boundary),
+      black var(--clip-boundary)
+    );
+    mask-image: radial-gradient(
+      farthest-side,
+      transparent var(--clip-boundary),
+      black var(--clip-boundary)
+    );
+    border: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  progress.vzn-loading-spinner:indeterminate,
+  .dark progress.vzn-loading-spinner:indeterminate {
+    forced-color-adjust: none;
+    --spinner-color: CanvasText;
+    --track-color: Canvas;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.vzn-loading-spinner:indeterminate {
+    --_used-spinner-duration: 6s;
+    --progress-dash-animation: ;
+    --arc-end: 158deg;
+  }
+}
+
+@keyframes vzn-progress-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes vzn-progress-dash {
+  from {
+    --arc-start: 0deg;
+    --arc-end: 3deg;
+  }
+  50% {
+    --arc-start: 100deg;
+    --arc-end: 358deg;
+  }
+  to {
+    --arc-start: 360deg;
+    --arc-end: 363deg;
   }
 }
 

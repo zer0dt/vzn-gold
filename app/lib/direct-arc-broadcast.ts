@@ -1,4 +1,8 @@
-import { ARC, Transaction as SdkTransaction } from '@bsv/sdk'
+import { Transaction as SdkTransaction } from '@bsv/sdk'
+import { fetchWhatsOnChain } from '@/app/lib/woc-retry-fetch'
+
+const BITAILS_BROADCAST_URL = 'https://api.bitails.io/tx/broadcast'
+const WOC_BROADCAST_URL = 'https://api.whatsonchain.com/v1/bsv/main/tx/raw'
 
 export type DirectArcBroadcastResult = {
   txid: string
@@ -26,132 +30,185 @@ function errorDetails(error: unknown): Record<string, unknown> {
   for (const key of ['status', 'statusCode', 'code', 'type', 'detail', 'details']) {
     if (candidate[key] !== undefined) details[key] = candidate[key]
   }
-  const response = candidate.response
-  if (response && typeof response === 'object') {
-    const responseRecord = response as Record<string, unknown>
-    details.response = Object.fromEntries(
-      ['status', 'statusCode', 'statusText', 'body', 'data', 'detail', 'details']
-        .filter((key) => responseRecord[key] !== undefined)
-        .map((key) => [key, responseRecord[key]])
-    )
-  }
   return details
 }
 
-function resultText(value: unknown): string {
-  if (!value || typeof value !== 'object') return ''
-  const candidate = value as Record<string, unknown>
-  return ['status', 'txStatus', 'message', 'code', 'description', 'title', 'detail', 'extraInfo']
-    .map((key) => candidate[key])
-    .filter((item): item is string => typeof item === 'string')
-    .join(' ')
-    .toLowerCase()
+function isAlreadyKnownText(text: string): boolean {
+  return /already in mempool|txn-already-known|txn-already-in-mempool|already known|duplicate|already exists/.test(
+    text.toLowerCase()
+  )
 }
 
-function isRejected(result: unknown): boolean {
-  if (!result || typeof result !== 'object') return false
-  const candidate = result as Record<string, unknown>
-  return ['status', 'txStatus', 'code'].some((key) => {
-    const value = candidate[key]
-    return typeof value === 'string' && ['error', 'rejected'].includes(value.toLowerCase())
-  })
-}
-
-function isAlreadyKnown(value: unknown): boolean {
-  const text =
-    typeof value === 'object' && value !== null
-      ? `${resultText(value)} ${JSON.stringify(value).toLowerCase()}`
-      : String(value).toLowerCase()
-  return /already|duplicate|known|seen|previously/.test(text)
-}
-
-function resultTxid(result: unknown): string | null {
-  if (!result || typeof result !== 'object') return null
-  const candidate = result as Record<string, unknown>
-  for (const key of ['txid', 'txId', 'tx_id', 'hash']) {
-    const value = candidate[key]
-    if (typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value)) {
-      return value.toLowerCase()
+function extractMessageFromBody(body: string): string {
+  const trimmed = body.trim()
+  if (!trimmed) return 'Empty broadcast error response'
+  try {
+    const parsed = JSON.parse(trimmed) as Record<string, unknown>
+    const err = parsed.error
+    if (typeof err === 'string' && err.trim()) return err.trim()
+    if (err && typeof err === 'object') {
+      const errObj = err as Record<string, unknown>
+      for (const key of ['message', 'detail', 'description']) {
+        if (typeof errObj[key] === 'string' && errObj[key].trim()) {
+          return errObj[key].trim()
+        }
+      }
     }
+    for (const key of ['message', 'detail', 'description', 'title']) {
+      if (typeof parsed[key] === 'string' && parsed[key].trim()) {
+        return parsed[key].trim()
+      }
+    }
+  } catch {
+    // plain text body
   }
-  return null
+  return trimmed.slice(0, 300)
 }
 
-function resultForClient(result: unknown): Record<string, string> | undefined {
-  if (!result || typeof result !== 'object') return undefined
-  const candidate = result as Record<string, unknown>
-  const output: Record<string, string> = {}
-  for (const key of ['status', 'message', 'txid', 'txId', 'txStatus', 'code', 'description', 'title']) {
-    const value = candidate[key]
-    if (typeof value === 'string' && value.length > 0) output[key] = value
+async function broadcastViaBitails(
+  rawtx: string,
+  expectedTxid: string
+): Promise<DirectArcBroadcastResult> {
+  const response = await fetch(BITAILS_BROADCAST_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ raw: rawtx }),
+  })
+
+  const bodyText = await response.text()
+  if (!response.ok) {
+    const message = extractMessageFromBody(bodyText)
+    if (isAlreadyKnownText(message)) {
+      return {
+        txid: expectedTxid,
+        status: 'already-known',
+        arc: { provider: 'bitails', message },
+      }
+    }
+    throw new Error(`Bitails (${response.status}): ${message}`)
   }
-  return Object.keys(output).length > 0 ? output : undefined
+
+  let parsed: Record<string, unknown> = {}
+  try {
+    parsed = JSON.parse(bodyText) as Record<string, unknown>
+  } catch {
+    throw new Error(`Bitails returned invalid JSON: ${bodyText.slice(0, 200)}`)
+  }
+
+  if (parsed.error || parsed.message || parsed.description) {
+    const message = extractMessageFromBody(bodyText)
+    if (isAlreadyKnownText(message)) {
+      return {
+        txid: expectedTxid,
+        status: 'already-known',
+        arc: { provider: 'bitails', message },
+      }
+    }
+    throw new Error(`Bitails rejected tx: ${message}`)
+  }
+
+  const returnedTxid =
+    typeof parsed.txid === 'string' ? parsed.txid.trim().toLowerCase() : ''
+  if (!/^[0-9a-f]{64}$/.test(returnedTxid)) {
+    throw new Error(`Bitails did not return a valid txid: ${bodyText.slice(0, 200)}`)
+  }
+  if (returnedTxid !== expectedTxid) {
+    throw new Error(
+      `Bitails returned unexpected txid ${returnedTxid} (expected ${expectedTxid})`
+    )
+  }
+
+  return {
+    txid: returnedTxid,
+    status: 'accepted',
+    arc: { provider: 'bitails', txid: returnedTxid },
+  }
 }
 
+async function broadcastViaWoc(
+  rawtx: string,
+  expectedTxid: string
+): Promise<DirectArcBroadcastResult> {
+  const response = await fetchWhatsOnChain(WOC_BROADCAST_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ txhex: rawtx }),
+  })
+
+  const bodyText = await response.text()
+  if (!response.ok) {
+    const message = extractMessageFromBody(bodyText)
+    if (isAlreadyKnownText(message)) {
+      return {
+        txid: expectedTxid,
+        status: 'already-known',
+        arc: { provider: 'whatsonchain', message },
+      }
+    }
+    throw new Error(`WhatsOnChain (${response.status}): ${message}`)
+  }
+
+  const cleaned = bodyText.trim().replace(/^"|"$/g, '').toLowerCase()
+  const returnedTxid = /^[0-9a-f]{64}$/.test(cleaned) ? cleaned : expectedTxid
+
+  return {
+    txid: returnedTxid,
+    status: 'accepted',
+    arc: { provider: 'whatsonchain', txid: returnedTxid },
+  }
+}
+
+/**
+ * Broadcast a transaction extracted from BEEF via Bitails with WhatsOnChain
+ * fallback (TAAL ARC `api.taal.com/arc` was shut down).
+ */
 export async function broadcastBeefDirectToArc(
   beef: string | number[]
 ): Promise<DirectArcBroadcastResult> {
-  const apiKey = process.env.ARC_API_KEY
-  if (!apiKey) {
-    throw new DirectArcBroadcastError('ARC API key not configured', 500)
-  }
-
   let tx: SdkTransaction
   try {
-    tx = typeof beef === 'string' ? SdkTransaction.fromHexBEEF(beef) : SdkTransaction.fromBEEF(beef)
+    tx =
+      typeof beef === 'string'
+        ? SdkTransaction.fromHexBEEF(beef)
+        : SdkTransaction.fromBEEF(beef)
   } catch (error) {
-    throw new DirectArcBroadcastError('Invalid BEEF format', 400, errorDetails(error))
-  }
-
-  const txid = tx.id('hex')
-  try {
-    console.log('ARC broadcast request', {
-      txid,
-      beefLength: beef.length,
-      arcUrl: 'https://api.taal.com/arc',
-    })
-    const result = await tx.broadcast(new ARC('https://api.taal.com/arc', apiKey))
-    const arc = resultForClient(result)
-
-    if (isRejected(result)) {
-      throw new DirectArcBroadcastError(
-        arc?.description || arc?.message || arc?.code || 'ARC broadcast failed',
-        502,
-        { arc }
-      )
-    }
-
-    const arcTxid = resultTxid(result)
-    if (arcTxid && arcTxid !== txid) {
-      throw new DirectArcBroadcastError(
-        'ARC returned a TXID that does not match the submitted transaction',
-        502,
-        { txid, arcTxid, arc }
-      )
-    }
-
-    return {
-      txid,
-      status: isAlreadyKnown(result) ? 'already-known' : 'accepted',
-      arc,
-    }
-  } catch (error) {
-    if (error instanceof DirectArcBroadcastError) throw error
-    const details = errorDetails(error)
-    if (isAlreadyKnown(details)) {
-      return {
-        txid,
-        status: 'already-known',
-        arc: {
-          message:
-            typeof details.message === 'string' ? details.message : 'Transaction already known',
-        },
-      }
-    }
     throw new DirectArcBroadcastError(
-      typeof details.message === 'string' ? details.message : 'ARC broadcast failed',
-      502,
-      details
+      'Invalid BEEF format',
+      400,
+      errorDetails(error)
     )
   }
+
+  const txid = tx.id('hex').toLowerCase()
+  const rawtx = tx.toHex()
+
+  console.log('[broadcast] submitting raw tx via Bitails (WOC fallback)', {
+    txid,
+    rawBytes: rawtx.length / 2,
+  })
+
+  const errors: string[] = []
+
+  try {
+    return await broadcastViaBitails(rawtx, txid)
+  } catch (bitailsError) {
+    const message =
+      bitailsError instanceof Error ? bitailsError.message : String(bitailsError)
+    errors.push(message)
+    console.warn('[broadcast] Bitails failed, trying WhatsOnChain:', message)
+  }
+
+  try {
+    return await broadcastViaWoc(rawtx, txid)
+  } catch (wocError) {
+    const message =
+      wocError instanceof Error ? wocError.message : String(wocError)
+    errors.push(message)
+    console.warn('[broadcast] WhatsOnChain fallback failed:', message)
+  }
+
+  throw new DirectArcBroadcastError(errors.join(' | '), 502, {
+    txid,
+    errors,
+  })
 }

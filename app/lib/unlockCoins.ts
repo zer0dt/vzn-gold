@@ -33,6 +33,15 @@ const getUTXO = (rawtx: string, oIdx: number = 0) => {
 };
 
 const getRawtx = async (txid: string): Promise<string> => {
+    try {
+        const local = await fetch(`/api/tx/${encodeURIComponent(txid)}/hex`);
+        if (local.ok) {
+            const hex = (await local.text()).trim();
+            if (/^[0-9a-fA-F]+$/.test(hex) && hex.length > 20) return hex;
+        }
+    } catch {
+        // fall through to WhatsOnChain
+    }
     const r = await fetch(`https://api.whatsonchain.com/v1/bsv/main/tx/${txid}/hex`);
     return await r.text();
 };

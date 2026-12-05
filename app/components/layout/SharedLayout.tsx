@@ -84,7 +84,7 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
       </div >
 
       {/* Mobile FAB — fixed bottom-right with safe-area lift */}
-      <div className="fixed right-6 z-[100] lg:hidden bottom-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
+      <div className="fixed right-6 z-[100] lg:hidden bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px))]">
         <FloatingProfileButton />
       </div>
 

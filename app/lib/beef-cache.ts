@@ -543,9 +543,45 @@ async function fetchBlockHeaderCached(blockHash: string): Promise<BlockHeader> {
   return header
 }
 
+async function fetchMerklePathFromStack(
+  txid: string
+): Promise<{ merklePathHex: string; confirmedHeight: number } | null> {
+  const stackUrl = getOneSatStackUrl()
+  try {
+    const response = await fetch(
+      `${stackUrl}/1sat/beef/${encodeURIComponent(txid)}/proof?format=hex`,
+      {
+        method: 'GET',
+        headers: overlayUpstreamHeaders(stackUrl, { Accept: 'text/plain' }),
+        cache: 'no-store',
+      }
+    )
+    if (!response.ok) return null
+    const hex = (await response.text()).trim()
+    if (!/^[0-9a-fA-F]+$/.test(hex) || hex.length < 16 || hex.length % 2 !== 0) {
+      return null
+    }
+    const merklePath = MerklePath.fromHex(hex)
+    if (!merklePath.blockHeight || merklePath.blockHeight <= 0) {
+      return null
+    }
+    return {
+      merklePathHex: merklePath.toHex(),
+      confirmedHeight: merklePath.blockHeight,
+    }
+  } catch {
+    return null
+  }
+}
+
 async function fetchMerklePathHexUncached(
   txid: string
 ): Promise<{ merklePathHex: string; confirmedHeight: number } | null> {
+  const fromStack = await fetchMerklePathFromStack(txid)
+  if (fromStack) {
+    return fromStack
+  }
+
   const proofResponse = await fetchWhatsOnChain(`${WOC_BASE_URL}/tx/${txid}/proof/tsc`)
   if (!proofResponse.ok) {
     return null
@@ -593,6 +629,26 @@ async function fetchMerklePathHex(txid: string): Promise<{ merklePathHex: string
 }
 
 async function fetchRawTransactionHex(txid: string): Promise<string> {
+  const stackUrl = getOneSatStackUrl()
+  try {
+    const response = await fetch(
+      `${stackUrl}/1sat/beef/${encodeURIComponent(txid)}/tx?format=hex`,
+      {
+        method: 'GET',
+        headers: overlayUpstreamHeaders(stackUrl, { Accept: 'text/plain' }),
+        cache: 'no-store',
+      }
+    )
+    if (response.ok) {
+      const hex = (await response.text()).trim()
+      if (/^[0-9a-fA-F]+$/.test(hex) && hex.length > 20 && hex.length % 2 === 0) {
+        return hex
+      }
+    }
+  } catch {
+    // fall through to WhatsOnChain / Bitails
+  }
+
   try {
     return await wocFetchText(`${WOC_BASE_URL}/tx/${txid}/hex`)
   } catch {

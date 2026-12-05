@@ -25,7 +25,6 @@ export type InternalizeMintParams = {
   lockAmount: number
   unlockHeight: number
   likedTxid: string
-  postTxid: string
   /** Funding outpoints spent in this mint (`txid.vout` or `txid:vout`). */
   spentFundingOutpoints: string[]
   /**
@@ -63,7 +62,6 @@ function lockCustomInstructions(params: {
   lockAmount: number
   unlockHeight: number
   likedTxid: string
-  postTxid: string
 }): string {
   return JSON.stringify({
     protocolID: BRC100_FUNDING_PROTOCOL_ID,
@@ -73,7 +71,6 @@ function lockCustomInstructions(params: {
     lockAmount: params.lockAmount,
     unlockHeight: params.unlockHeight,
     likedTxid: params.likedTxid,
-    postTxid: params.postTxid,
   })
 }
 
@@ -274,7 +271,6 @@ export async function internalizeBrc100MintResults(
           lockAmount: params.lockAmount,
           unlockHeight: params.unlockHeight,
           likedTxid: params.likedTxid,
-          postTxid: params.postTxid,
         }),
         tags: ['lock', `height:${params.unlockHeight}`],
       },
@@ -335,7 +331,7 @@ export async function internalizeBrc100MintResults(
         await wallet.internalizeAction({
           description: `Receive ${amtLabel} ${rewardSym} into Collectables`,
           tx: atomicBeef,
-          labels: ['vzn', 'locklikemint', 'bsv21', params.postTxid.slice(0, 64)],
+          labels: ['vzn', 'locklikemint', 'bsv21', params.likedTxid.slice(0, 64)],
           outputs: rewardOutput,
           seekPermission: true,
         })
@@ -353,7 +349,7 @@ export async function internalizeBrc100MintResults(
         await wallet.internalizeAction({
           description: 'Track the VZN lock and leftover mint change',
           tx: atomicBeef,
-          labels: ['vzn', 'locklikemint', params.postTxid.slice(0, 64)],
+          labels: ['vzn', 'locklikemint', params.likedTxid.slice(0, 64)],
           outputs: bookkeeping,
           seekPermission: true,
         })
@@ -593,6 +589,17 @@ function normalizeTxid(txid: string): string {
 }
 
 async function fetchRawTxHex(txid: string): Promise<string> {
+  try {
+    const local = await fetch(`/api/tx/${encodeURIComponent(txid)}/hex`)
+    if (local.ok) {
+      const hex = (await local.text()).trim()
+      if (/^[0-9a-fA-F]+$/.test(hex) && hex.length >= 20) {
+        return hex
+      }
+    }
+  } catch {
+    // fall through to WhatsOnChain
+  }
   const response = await fetch(
     `https://api.whatsonchain.com/v1/bsv/main/tx/${txid}/hex`
   )
@@ -646,7 +653,6 @@ export async function importMintByTxid(
     lockAmount,
     unlockHeight,
     likedTxid: txid,
-    postTxid: txid,
     spentFundingOutpoints: [],
   })
 
@@ -658,4 +664,116 @@ export async function importMintByTxid(
     lockAmount,
     unlockHeight,
   }
+}
+
+export type ReconcileFundingInput = {
+  txid: string
+  vout: number
+  satoshis?: number
+}
+
+export type InternalizeFundingResult = {
+  internalizedOutpoints: string[]
+  errors: string[]
+}
+
+/**
+ * Internalize on-chain UTXOs paying the derived funding address into
+ * `vzn mint funding` so they appear in `/basket` and can be swept to the
+ * main BRC-100 wallet.
+ */
+export async function internalizeFundingOutputs(
+  utxos: ReconcileFundingInput[],
+  onProgress?: (completedTxs: number, totalTxs: number) => void
+): Promise<InternalizeFundingResult> {
+  const internalizedOutpoints: string[] = []
+  const errors: string[] = []
+
+  const byTxid = new Map<string, number[]>()
+  for (const utxo of utxos) {
+    const txid = utxo.txid.trim().toLowerCase()
+    if (!/^[0-9a-f]{64}$/.test(txid) || !Number.isInteger(utxo.vout) || utxo.vout < 0) {
+      continue
+    }
+    const existing = byTxid.get(txid) ?? []
+    if (!existing.includes(utxo.vout)) {
+      existing.push(utxo.vout)
+      byTxid.set(txid, existing)
+    }
+  }
+
+  const entries = Array.from(byTxid.entries())
+  if (entries.length === 0) {
+    return { internalizedOutpoints, errors }
+  }
+
+  const wallet = getBrc100WalletClient()
+  await wallet.connectToSubstrate()
+  await wallet.waitForAuthentication({})
+
+  let completed = 0
+  for (const [txid, vouts] of entries) {
+    try {
+      const rawtx = await fetchRawTxHex(txid)
+      const atomicBeef = await buildVerifiedAtomicBeef(rawtx, txid)
+      await wallet.internalizeAction({
+        description: 'VZN funding reconcile',
+        tx: atomicBeef,
+        labels: ['vzn', 'reconcile'],
+        outputs: vouts.map((outputIndex) => ({
+          outputIndex,
+          protocol: 'basket insertion' as const,
+          insertionRemittance: {
+            basket: BRC100_FUNDING_BASKET,
+            customInstructions: fundingCustomInstructions(),
+            tags: ['reconcile'],
+          },
+        })),
+        seekPermission: true,
+      })
+      for (const vout of vouts) {
+        internalizedOutpoints.push(`${txid}.${vout}`)
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      errors.push(`${txid.slice(0, 8)}…: ${message}`)
+      console.warn('[brc100] reconcile internalize failed:', txid, error)
+    }
+    completed += 1
+    onProgress?.(completed, entries.length)
+  }
+
+  return { internalizedOutpoints, errors }
+}
+
+/**
+ * Remove stale/already-spent outputs from `vzn mint funding`.
+ */
+export async function relinquishStaleFundingOutputs(
+  outpoints: string[]
+): Promise<{ relinquished: string[]; errors: string[] }> {
+  const relinquished: string[] = []
+  const errors: string[] = []
+  if (outpoints.length === 0) return { relinquished, errors }
+
+  const wallet = getBrc100WalletClient()
+  await wallet.connectToSubstrate()
+  await wallet.waitForAuthentication({})
+
+  for (const rawOutpoint of outpoints) {
+    const outpoint = toOutpointDot(rawOutpoint)
+    try {
+      await wallet.relinquishOutput({
+        basket: BRC100_FUNDING_BASKET,
+        output: outpoint,
+      })
+      relinquished.push(outpoint)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      errors.push(`${outpoint.slice(0, 10)}…: ${message}`)
+      console.warn('[brc100] relinquish stale funding failed:', outpoint, error)
+    }
+  }
+
+  return { relinquished, errors }
 }

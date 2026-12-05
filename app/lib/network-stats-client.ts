@@ -11,16 +11,74 @@ export type NetworkStats = {
 }
 
 const TTL_MS = 60_000
+const VERSIONED_TTL_MS = 5 * 60_000
 
-let cache: { data: NetworkStats; fetchedAt: number } | null = null
+type CacheEntry = {
+  data: NetworkStats
+  fetchedAt: number
+  version: string | null
+}
 
-/** Synchronous read of fresh cached stats (same TTL as fetchNetworkStats). */
-export function getCachedNetworkStats(): NetworkStats | null {
-  if (cache && Date.now() - cache.fetchedAt < TTL_MS) return cache.data
+type StatsSubscriber = (data: NetworkStats) => void
+
+let cache: CacheEntry | null = null
+const inflightByKey = new Map<string, Promise<NetworkStats>>()
+const subscribers = new Set<StatsSubscriber>()
+
+function normalizeVersion(version?: string | null): string | null {
+  const trimmed = version?.trim() ?? ''
+  return trimmed ? trimmed : null
+}
+
+function notifySubscribers(data: NetworkStats) {
+  for (const subscriber of subscribers) {
+    subscriber(data)
+  }
+}
+
+export function subscribeNetworkStats(listener: StatsSubscriber): () => void {
+  subscribers.add(listener)
+  return () => {
+    subscribers.delete(listener)
+  }
+}
+
+/** Synchronous read of fresh cached stats (version-matched when a head version is supplied). */
+export function getCachedNetworkStats(version?: string | null): NetworkStats | null {
+  if (!cache) return null
+  const normalized = normalizeVersion(version)
+  if (normalized) {
+    if (cache.version === normalized && Date.now() - cache.fetchedAt < VERSIONED_TTL_MS) {
+      return cache.data
+    }
+    return null
+  }
+  if (Date.now() - cache.fetchedAt < TTL_MS) return cache.data
   return null
 }
-let inflightNormal: Promise<NetworkStats> | null = null
-let inflightRefresh: Promise<NetworkStats> | null = null
+
+/**
+ * Optimistically bump minted supply across all mounted `useNetworkStats` subscribers
+ * right after a local mint succeeds (reconciled once the new overlay head arrives).
+ */
+export function applyOptimisticNetworkStatsDelta(amount: number): boolean {
+  if (!Number.isFinite(amount) || amount <= 0 || !cache) return false
+  const current = cache.data
+  const mintedTokens = Math.min(current.totalTokens, current.mintedTokens + amount)
+  const remainingTokens = Math.max(current.totalTokens - mintedTokens, 0)
+  const next: NetworkStats = {
+    ...current,
+    mintedTokens,
+    remainingTokens,
+    mintedPercentage:
+      current.totalTokens > 0
+        ? Number(((mintedTokens / current.totalTokens) * 100).toFixed(4))
+        : 0,
+  }
+  cache = { ...cache, data: next }
+  notifySubscribers(next)
+  return true
+}
 
 function coerceNumber(value: unknown, fallback: number): number {
   if (typeof value === 'number' && Number.isFinite(value)) return value
@@ -50,10 +108,20 @@ export function parseNetworkStatsPayload(json: unknown): NetworkStats {
   }
 }
 
-async function fetchFromApi(refresh: boolean): Promise<NetworkStats> {
-  const query = refresh ? '?refresh=1' : ''
-  const res = await fetch(`/api/network-stats${query}`, {
-    cache: refresh ? 'no-store' : 'default',
+async function fetchFromApi(options: {
+  refresh: boolean
+  version: string | null
+}): Promise<NetworkStats> {
+  const params = new URLSearchParams()
+  if (options.refresh) {
+    params.set('refresh', '1')
+  } else if (options.version) {
+    params.set('v', options.version)
+  }
+
+  const query = params.toString()
+  const res = await fetch(query ? `/api/network-stats?${query}` : '/api/network-stats', {
+    cache: options.refresh || !options.version ? 'no-store' : 'default',
   })
   if (!res.ok) {
     throw new Error(`Network stats request failed: ${res.status} ${res.statusText}`)
@@ -63,43 +131,56 @@ async function fetchFromApi(refresh: boolean): Promise<NetworkStats> {
 }
 
 /**
- * Dedupes in-flight requests; caches successful normal fetches for TTL_MS.
- * Refresh bypasses cache but updates the normal cache when complete.
+ * Dedupes in-flight requests and caches per overlay head version (`?v=<head>`).
+ * Refresh bypasses cache, invalidates the server tag, and updates the shared client cache.
  */
 export async function fetchNetworkStats(options?: {
   refresh?: boolean
+  version?: string | null
 }): Promise<NetworkStats> {
   const refresh = options?.refresh === true
+  const version = normalizeVersion(options?.version)
 
   if (refresh) {
-    if (inflightRefresh) return inflightRefresh
-    inflightRefresh = (async () => {
+    const existing = inflightByKey.get('refresh')
+    if (existing) return existing
+
+    const promise = (async () => {
       try {
-        const data = await fetchFromApi(true)
-        cache = { data, fetchedAt: Date.now() }
+        const data = await fetchFromApi({ refresh: true, version })
+        cache = { data, fetchedAt: Date.now(), version }
+        notifySubscribers(data)
         return data
       } finally {
-        inflightRefresh = null
+        inflightByKey.delete('refresh')
       }
     })()
-    return inflightRefresh
+
+    inflightByKey.set('refresh', promise)
+    return promise
   }
 
-  if (cache && Date.now() - cache.fetchedAt < TTL_MS) {
-    return cache.data
-  }
+  const cached = getCachedNetworkStats(version)
+  if (cached) return cached
 
-  if (inflightNormal) return inflightNormal
+  const activeRefresh = inflightByKey.get('refresh')
+  if (activeRefresh) return activeRefresh
 
-  inflightNormal = (async () => {
+  const key = version ? `v:${version}` : 'latest'
+  const existing = inflightByKey.get(key)
+  if (existing) return existing
+
+  const promise = (async () => {
     try {
-      const data = await fetchFromApi(false)
-      cache = { data, fetchedAt: Date.now() }
+      const data = await fetchFromApi({ refresh: false, version })
+      cache = { data, fetchedAt: Date.now(), version }
+      notifySubscribers(data)
       return data
     } finally {
-      inflightNormal = null
+      inflightByKey.delete(key)
     }
   })()
 
-  return inflightNormal
+  inflightByKey.set(key, promise)
+  return promise
 }

@@ -1,4 +1,5 @@
 import { Inscription } from '@1sat/templates'
+import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 import { Transaction } from '@bsv/sdk'
 
 /** Bitcom B protocol address — data / content-type / encoding / filename. */
@@ -117,6 +118,24 @@ export function extractOrdMediaFromTxBinary(
 }
 
 async function fetchRawTxBinary(txid: string): Promise<Uint8Array | null> {
+  // Prefer local 1sat-stack BEEF store (LRU -> filesystem -> JungleBus) before external APIs.
+  try {
+    const stackUrl = getOneSatStackUrl()
+    const stackRes = await fetch(
+      `${stackUrl}/1sat/beef/${encodeURIComponent(txid)}/tx`,
+      {
+        headers: overlayUpstreamHeaders(stackUrl),
+        cache: 'no-store',
+      }
+    )
+    if (stackRes.ok) {
+      const bytes = new Uint8Array(await stackRes.arrayBuffer())
+      if (bytes.length > 60 && bytes[0] !== 0x7b) return bytes
+    }
+  } catch {
+    // fall through to Bitails / WOC
+  }
+
   // Bitails usually has fresh Twetch txs while WhatsOnChain still 404s.
   try {
     const bitails = await fetch(`https://api.bitails.io/download/tx/${txid}`, {

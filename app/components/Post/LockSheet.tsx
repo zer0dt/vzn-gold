@@ -278,17 +278,17 @@ export const LockSheet = ({
                   className="overflow-hidden"
                 >
                   <div className="space-y-4 pb-4">
-                    <div className="vzn-liquid-glass-inset overflow-hidden rounded-2xl p-4">
-                      <div className="grid grid-cols-2 gap-4">
+                    <div className="vzn-liquid-glass-inset overflow-hidden rounded-2xl p-3.5 sm:p-4">
+                      <div className="grid grid-cols-2 gap-3 sm:gap-4">
                         <div className="space-y-1">
                           <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                             Amount
                           </div>
-                          <div className="text-right font-post-mono text-xl font-semibold tabular-nums text-foreground">
+                          <div className="text-right font-post-mono text-base sm:text-lg font-semibold tabular-nums whitespace-nowrap text-foreground">
                             {contractSats !== null ? (
                               <>
                                 {contractSats.toLocaleString()}
-                                <span className="md:block"> sats</span>
+                                <span> sats</span>
                               </>
                             ) : (
                               <ContractValueSpinner label="Loading" />
@@ -302,15 +302,15 @@ export const LockSheet = ({
                           {isPriceError && <div className="h-4 text-right text-xs text-destructive">Price Error</div>}
                           {!isPriceError && (!bsvPrice || contractSats === null) && <div className="h-4" />}
                         </div>
-                        <div className="space-y-1 border-l border-foreground/[0.1] pl-4 dark:border-white/[0.1]">
+                        <div className="space-y-1 border-l border-foreground/[0.1] pl-3 sm:pl-4 dark:border-white/[0.1]">
                           <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                             Duration
                           </div>
-                          <div className="text-right font-post-mono text-xl font-semibold tabular-nums text-foreground">
+                          <div className="text-right font-post-mono text-base sm:text-lg font-semibold tabular-nums whitespace-nowrap text-foreground">
                             {contractBlocks !== null ? (
                               <>
                                 {contractBlocks.toLocaleString()}
-                                <span className="md:block"> blocks</span>
+                                <span> blocks</span>
                               </>
                             ) : (
                               <ContractValueSpinner label="Loading" />

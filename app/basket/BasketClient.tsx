@@ -19,6 +19,7 @@ import {
 } from "@/app/components/ui/dialog";
 import dynamic from 'next/dynamic';
 import { useVznContractConfig } from '@/app/hooks/use-vzn-contract-config';
+import { useMinterStream } from '@/app/hooks/useMinterStream';
 import {
   MAX_MINT_FUNDING_SPLIT_COUNT,
   MINT_FUNDING_INPUT_HEADROOM_SATS,
@@ -58,6 +59,8 @@ export default function BasketClient() {
     walletBalance,
     confirmedBalance,
     unconfirmedTxs,
+    fundingUtxoCount,
+    fundingOutputSummaries,
     isFetchingProfile,
     isUpdatingProfile,
     isRestoringBrc100,
@@ -111,7 +114,7 @@ export default function BasketClient() {
     tokenSymbol,
     isLoading: isContractConfigLoading,
     isError: isContractConfigError,
-  } = useVznContractConfig(isPrepareMintDialogOpen);
+  } = useVznContractConfig(true);
 
   useEffect(() => {
     if (!isPrepareMintDialogOpen) {
@@ -138,8 +141,8 @@ export default function BasketClient() {
 
   const mintOutputSatoshis =
     typeof contractSats === 'number' &&
-    contractSats > 0 &&
-    typeof contractServiceFeeSats === 'number'
+      contractSats > 0 &&
+      typeof contractServiceFeeSats === 'number'
       ? mintFundingOutputSatoshis(contractSats, contractServiceFeeSats)
       : null;
   const formattedContractLim =
@@ -154,6 +157,13 @@ export default function BasketClient() {
         maxMintFundingSplitCount(prepareSourceBalance, mintOutputSatoshis)
       )
       : 0;
+  const mintReadyUtxoCount = fundingOutputSummaries.filter((output) =>
+    mintOutputSatoshis !== null
+      ? output.satoshis >= mintOutputSatoshis
+      : !output.isChangeTag
+  ).length;
+  const changeUtxoCount = Math.max(0, fundingOutputSummaries.length - mintReadyUtxoCount);
+
   const requestedMintSplits = (() => {
     const parsed = parseInt(mintSplitCount.replace(/,/g, ''), 10);
     return Number.isFinite(parsed) ? parsed : 0;
@@ -177,10 +187,13 @@ export default function BasketClient() {
   const [isFetchingVznBalance, setIsFetchingVznBalance] = useState(false);
 
   // --- Function to fetch VZN balance ---
-  const fetchVznBalance = useCallback(async () => {
+  const fetchVznBalance = useCallback(async (opts?: { silent?: boolean }) => {
     if (!ownerAddress) return;
 
-    setIsFetchingVznBalance(true);
+    const silent = opts?.silent === true;
+    if (!silent) {
+      setIsFetchingVznBalance(true);
+    }
     try {
       const response = await fetch(
         `/api/overlay/bsv21/balance?address=${encodeURIComponent(ownerAddress)}`,
@@ -195,16 +208,27 @@ export default function BasketClient() {
       console.log('VZN balance updated (overlay):', data.balance, '(utxos:', data.utxoCount, ')');
     } catch (error) {
       console.error('Error fetching VZN balance:', error);
-      toast({
-        variant: 'destructive',
-        description: 'Failed to load VZN balance',
-        duration: 2000,
-      });
-      setVznBalance(0);
+      if (!silent) {
+        toast({
+          variant: 'destructive',
+          description: 'Failed to load VZN balance',
+          duration: 2000,
+        });
+        setVznBalance(0);
+      }
     } finally {
-      setIsFetchingVznBalance(false);
+      if (!silent) {
+        setIsFetchingVznBalance(false);
+      }
     }
   }, [ownerAddress, toast]);
+
+  useMinterStream({
+    enabled: Boolean(ownerAddress),
+    onMint: () => {
+      void fetchVznBalance({ silent: true });
+    },
+  });
 
   // --- Effects ---
 
@@ -229,6 +253,25 @@ export default function BasketClient() {
       fetchVznBalance();
     }
   }, [ownerAddress, fetchVznBalance]);
+
+  // Keep Basket balances fresh whenever the page mounts or regains focus
+  useEffect(() => {
+    if (!isWalletInitialized) return;
+    void fetchDetailedBalance();
+
+    const handleFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchDetailedBalance();
+        void fetchVznBalance({ silent: true });
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleFocus);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleFocus);
+    };
+  }, [isWalletInitialized, fetchDetailedBalance, fetchVznBalance]);
 
   const handleSweepFundingToDefault = async () => {
     try {
@@ -508,6 +551,9 @@ export default function BasketClient() {
                 calculateUSDValue={calculateUSDValue}
                 confirmedBalance={confirmedBalance}
                 unconfirmedTxs={unconfirmedTxs}
+                fundingUtxoCount={fundingUtxoCount}
+                mintReadyUtxoCount={mintReadyUtxoCount}
+                changeUtxoCount={changeUtxoCount}
                 isUpdatingProfile={isUpdatingProfile}
                 isSending={isSending}
                 setIsSendDialogOpen={setIsSendDialogOpen}
@@ -517,7 +563,6 @@ export default function BasketClient() {
 
               <BasketTokensTab
                 isFetchingVznBalance={isFetchingVznBalance}
-                fetchVznBalance={fetchVznBalance}
                 vznBalance={vznBalance}
               />
             </div>
@@ -651,6 +696,9 @@ export default function BasketClient() {
               prepareMintProgress.stage !== 'idle' &&
               prepareMintProgress.stage !== 'completed'
             }
+            onOpenAutoFocus={(e) => {
+              e.preventDefault();
+            }}
             onInteractOutside={(e) => {
               if (
                 prepareMintProgress.stage !== 'idle' &&
@@ -670,281 +718,285 @@ export default function BasketClient() {
             className="gap-0 max-w-[440px] p-0"
           >
             <div className="flex max-h-[88dvh] flex-col">
-            <div className="p-6 overflow-y-auto">
-              <DialogHeader className="pb-4 pr-8 text-left">
-                <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight">
-                  Prepare{' '}
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#FBBF24]">
-                    Lock Like Mint
-                  </span>{' '}
-                  UTXOs
-                </DialogTitle>
-                <DialogDescription className="text-sm text-muted-foreground">
-                  Split BSV from your BRC-100 wallet into single-mint UTXOs sized from the live contract for instant Lock Like Mints.
-                </DialogDescription>
-              </DialogHeader>
+              <div className="p-6 overflow-y-auto">
+                <DialogHeader className="pb-4 pr-8 text-left">
+                  <DialogTitle className="font-nordwand text-[17px] sm:text-xl font-bold tracking-tight whitespace-nowrap">
+                    Prepare{' '}
+                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#FBBF24]">
+                      Lock Like Mint
+                    </span>{' '}
+                    UTXOs
+                  </DialogTitle>
+                  <DialogDescription className="text-sm text-muted-foreground">
+                    Prepare pre-sized UTXOs for instant Lock Like Mints
+                  </DialogDescription>
+                </DialogHeader>
 
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="rounded-2xl border border-amber-500/30 bg-amber-400/10 px-3.5 py-2.5 dark:border-amber-400/30 dark:bg-amber-400/10">
-                    <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                      Per Mint UTXO
-                    </p>
-                    <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-amber-800 dark:text-amber-300">
-                      {mintOutputSatoshis !== null
-                        ? mintOutputSatoshis.toLocaleString()
-                        : isContractConfigLoading
-                          ? '…'
-                          : '—'}
-                      {mintOutputSatoshis !== null ? (
-                        <span className="ml-1 text-[11px] font-sans font-medium text-muted-foreground">
-                          sats
-                        </span>
-                      ) : null}
-                    </p>
-                  </div>
-                  <div className="vzn-liquid-glass-inset rounded-2xl px-3.5 py-2.5">
-                    <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                      BRC-100 spendable
-                    </p>
-                    <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
-                      {isFetchingBrc100SourceBalance ? (
-                        '…'
-                      ) : (
-                        <>
-                          {brc100SourceBalance.toLocaleString()}
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-2xl border border-amber-500/30 bg-amber-400/10 px-3.5 py-2.5 dark:border-amber-400/30 dark:bg-amber-400/10">
+                      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                        Per Mint UTXO
+                      </p>
+                      <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-amber-800 dark:text-amber-300">
+                        {mintOutputSatoshis !== null
+                          ? mintOutputSatoshis.toLocaleString()
+                          : isContractConfigLoading
+                            ? '…'
+                            : '—'}
+                        {mintOutputSatoshis !== null ? (
                           <span className="ml-1 text-[11px] font-sans font-medium text-muted-foreground">
                             sats
                           </span>
-                        </>
-                      )}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Live contract mint breakdown */}
-                <div className="vzn-liquid-glass-inset rounded-2xl px-3.5 py-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                      Per Lock Like Mint (from contract)
-                    </span>
-                    {formattedContractLim && (
-                      <span className="rounded-full border border-amber-500/40 bg-amber-400/15 px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-amber-800 dark:border-amber-400/40 dark:text-amber-300">
-                        +{formattedContractLim} {tokenSymbol}
-                      </span>
-                    )}
-                  </div>
-                  <div className="space-y-1.5 text-xs">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-muted-foreground">
-                        Lock amount
-                        {contractBlocks !== null ? (
-                          <span className="ml-1 text-[11px] text-muted-foreground/80">
-                            ({contractBlocks.toLocaleString()} blocks)
-                          </span>
                         ) : null}
-                      </span>
-                      <span className="font-mono tabular-nums text-foreground">
-                        {contractSats !== null
-                          ? `${contractSats.toLocaleString()} sats`
-                          : isContractConfigLoading
-                            ? '…'
-                            : '—'}
-                      </span>
+                      </p>
                     </div>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-muted-foreground">Contract service fee</span>
-                      <span className="font-mono tabular-nums text-foreground">
-                        {contractServiceFeeSats !== null
-                          ? `${contractServiceFeeSats.toLocaleString()} sats`
-                          : isContractConfigLoading
-                            ? '…'
-                            : '—'}
-                      </span>
+                    <div className="vzn-liquid-glass-inset rounded-2xl px-3.5 py-2.5">
+                      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                        BRC-100 spendable
+                      </p>
+                      <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
+                        {isFetchingBrc100SourceBalance ? (
+                          '…'
+                        ) : (
+                          <>
+                            {brc100SourceBalance.toLocaleString()}
+                            <span className="ml-1 text-[11px] font-sans font-medium text-muted-foreground">
+                              sats
+                            </span>
+                          </>
+                        )}
+                      </p>
                     </div>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-muted-foreground">
-                        Miner fee buffer
-                        <span className="ml-1 text-[11px] text-muted-foreground/80">
-                          (change returned)
+                  </div>
+
+                  {/* Live contract mint breakdown */}
+                  <div className="vzn-liquid-glass-inset rounded-2xl px-3.5 py-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground whitespace-nowrap">
+                        Per Lock Like Mint
+                      </span>
+                      {formattedContractLim && (
+                        <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-500/40 bg-amber-400/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-amber-800 dark:border-amber-400/40 dark:text-amber-300">
+                          +{formattedContractLim} {tokenSymbol}
                         </span>
-                      </span>
-                      <span className="font-mono tabular-nums text-foreground">
-                        {MINT_FUNDING_INPUT_HEADROOM_SATS.toLocaleString()} sats
-                      </span>
+                      )}
                     </div>
-                    {mintOutputSatoshis !== null && (
-                      <div className="flex items-baseline justify-between gap-2 border-t border-foreground/10 dark:border-white/10 pt-1.5 font-medium">
-                        <span className="text-foreground">UTXO size</span>
-                        <span className="font-mono tabular-nums text-amber-800 dark:text-amber-300">
-                          {mintOutputSatoshis.toLocaleString()} sats · ${calculateUSDValue(mintOutputSatoshis)}
+                    <div className="space-y-1.5 text-xs">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-muted-foreground">
+                          Lock amount
+                          {contractBlocks !== null ? (
+                            <span className="ml-1 text-[11px] text-muted-foreground/80">
+                              ({contractBlocks.toLocaleString()} blocks)
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="font-mono tabular-nums text-foreground">
+                          {contractSats !== null
+                            ? `${contractSats.toLocaleString()} sats`
+                            : isContractConfigLoading
+                              ? '…'
+                              : '—'}
                         </span>
                       </div>
-                    )}
-                  </div>
-                </div>
-
-                {isContractConfigError && (
-                  <p className="text-sm text-destructive">
-                    Failed to load contract settings. Close and try again.
-                  </p>
-                )}
-
-                <div className="space-y-2">
-                  <Label
-                    htmlFor="mintSplitCount"
-                    className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground"
-                  >
-                    How many
-                  </Label>
-                  <Input
-                    id="mintSplitCount"
-                    inputMode="numeric"
-                    placeholder="e.g. 5"
-                    value={mintSplitCount}
-                    onChange={(e) => {
-                      const rawValue = e.target.value.replace(/[^\d]/g, '');
-                      setMintSplitCount(rawValue ? parseInt(rawValue, 10).toLocaleString() : '');
-                    }}
-                    type="text"
-                    className="vzn-liquid-glass-input h-11 rounded-2xl text-base sm:text-sm focus-visible:ring-2 focus-visible:ring-amber-400/30"
-                    disabled={prepareMintProgress.stage !== 'idle' || isContractConfigLoading}
-                  />
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (maxMintSplits > 0) {
-                          setMintSplitCount(String(maxMintSplits));
-                        }
-                      }}
-                      disabled={
-                        prepareMintProgress.stage !== 'idle' ||
-                        maxMintSplits <= 0
-                      }
-                      className="text-xs text-muted-foreground hover:text-amber-600 dark:hover:text-amber-300 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:hover:text-muted-foreground"
-                    >
-                      Use max ({maxMintSplits || '…'})
-                    </button>
-                  </div>
-                </div>
-
-                {/* Live total summary */}
-                <div className="rounded-2xl border border-amber-500/35 bg-amber-400/10 px-3.5 py-3 dark:border-amber-400/30 dark:bg-amber-400/10">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                      Total to move
-                    </span>
-                    {mintOutputSatoshis !== null && requestedMintSplits > 0 && (
-                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                        {requestedMintSplits.toLocaleString()} × {mintOutputSatoshis.toLocaleString()}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-1 flex items-baseline justify-between gap-2">
-                    <p className="font-mono text-lg font-bold tabular-nums text-foreground">
-                      {totalMintMoveSats.toLocaleString()}
-                      <span className="ml-1 text-xs font-sans font-medium text-muted-foreground">
-                        sats
-                      </span>
-                    </p>
-                    <p className="font-mono text-xs tabular-nums text-muted-foreground">
-                      {(totalMintMoveSats / 1e8).toLocaleString('en-US', {
-                        maximumFractionDigits: 8,
-                      })}{' '}
-                      BSV · ${calculateUSDValue(totalMintMoveSats)}
-                    </p>
-                  </div>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    + small network fee from your BRC-100 wallet
-                  </p>
-                </div>
-
-                {prepareMintProgress.stage !== 'idle' && (
-                  <div className="vzn-liquid-glass-inset rounded-2xl p-4 space-y-2">
-                    {[
-                      { stage: 'building', label: 'Building transaction' },
-                      { stage: 'broadcasting', label: 'Broadcasting' },
-                      { stage: 'completed', label: 'Done' },
-                    ].map((step) => {
-                      const order = ['building', 'broadcasting', 'completed'] as const;
-                      const currentIndex = order.indexOf(prepareMintProgress.stage as typeof order[number]);
-                      const stepIndex = order.indexOf(step.stage as typeof order[number]);
-                      const isActive = prepareMintProgress.stage === step.stage;
-                      const isDone = currentIndex > stepIndex;
-                      return (
-                        <div
-                          key={step.stage}
-                          className={`flex items-center gap-3 p-2 rounded-xl ${isActive
-                            ? 'bg-amber-400/15 text-amber-800 dark:text-amber-300'
-                            : isDone
-                              ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
-                              : 'text-muted-foreground'
-                            }`}
-                        >
-                          <span className="text-sm font-medium">{step.label}</span>
-                          {isActive && prepareMintProgress.stage !== 'completed' && (
-                            <Loader2 className="w-3 h-3 animate-spin ml-auto" />
-                          )}
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-muted-foreground">
+                          Contract service fee
+                          {contractServiceFeeSats !== null &&
+                            contractSats !== null &&
+                            contractSats > 0 ? (
+                            <span className="ml-1 text-[11px] text-muted-foreground/80">
+                              ({Number(((contractServiceFeeSats / contractSats) * 100).toFixed(2))}%)
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="font-mono tabular-nums text-foreground">
+                          {contractServiceFeeSats !== null
+                            ? `${contractServiceFeeSats.toLocaleString()} sats`
+                            : isContractConfigLoading
+                              ? '…'
+                              : '—'}
+                        </span>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-muted-foreground">
+                          Miner fee buffer
+                          <span className="ml-1 text-[11px] text-muted-foreground/80">
+                            (change returned)
+                          </span>
+                        </span>
+                        <span className="font-mono tabular-nums text-foreground">
+                          {MINT_FUNDING_INPUT_HEADROOM_SATS.toLocaleString()} sats
+                        </span>
+                      </div>
+                      {mintOutputSatoshis !== null && (
+                        <div className="flex items-baseline justify-between gap-2 border-t border-foreground/10 dark:border-white/10 pt-1.5 font-medium">
+                          <span className="text-foreground">UTXO size</span>
+                          <span className="font-mono tabular-nums text-amber-800 dark:text-amber-300">
+                            {mintOutputSatoshis.toLocaleString()} sats · ${calculateUSDValue(mintOutputSatoshis)}
+                          </span>
                         </div>
-                      );
-                    })}
-                    {prepareMintProgress.stage === 'completed' && prepareMintProgress.txid && (
-                      <p className="text-xs font-mono text-emerald-600 dark:text-emerald-400 pt-1">
-                        TXID: {prepareMintProgress.txid.substring(0, 12)}...
-                      </p>
-                    )}
+                      )}
+                    </div>
                   </div>
-                )}
-              </div>
-            </div>
 
-            <div className="px-6 py-4 border-t border-foreground/10 dark:border-white/10">
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsPrepareMintDialogOpen(false);
-                    setPrepareMintProgress({ stage: 'idle' });
-                  }}
-                  disabled={
-                    prepareMintProgress.stage !== 'idle' &&
-                    prepareMintProgress.stage !== 'completed'
-                  }
-                  className="vzn-liquid-glass-btn flex-1 rounded-full px-6 py-3 text-sm font-semibold text-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-60"
-                >
-                  {prepareMintProgress.stage === 'completed' ? 'Close' : 'Cancel'}
-                </button>
-                {prepareMintProgress.stage !== 'completed' && (
+                  {isContractConfigError && (
+                    <p className="text-sm text-destructive">
+                      Failed to load contract settings. Close and try again.
+                    </p>
+                  )}
+
+                  <div className="space-y-2">
+                    <Label
+                      htmlFor="mintSplitCount"
+                      className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground"
+                    >
+                      How many
+                    </Label>
+                    <Input
+                      id="mintSplitCount"
+                      inputMode="numeric"
+                      placeholder="e.g. 5"
+                      value={mintSplitCount}
+                      onChange={(e) => {
+                        const rawValue = e.target.value.replace(/[^\d]/g, '');
+                        setMintSplitCount(rawValue ? parseInt(rawValue, 10).toLocaleString() : '');
+                      }}
+                      type="text"
+                      className="vzn-liquid-glass-input h-11 rounded-2xl text-base sm:text-sm focus-visible:ring-2 focus-visible:ring-amber-400/30"
+                      disabled={prepareMintProgress.stage !== 'idle' || isContractConfigLoading}
+                    />
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (maxMintSplits > 0) {
+                            setMintSplitCount(String(maxMintSplits));
+                          }
+                        }}
+                        disabled={
+                          prepareMintProgress.stage !== 'idle' ||
+                          maxMintSplits <= 0
+                        }
+                        className="text-xs text-muted-foreground hover:text-amber-600 dark:hover:text-amber-300 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:hover:text-muted-foreground"
+                      >
+                        Use max ({maxMintSplits || '…'})
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Live total summary */}
+                  <div className="rounded-2xl border border-amber-500/35 bg-amber-400/10 px-3.5 py-3 dark:border-amber-400/30 dark:bg-amber-400/10">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                        Total to move
+                      </span>
+                      {mintOutputSatoshis !== null && requestedMintSplits > 0 && (
+                        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                          {requestedMintSplits.toLocaleString()} × {mintOutputSatoshis.toLocaleString()}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1 flex items-baseline justify-between gap-2">
+                      <p className="font-mono text-lg font-bold tabular-nums text-foreground">
+                        {totalMintMoveSats.toLocaleString()}
+                        <span className="ml-1 text-xs font-sans font-medium text-muted-foreground">
+                          sats
+                        </span>
+                      </p>
+                      <p className="font-mono text-xs tabular-nums text-muted-foreground">
+                        {(totalMintMoveSats / 1e8).toLocaleString('en-US', {
+                          maximumFractionDigits: 8,
+                        })}{' '}
+                        BSV · ${calculateUSDValue(totalMintMoveSats)}
+                      </p>
+                    </div>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      + small network fee from your BRC-100 wallet
+                    </p>
+                  </div>
+
+                  {prepareMintProgress.stage !== 'idle' && (
+                    <div className="vzn-liquid-glass-inset rounded-2xl p-4 space-y-2">
+                      {[
+                        { stage: 'building', label: 'Building transaction' },
+                        { stage: 'broadcasting', label: 'Broadcasting' },
+                        { stage: 'completed', label: 'Done' },
+                      ].map((step) => {
+                        const order = ['building', 'broadcasting', 'completed'] as const;
+                        const currentIndex = order.indexOf(prepareMintProgress.stage as typeof order[number]);
+                        const stepIndex = order.indexOf(step.stage as typeof order[number]);
+                        const isActive = prepareMintProgress.stage === step.stage;
+                        const isDone = currentIndex > stepIndex;
+                        return (
+                          <div
+                            key={step.stage}
+                            className={`flex items-center gap-3 p-2 rounded-xl ${isActive
+                              ? 'bg-amber-400/15 text-amber-800 dark:text-amber-300'
+                              : isDone
+                                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                                : 'text-muted-foreground'
+                              }`}
+                          >
+                            <span className="text-sm font-medium">{step.label}</span>
+                            {isActive && prepareMintProgress.stage !== 'completed' && (
+                              <Loader2 className="w-3 h-3 animate-spin ml-auto" />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-foreground/10 dark:border-white/10">
+                <div className="flex gap-3">
                   <button
                     type="button"
-                    onClick={handlePrepareMintUtxos}
+                    onClick={() => {
+                      setIsPrepareMintDialogOpen(false);
+                      setPrepareMintProgress({ stage: 'idle' });
+                    }}
                     disabled={
-                      prepareMintProgress.stage !== 'idle' ||
-                      isSending ||
-                      isContractConfigLoading ||
-                      isFetchingBrc100SourceBalance ||
-                      mintOutputSatoshis === null ||
-                      !Number.isInteger(requestedMintSplits) ||
-                      requestedMintSplits < 1 ||
-                      requestedMintSplits > maxMintSplits
+                      prepareMintProgress.stage !== 'idle' &&
+                      prepareMintProgress.stage !== 'completed'
                     }
-                    className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active group flex-1 inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-55"
+                    className="vzn-liquid-glass-btn flex-1 rounded-full px-6 py-3 text-sm font-semibold text-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-60"
                   >
-                    <span className="relative flex items-center justify-center gap-2">
-                      {prepareMintProgress.stage === 'idle' ? (
-                        'Create UTXOs'
-                      ) : (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          <span>Processing…</span>
-                        </>
-                      )}
-                    </span>
+                    {prepareMintProgress.stage === 'completed' ? 'Close' : 'Cancel'}
                   </button>
-                )}
+                  {prepareMintProgress.stage !== 'completed' && (
+                    <button
+                      type="button"
+                      onClick={handlePrepareMintUtxos}
+                      disabled={
+                        prepareMintProgress.stage !== 'idle' ||
+                        isSending ||
+                        isContractConfigLoading ||
+                        isFetchingBrc100SourceBalance ||
+                        mintOutputSatoshis === null ||
+                        !Number.isInteger(requestedMintSplits) ||
+                        requestedMintSplits < 1 ||
+                        requestedMintSplits > maxMintSplits
+                      }
+                      className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active group flex-1 inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-55"
+                    >
+                      <span className="relative flex items-center justify-center gap-2">
+                        {prepareMintProgress.stage === 'idle' ? (
+                          'Create UTXOs'
+                        ) : (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            <span>Processing…</span>
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
             </div>
           </DialogContent>
         </Dialog>

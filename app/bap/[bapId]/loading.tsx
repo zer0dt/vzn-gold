@@ -1,7 +1,7 @@
-import { ArrowLeft, Loader2 } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 
 import BackButton from '@/app/components/BackButton'
-import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
+import { ProfileSkeleton } from '@/app/components/ProfileSkeleton'
 
 export default function BapProfileLoading() {
   return (
@@ -13,14 +13,7 @@ export default function BapProfileLoading() {
         </BackButton>
       </div>
 
-      <LiquidGlassCard interactive={false} className="rounded-3xl p-12">
-        <div className="flex flex-col items-center justify-center min-h-[220px] gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-amber-500 dark:text-amber-400" />
-          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
-            Loading profile…
-          </p>
-        </div>
-      </LiquidGlassCard>
+      <ProfileSkeleton />
     </div>
   )
 }

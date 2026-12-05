@@ -294,9 +294,7 @@ export function EditProfileDialog({
             <DialogTitle className="font-nordwand text-xl font-bold tracking-tight sm:text-2xl">
               Edit BAP Profile
             </DialogTitle>
-            <DialogDescription className="text-xs sm:text-sm text-muted-foreground">
-              Publishes a signed BAP ALIAS update on-chain.
-            </DialogDescription>
+
           </DialogHeader>
 
           <form onSubmit={handleSubmit} className="relative mt-5 space-y-5">
@@ -459,7 +457,7 @@ export function EditProfileDialog({
               >
                 Cancel
               </Button>
-                <Button
+              <Button
                 type="submit"
                 variant="outline"
                 disabled={isSaving}
@@ -473,11 +471,11 @@ export function EditProfileDialog({
                 ) : (
                   'Save on-chain'
                 )}
-            </Button>
-          </DialogFooter>
-        </form>
-      </div>
-    </DialogContent>
+              </Button>
+            </DialogFooter>
+          </form>
+        </div>
+      </DialogContent>
     </Dialog >
   )
 }

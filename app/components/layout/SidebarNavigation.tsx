@@ -9,20 +9,25 @@ import dynamic from 'next/dynamic'
 import Link from "next/link"
 import PostSheet from "@/app/components/PostSheet"
 import { useAuth } from '@/app/contexts/AuthContext'
+import { useBlockHeightContext } from '@/app/contexts/BlockHeightContext'
 import { useWallet } from '@/app/hooks/use-wallet'
+import { useLikes } from '@/app/hooks/use-likes'
 import { useToast } from "@/app/hooks/use-toast"
 import { profilePath } from "@/app/lib/profile-path"
 
 const ProfileBadge = dynamic(() => import("./ProfileBadge"), {
   ssr: false,
   loading: () => (
-    <div className="px-3 py-2 mb-4">
-      <div className="flex justify-center mb-1">
-        <div className="inline-flex items-center gap-3 rounded-full border border-border/80 dark:border-border/70 bg-card px-3 py-1.5 shadow-sm dark:shadow-none animate-pulse">
-          <div className="flex items-center gap-2">
-            <div className="w-10 h-10 rounded-full bg-muted" />
-            <div className="w-20 h-4 rounded bg-muted" />
-            <div className="w-4 h-4 rounded-full bg-gray-200 dark:bg-gray-700" />
+    <div className="px-0.5 pt-0.5 pb-1 mb-2">
+      <div className="flex justify-center">
+        <div className="vzn-liquid-glass-btn inline-flex items-center gap-3 rounded-full pl-2.5 pr-5 py-2 animate-pulse">
+          <div className="w-11 h-11 rounded-full bg-muted shrink-0" />
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center gap-1.5">
+              <div className="w-24 h-4 rounded bg-muted" />
+              <div className="w-4 h-4 rounded-full bg-muted" />
+            </div>
+            <div className="w-20 h-3 rounded bg-muted/80" />
           </div>
         </div>
       </div>
@@ -34,6 +39,13 @@ const ProfileBadge = dynamic(() => import("./ProfileBadge"), {
 export default function SidebarNavigation() {
   const [showPostSheet, setShowPostSheet] = useState(false);
   const { user, isLoading: isAuthLoading } = useAuth();
+  const { blockHeight } = useBlockHeightContext();
+  const { data: activeLikesData, isLoading: isLoadingLockedSats } = useLikes({
+    userId: user?.id ?? null,
+    tab: 'active',
+    blockHeight,
+    enabled: Boolean(user && blockHeight > 0),
+  });
   const {
     isWalletInitialized,
     ownerAddress,
@@ -49,7 +61,7 @@ export default function SidebarNavigation() {
 
   const router = useRouter()
   const pathname = usePathname()
-  const isBasketActive = pathname === '/basket' || pathname?.startsWith('/vault')
+  const isBasketActive = pathname?.startsWith('/basket') || pathname?.startsWith('/vault')
   const isLeaderboardActive = pathname === '/leaderboard'
   const ownProfileHref = user ? (profilePath({ bap_id: user.bapId }) ?? '/profile') : null
   const isProfileActive = Boolean(
@@ -84,7 +96,7 @@ export default function SidebarNavigation() {
   return (
     <>
       <nav className="sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto pb-12">
-        <LiquidGlassCard className="rounded-3xl p-3.5">
+        <LiquidGlassCard data-gold-drip-obstacle="true" className="rounded-3xl p-3.5">
           <div className="space-y-2.5">
             {/* User Profile Section - Render based on context user and loading state */}
             {user && (
@@ -94,6 +106,8 @@ export default function SidebarNavigation() {
                 profileUsername={profileUsername}
                 profileAvatarUrl={profileAvatarUrl}
                 fallbackUsername={user.bapId || user.ownerAddress}
+                lockedSats={activeLikesData?.totalSatsLocked ?? null}
+                isLoadingLockedSats={blockHeight <= 0 || isLoadingLockedSats}
                 isActive={isProfileActive}
                 onNavigateProfile={() =>
                   router.push(ownProfileHref ?? '/profile')
@@ -165,8 +179,8 @@ export default function SidebarNavigation() {
                     }
                   } else {
                     toast({
-                      title: "Login Required",
-                      description: "Please login to post",
+                      title: "BRC-100 Required",
+                      description: "Please connect your wallet to post",
                       variant: "default",
                     });
                   }

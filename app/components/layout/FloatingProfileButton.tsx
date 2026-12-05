@@ -121,7 +121,7 @@ export default function FloatingProfileButton() {
   const isProfileActive =
     pathname === '/profile' ||
     Boolean(ownProfileHref && pathname === ownProfileHref);
-  const isBasketActive = pathname === '/basket';
+  const isBasketActive = Boolean(pathname?.startsWith('/basket'));
   const isLeaderboardActive = pathname === '/leaderboard';
 
   const navItemClass = (active: boolean) =>
@@ -143,10 +143,10 @@ export default function FloatingProfileButton() {
               ref={triggerRef}
               variant="ghost"
               size="icon"
-              className="relative z-[100] h-14 w-14 rounded-full p-0 hover:bg-transparent focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 transition-transform active:scale-95"
+              className="relative z-[100] h-16 w-16 rounded-full p-0 hover:bg-transparent focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 transition-transform active:scale-95"
               aria-label="Open navigation menu"
             >
-              <span className="vzn-liquid-glass-btn flex h-full w-full items-center justify-center rounded-full p-[3px]">
+              <span className="vzn-liquid-glass-btn flex h-full w-full items-center justify-center rounded-full p-[2.5px]">
                 <Avatar
                   className="h-full w-full ring-1 ring-white/60 dark:ring-white/15 bg-muted"
                 >
@@ -178,7 +178,7 @@ export default function FloatingProfileButton() {
             liquidGlass
             align="end"
             side="top"
-            className="w-56 mb-2 p-2.5 max-h-[calc(var(--radix-dropdown-menu-content-available-height)-8px)] overflow-y-auto"
+            className="w-64 mb-2 p-2.5 max-h-[calc(var(--radix-dropdown-menu-content-available-height)-8px)] overflow-y-auto"
             collisionPadding={16}
             style={{ zIndex: 105 }}
             sideOffset={10}
@@ -191,12 +191,12 @@ export default function FloatingProfileButton() {
             <div className="vzn-liquid-glass-inset my-1.5 rounded-2xl px-3 py-2.5">
               <div className="space-y-1.5 pb-2">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500/70 shadow-[0_0_8px_rgba(16,185,129,0.45)] animate-pulse" />
-                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Block Height</span>
+                    <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground whitespace-nowrap">Block Height</span>
                   </div>
                   {blockHeight ? (
-                    <span className="font-mono tabular-nums text-[10px] text-foreground/90">
+                    <span className="font-mono tabular-nums text-xs text-foreground/90 whitespace-nowrap">
                       {blockHeight.toLocaleString()}
                     </span>
                   ) : (
@@ -204,12 +204,12 @@ export default function FloatingProfileButton() {
                   )}
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <span className="inline-block h-1.5 w-1.5 rounded-full bg-amber-400/80 shadow-[0_0_8px_rgba(245,158,11,0.55)] animate-pulse" />
-                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">sat price</span>
+                    <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground whitespace-nowrap">sat price</span>
                   </div>
                   {!isPriceLoading && bsvPrice ? (
-                    <span className="font-mono tabular-nums text-[10px] text-foreground/90">
+                    <span className="font-mono tabular-nums text-xs text-foreground/90 whitespace-nowrap">
                       ${(bsvPrice / 100000000).toFixed(8)}
                     </span>
                   ) : (
@@ -225,11 +225,11 @@ export default function FloatingProfileButton() {
               ) : (
                 <>
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       <span className="inline-block h-1.5 w-1.5 rounded-full bg-orange-500/80 shadow-[0_0_8px_rgba(249,115,22,0.55)] animate-pulse" />
-                      <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Minted Supply</span>
+                      <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground whitespace-nowrap">Minted Supply</span>
                     </div>
-                    <span className="font-mono tabular-nums text-[10px] text-foreground/90">
+                    <span className="font-mono tabular-nums text-xs text-foreground/90 whitespace-nowrap">
                       {networkStats.mintedPercentage.toFixed(2)}%
                     </span>
                   </div>
@@ -240,7 +240,7 @@ export default function FloatingProfileButton() {
                     />
                   </div>
                   <div
-                    className="mt-1 text-right font-mono tabular-nums text-[10px] text-foreground/90"
+                    className="mt-1 text-right font-mono tabular-nums text-xs text-foreground/90 whitespace-nowrap"
                   >
                     {formatCompactSupply(networkStats.mintedTokens)} /{' '}
                     {formatCompactSupply(networkStats.totalTokens)}
@@ -353,14 +353,13 @@ export default function FloatingProfileButton() {
                   Post
                 </button>
               ) : (
-                <div className="w-full">
-                  <LoginButton
-                    onLoginClick={() => {
-                      setIsMenuOpen(false);
-                      setShowAuthModal(true);
-                    }}
-                  />
-                </div>
+                <LoginButton
+                  className="vzn-liquid-glass-btn-active w-full h-auto px-5 py-2.5 text-sm text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
+                  onLoginClick={() => {
+                    setIsMenuOpen(false);
+                    setShowAuthModal(true);
+                  }}
+                />
               )}
             </DropdownMenuItem>
 

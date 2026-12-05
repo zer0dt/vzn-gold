@@ -1,6 +1,7 @@
 import { Transaction, Utils } from '@bsv/sdk'
 import { bsv } from 'scrypt-ts'
 
+import { getRawTransactionHexForTxid } from '@/app/lib/beef-cache'
 import { decodeBrc162 } from '@/app/lib/brc162'
 import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
@@ -467,13 +468,9 @@ export async function fetchLlm21LookupPage(
   return { status: upstream.status, outputs: [], raw: payload }
 }
 
-const WOC_TX_HEX = 'https://api.whatsonchain.com/v1/bsv/main/tx'
-
 async function fetchRawTxHex(txid: string): Promise<string | null> {
   try {
-    const response = await fetch(`${WOC_TX_HEX}/${txid}/hex`, { cache: 'no-store' })
-    if (!response.ok) return null
-    const hex = (await response.text()).trim()
+    const hex = await getRawTransactionHexForTxid(txid)
     return /^[0-9a-fA-F]+$/.test(hex) && hex.length > 20 ? hex : null
   } catch {
     return null
