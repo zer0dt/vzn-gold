@@ -72,6 +72,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
   const currentBlockHeight = contextBlockHeight || initialBlockHeight || 0
   const queryClient = useQueryClient()
   const forceNextRefreshRef = useRef(false)
+  const pendingNewTabRefreshRef = useRef(false)
 
   const [newPostsCount, setNewPostsCount] = useState(0)
   const [isRefreshingNewFeed, setIsRefreshingNewFeed] = useState(false)
@@ -124,15 +125,26 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
 
   useEffect(() => {
     if (activeTab === 'new' && previousActiveTabRef.current !== 'new' && previousActiveTabRef.current !== null) {
-      // If handleTabChange didn't already trigger a stale refetch on mount, force one now.
       setNewPostsCount(0)
       scrollFeedToTop()
-      if (forceNextRefreshRef.current) {
-        void refetchActiveFeed()
+      if (pendingNewTabRefreshRef.current) {
+        pendingNewTabRefreshRef.current = false
+        setIsRefreshingNewFeed(true)
+        void queryClient
+          .refetchQueries({ queryKey: NEW_FEED_QUERY_KEY, exact: true })
+          .catch((error) => {
+            console.error("Error refreshing 'new' feed on tab switch:", error)
+          })
+          .finally(() => {
+            requestAnimationFrame(() => {
+              scrollFeedToTop()
+            })
+            setIsRefreshingNewFeed(false)
+          })
       }
     }
     previousActiveTabRef.current = activeTab
-  }, [activeTab, refetchActiveFeed, scrollFeedToTop])
+  }, [activeTab, queryClient, scrollFeedToTop])
 
   const posts: HydratedPost[] = useMemo(() => {
     const flatPosts =
@@ -420,9 +432,13 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
   const handleTabChange = (value: string) => {
     const newTab = value as FeedType
     if (newTab === 'new' && activeTab !== 'new') {
+      const hadPendingPosts = newPostsCount > 0
       setNewPostsCount(0)
       scrollFeedToTop()
-      forceNextRefreshRef.current = true
+      if (hadPendingPosts) {
+        pendingNewTabRefreshRef.current = true
+        setIsRefreshingNewFeed(true)
+      }
     }
     setActiveTab(newTab)
   }

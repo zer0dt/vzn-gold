@@ -21,7 +21,8 @@ type Options = {
   pollIntervalMs?: number
 }
 
-const TXID_RE = /^[0-9a-fA-F]{64}$/
+const SSE_HEAD_PROBE_MIN_DELAY_MS = 200
+const SSE_HEAD_PROBE_JITTER_MS = 600
 
 /**
  * Watches the bsocial overlay for newly admitted posts in real time via
@@ -55,6 +56,7 @@ export function useOverlayNewPosts({
     let cancelled = false
     let unsubscribeSse: (() => void) | null = null
     let pollTimer: ReturnType<typeof setInterval> | null = null
+    let sseProbeTimer: ReturnType<typeof setTimeout> | null = null
 
     const noteTxid = (txid: string) => {
       const cleaned = txid.trim()
@@ -82,6 +84,19 @@ export function useOverlayNewPosts({
       }
     }
 
+    const scheduleSseHeadProbe = () => {
+      if (sseProbeTimer) return
+      const delayMs =
+        SSE_HEAD_PROBE_MIN_DELAY_MS +
+        Math.floor(Math.random() * SSE_HEAD_PROBE_JITTER_MS)
+      sseProbeTimer = setTimeout(() => {
+        sseProbeTimer = null
+        if (!cancelled) {
+          void pollHead()
+        }
+      }, delayMs)
+    }
+
     const onVisibilityChange = () => {
       if (typeof document !== 'undefined' && !document.hidden) {
         void pollHead()
@@ -100,13 +115,12 @@ export function useOverlayNewPosts({
       if (cancelled) return
       watchingRef.current = true
 
-      unsubscribeSse = subscribeOverlayStream(OVERLAY_POSTS_TOPIC, (raw) => {
+      // tm_bsocial emits all BSocial events (replies, likes, profile updates,
+      // other apps). Verify against /api/overlay/feed/head (single-flight cached)
+      // so the badge only increments for actual new root posts in this feed.
+      unsubscribeSse = subscribeOverlayStream(OVERLAY_POSTS_TOPIC, () => {
         if (cancelled) return
-        if (TXID_RE.test(raw)) {
-          noteTxid(raw)
-        } else {
-          void pollHead()
-        }
+        scheduleSseHeadProbe()
       })
 
       document.addEventListener('visibilitychange', onVisibilityChange)
@@ -127,6 +141,10 @@ export function useOverlayNewPosts({
       if (unsubscribeSse) {
         unsubscribeSse()
         unsubscribeSse = null
+      }
+      if (sseProbeTimer) {
+        clearTimeout(sseProbeTimer)
+        sseProbeTimer = null
       }
       if (pollTimer) {
         clearInterval(pollTimer)
