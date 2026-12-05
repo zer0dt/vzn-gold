@@ -181,13 +181,26 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
 
     setNewPostsCount((prev) => prev + 1)
     if (activeTab !== 'new') {
-      void queryClient.invalidateQueries({
-        queryKey: NEW_FEED_QUERY_KEY,
-        exact: true,
-        refetchType: 'none',
-      })
+      // Pre-populate the NEW feed cache in the background right now (just like when already on NEW)
+      // so the new post is already present the instant the user switches to the NEW tab.
+      void fetchPosts('new', currentBlockHeight, timePeriod, 0, true)
+        .then((freshPage) => {
+          queryClient.setQueryData<InfiniteData<MainFeedPage, number>>(
+            NEW_FEED_QUERY_KEY,
+            (old) => {
+              if (!old || old.pages.length === 0) {
+                return { pages: [freshPage], pageParams: [0] }
+              }
+              return {
+                pages: [freshPage, ...old.pages.slice(1)],
+                pageParams: old.pageParams,
+              }
+            }
+          )
+        })
+        .catch(() => {})
     }
-  }, [queryClient, activeTab])
+  }, [queryClient, activeTab, currentBlockHeight, timePeriod])
 
   // Twetch/mempool admits land on the bsocial overlay — watch the overlay tip.
   useOverlayNewPosts({
