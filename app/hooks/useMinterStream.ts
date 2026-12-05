@@ -2,9 +2,14 @@
 
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 
+import {
+  isOverlayStreamConnected,
+  OVERLAY_TOKEN_TOPIC,
+  subscribeOverlayStream,
+} from '@/app/lib/overlay/browser-sse'
+
 const POLL_INTERVAL_MS = 15_000
 const SSE_DEBOUNCE_MS = 250
-const ORIGIN_ID = process.env.NEXT_PUBLIC_LLM21_ORIGIN_ID?.trim() ?? ''
 
 export type MinterHeadSnapshot = {
   head: string | null
@@ -26,9 +31,21 @@ let currentSnapshot: MinterHeadSnapshot = { head: null, resolved: false }
 let inflightNormal: Promise<string | null> | null = null
 let inflightRefresh: Promise<string | null> | null = null
 let pollTimer: ReturnType<typeof setInterval> | null = null
-let eventSource: EventSource | null = null
-let sseConnected = false
+let unsubscribeSse: (() => void) | null = null
 let sseDebounceTimer: ReturnType<typeof setTimeout> | null = null
+let pendingSseOutpoint: string | null = null
+let lastMintNotifiedAt = 0
+
+function normalizeOutpoint(raw: string): string {
+  return raw.trim().replace('_', '.')
+}
+
+function notifyMintListeners(outpoint: string) {
+  lastMintNotifiedAt = Date.now()
+  for (const listener of mintListeners) {
+    listener(outpoint)
+  }
+}
 
   function updateSnapshot(nextHead: string | null) {
     if (currentSnapshot.resolved && currentSnapshot.head === nextHead) return
@@ -61,10 +78,10 @@ let sseDebounceTimer: ReturnType<typeof setTimeout> | null = null
       }
 
       const payload = (await response.json()) as { outpoints?: string[]; head?: string | null }
-      const outpoints = (payload.outpoints ?? []).filter(Boolean)
+      const outpoints = (payload.outpoints ?? []).map(normalizeOutpoint).filter(Boolean)
       const nextHead =
         typeof payload.head === 'string' && payload.head.trim()
-          ? payload.head.trim()
+          ? normalizeOutpoint(payload.head)
           : (outpoints[0] ?? null)
 
       updateSnapshot(nextHead)
@@ -75,13 +92,15 @@ let sseDebounceTimer: ReturnType<typeof setTimeout> | null = null
         return nextHead
       }
 
+      let newestUnseen: string | null = null
       for (const outpoint of outpoints) {
         if (knownOutpoints.has(outpoint)) continue
         knownOutpoints.add(outpoint)
-          for (const listener of mintListeners) {
-            listener(outpoint)
-          }
-        }
+        if (!newestUnseen) newestUnseen = outpoint
+      }
+      if (newestUnseen) {
+        notifyMintListeners(newestUnseen)
+      }
 
         return nextHead
       } catch {
@@ -120,12 +139,28 @@ export function pollMinterHeadNow(options?: {
       return inflightNormal
     }
 
-    function scheduleSseRefresh() {
+    function scheduleSseRefresh(rawData: string) {
+      const normalized = normalizeOutpoint(rawData)
+      if (normalized && !knownOutpoints.has(normalized)) {
+        pendingSseOutpoint = normalized
+      }
       if (sseDebounceTimer) return
       sseDebounceTimer = setTimeout(() => {
         sseDebounceTimer = null
+        const candidate = pendingSseOutpoint
+        pendingSseOutpoint = null
         if (activeSubscribers === 0) return
-        void pollMinterHeadNow({ refresh: true, force: true })
+
+        const notifiedBefore = lastMintNotifiedAt
+        void pollMinterHeadNow({ refresh: true, force: true }).finally(() => {
+          if (activeSubscribers === 0) return
+          if (candidate && !knownOutpoints.has(candidate)) {
+            knownOutpoints.add(candidate)
+            if (lastMintNotifiedAt === notifiedBefore) {
+              notifyMintListeners(candidate)
+            }
+          }
+        })
       }, SSE_DEBOUNCE_MS)
     }
 
@@ -133,25 +168,15 @@ export function pollMinterHeadNow(options?: {
       if (!pollTimer) {
         void pollMinterHeadNow()
         pollTimer = setInterval(() => {
-          if (activeSubscribers === 0 || sseConnected) return
+          if (activeSubscribers === 0 || isOverlayStreamConnected()) return
           void pollMinterHeadNow()
         }, POLL_INTERVAL_MS)
       }
 
-      if (!eventSource && ORIGIN_ID && typeof EventSource !== 'undefined') {
-        const topic = `id:${ORIGIN_ID}`
-        const es = new EventSource(`/api/overlay/stream?topics=${encodeURIComponent(topic)}`)
-        eventSource = es
-
-        es.onopen = () => {
-          sseConnected = true
-        }
-        es.onerror = () => {
-          sseConnected = false
-        }
-        es.addEventListener(topic, () => {
+      if (!unsubscribeSse && OVERLAY_TOKEN_TOPIC) {
+        unsubscribeSse = subscribeOverlayStream(OVERLAY_TOKEN_TOPIC, (data) => {
           if (activeSubscribers === 0) return
-          scheduleSseRefresh()
+          scheduleSseRefresh(data)
         })
       }
     }
@@ -166,10 +191,10 @@ export function pollMinterHeadNow(options?: {
         clearTimeout(sseDebounceTimer)
         sseDebounceTimer = null
       }
-      if (eventSource) {
-        eventSource.close()
-        eventSource = null
-        sseConnected = false
+      pendingSseOutpoint = null
+      if (unsubscribeSse) {
+        unsubscribeSse()
+        unsubscribeSse = null
       }
     }
 

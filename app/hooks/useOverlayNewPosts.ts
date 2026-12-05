@@ -2,6 +2,12 @@
 
 import { useEffect, useRef } from 'react'
 
+import {
+  isOverlayStreamConnected,
+  OVERLAY_POSTS_TOPIC,
+  subscribeOverlayStream,
+} from '@/app/lib/overlay/browser-sse'
+
 type Options = {
   /** When false, pause watching (e.g. feed not active). */
   enabled?: boolean
@@ -47,8 +53,7 @@ export function useOverlayNewPosts({
     if (!enabled || !ready) return
 
     let cancelled = false
-    let sseConnected = false
-    let eventSource: EventSource | null = null
+    let unsubscribeSse: (() => void) | null = null
     let pollTimer: ReturnType<typeof setInterval> | null = null
 
     const noteTxid = (txid: string) => {
@@ -95,36 +100,20 @@ export function useOverlayNewPosts({
       if (cancelled) return
       watchingRef.current = true
 
-      if (typeof EventSource !== 'undefined') {
-        const es = new EventSource('/api/overlay/stream?topics=tm_bsocial')
-        eventSource = es
-
-        es.onopen = () => {
-          sseConnected = true
+      unsubscribeSse = subscribeOverlayStream(OVERLAY_POSTS_TOPIC, (raw) => {
+        if (cancelled) return
+        if (TXID_RE.test(raw)) {
+          noteTxid(raw)
+        } else {
+          void pollHead()
         }
-
-        es.onerror = () => {
-          sseConnected = false
-        }
-
-        es.addEventListener('tm_bsocial', (event) => {
-          if (cancelled) return
-          const raw = typeof (event as MessageEvent).data === 'string'
-            ? (event as MessageEvent).data.trim()
-            : ''
-          if (TXID_RE.test(raw)) {
-            noteTxid(raw)
-          } else {
-            void pollHead()
-          }
-        })
-      }
+      })
 
       document.addEventListener('visibilitychange', onVisibilityChange)
 
       // Gentle fallback poll when SSE is disconnected.
       pollTimer = setInterval(() => {
-        if (!sseConnected) {
+        if (!isOverlayStreamConnected()) {
           void pollHead()
         }
       }, pollIntervalMs)
@@ -135,9 +124,9 @@ export function useOverlayNewPosts({
     return () => {
       cancelled = true
       watchingRef.current = false
-      if (eventSource) {
-        eventSource.close()
-        eventSource = null
+      if (unsubscribeSse) {
+        unsubscribeSse()
+        unsubscribeSse = null
       }
       if (pollTimer) {
         clearInterval(pollTimer)
