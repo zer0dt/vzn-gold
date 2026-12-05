@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 
 const POLL_INTERVAL_MS = 15_000
+const SSE_DEBOUNCE_MS = 250
+const ORIGIN_ID = process.env.NEXT_PUBLIC_LLM21_ORIGIN_ID?.trim() ?? ''
 
 export type MinterHeadSnapshot = {
   head: string | null
@@ -24,6 +26,9 @@ let currentSnapshot: MinterHeadSnapshot = { head: null, resolved: false }
 let inflightNormal: Promise<string | null> | null = null
 let inflightRefresh: Promise<string | null> | null = null
 let pollTimer: ReturnType<typeof setInterval> | null = null
+let eventSource: EventSource | null = null
+let sseConnected = false
+let sseDebounceTimer: ReturnType<typeof setTimeout> | null = null
 
   function updateSnapshot(nextHead: string | null) {
     if (currentSnapshot.resolved && currentSnapshot.head === nextHead) return
@@ -115,26 +120,65 @@ export function pollMinterHeadNow(options?: {
       return inflightNormal
     }
 
-    function ensurePollerStarted() {
-      if (pollTimer) return
-      void pollMinterHeadNow()
-      pollTimer = setInterval(() => {
+    function scheduleSseRefresh() {
+      if (sseDebounceTimer) return
+      sseDebounceTimer = setTimeout(() => {
+        sseDebounceTimer = null
         if (activeSubscribers === 0) return
+        void pollMinterHeadNow({ refresh: true, force: true })
+      }, SSE_DEBOUNCE_MS)
+    }
+
+    function ensurePollerStarted() {
+      if (!pollTimer) {
         void pollMinterHeadNow()
-      }, POLL_INTERVAL_MS)
+        pollTimer = setInterval(() => {
+          if (activeSubscribers === 0 || sseConnected) return
+          void pollMinterHeadNow()
+        }, POLL_INTERVAL_MS)
+      }
+
+      if (!eventSource && ORIGIN_ID && typeof EventSource !== 'undefined') {
+        const topic = `id:${ORIGIN_ID}`
+        const es = new EventSource(`/api/overlay/stream?topics=${encodeURIComponent(topic)}`)
+        eventSource = es
+
+        es.onopen = () => {
+          sseConnected = true
+        }
+        es.onerror = () => {
+          sseConnected = false
+        }
+        es.addEventListener(topic, () => {
+          if (activeSubscribers === 0) return
+          scheduleSseRefresh()
+        })
+      }
     }
 
     function maybeStopPoller() {
-      if (activeSubscribers > 0 || !pollTimer) return
-      clearInterval(pollTimer)
-      pollTimer = null
+      if (activeSubscribers > 0) return
+      if (pollTimer) {
+        clearInterval(pollTimer)
+        pollTimer = null
+      }
+      if (sseDebounceTimer) {
+        clearTimeout(sseDebounceTimer)
+        sseDebounceTimer = null
+      }
+      if (eventSource) {
+        eventSource.close()
+        eventSource = null
+        sseConnected = false
+      }
     }
 
     /**
-     * Watches `/api/overlay/minters/head` via a single shared 15s poller per browser tab
-     * (CloudFront-cached) instead of holding long-lived Lambda SSE streams open.
-     * Exposes the latest minter `head` outpoint for versioned caching and fires `onMint`
-     * when a new outpoint is admitted so feeds can refetch lock-likes / stats.
+     * Watches token mints/lock-likes in real time via `/api/overlay/stream?topics=id:<originId>`
+     * (proxied from 1sat-stack `/1sat/sse`), falling back to 15s polling of
+     * `/api/overlay/minters/head` only if SSE is disconnected.
+     * Exposes the latest minter `head` outpoint and fires `onMint` when a new outpoint
+     * is admitted so feeds patch locked sats and stats immediately.
      */
 export function useMinterStream(options?: {
       enabled?: boolean
