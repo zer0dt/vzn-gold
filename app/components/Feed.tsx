@@ -165,8 +165,20 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
       .flatMap((page) => page.data)
       .some((post) => post.txid === txid)
     if (isAlreadyPresent) return
+
+    const containerTop = scrollContainerRef.current?.scrollTop ?? 0
+    const windowTop = typeof window !== 'undefined' ? window.scrollY : 0
+    const nearTop = containerTop < 120 && windowTop < 120
+
+    if (activeTab === 'new' && nearTop) {
+      setNewPostsCount(0)
+      forceNextRefreshRef.current = true
+      void queryClient.refetchQueries({ queryKey: NEW_FEED_QUERY_KEY, exact: true })
+      return
+    }
+
     setNewPostsCount((prev) => prev + 1)
-  }, [queryClient])
+  }, [queryClient, activeTab])
 
   // Twetch/mempool admits land on the bsocial overlay — watch the overlay tip.
   useOverlayNewPosts({

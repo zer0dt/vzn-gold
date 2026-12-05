@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { getRawTransactionHexForTxid } from '@/app/lib/beef-cache';
 import { PrivateKey, Transaction, P2PKH, Script } from '@bsv/sdk';
@@ -413,6 +414,10 @@ export async function POST(req: Request) {
                         { status: 502 }
                     );
                 }
+            }
+
+            if (postType === 'post') {
+                revalidateTag('new-feed', 'max');
             }
 
             return NextResponse.json({ txid: result.txid }, { status: 201 });

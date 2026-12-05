@@ -938,14 +938,28 @@ export async function catchUpMinterFrontier(options: MinterCatchupOptions): Prom
 
     let roundSubmitted = 0
     let index = 0
+    const duplicateSpendsToRelink: Array<{ outpoint: string; spendTxid: string }> = []
     for (const { parent, spender, status } of bySpender.values()) {
       index += 1
       const label = `[${index}/${bySpender.size}] ${spender}`
       const parentId = `${parent.txid}_${parent.vout}`
       try {
         const outcome = await submitSpender(originId, spender, parent.txid)
-        roundSubmitted += 1
-        submitted += 1
+        if (outcome.admitted.length > 0) {
+          roundSubmitted += 1
+          submitted += 1
+        } else {
+          // Overlay skipped as duplicate (already in applied_txs), yet parent is still
+          // marked unspent — queue a setSpends repair so the frontier advances instead of looping.
+          for (const spend of spends) {
+            if (spend.spender === spender) {
+              duplicateSpendsToRelink.push({
+                outpoint: `${spend.parent.txid}_${spend.parent.vout}`,
+                spendTxid: spender,
+              })
+            }
+          }
+        }
         emit('info', 'submit', `${label} ${describeAdmitted(outcome.admitted)}`, {
           parent: parentId,
           chainStatus: status,
@@ -956,6 +970,37 @@ export async function catchUpMinterFrontier(options: MinterCatchupOptions): Prom
         gaveUp.add(spender)
         failures.push({ txid: spender, parent: parentId, reason })
         emit('error', 'submit', `${label} failed`, { parent: parentId, reason })
+      }
+    }
+
+    if (duplicateSpendsToRelink.length > 0) {
+      try {
+        const repairRes = await callOverlayRepair(
+          originId,
+          { setSpends: duplicateSpendsToRelink },
+          overlayAdminToken
+        )
+        if (repairRes.updatedSpends > 0) {
+          roundSubmitted += repairRes.updatedSpends
+          emit(
+            'info',
+            'repair',
+            `Relinked ${repairRes.updatedSpends} parent spend(s) for already-indexed spender(s)`,
+            repairRes
+          )
+        } else {
+          for (const item of duplicateSpendsToRelink) gaveUp.add(item.spendTxid)
+          emit(
+            'warn',
+            'repair',
+            `Overlay repair updated 0 parent spend(s) for duplicate spender(s); skipping to avoid loop`,
+            repairRes
+          )
+        }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        for (const item of duplicateSpendsToRelink) gaveUp.add(item.spendTxid)
+        emit('warn', 'repair', `Could not relink parent spends for duplicate spender(s): ${reason}`)
       }
     }
 

@@ -46,6 +46,11 @@ const nextConfig = async (phase: string, defaultConfig: NextConfig = {}): Promis
           destination: '/basket',
           permanent: true,
         },
+        {
+          source: '/brc100',
+          destination: '/basket/details',
+          permanent: true,
+        },
       ];
     },
     turbopack: {

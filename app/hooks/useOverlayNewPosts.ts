@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 
 type Options = {
-  /** When false, pause polling (e.g. user is on the Top tab). */
+  /** When false, pause watching (e.g. feed not active). */
   enabled?: boolean
   /** True once the NEW feed has finished its initial load (empty is fine). */
   ready?: boolean
@@ -11,21 +11,23 @@ type Options = {
   onNewPostTxid: (txid: string) => void
   /** Seed of txids already shown in the feed. */
   knownTxids: Iterable<string>
-  /** Poll interval in milliseconds. */
+  /** Fallback poll interval in milliseconds when SSE is disconnected. */
   pollIntervalMs?: number
 }
 
+const TXID_RE = /^[0-9a-fA-F]{64}$/
+
 /**
- * Watches the bsocial overlay for newly admitted root posts by polling
- * `/api/overlay/feed/head` (CloudFront-cached) instead of holding a long-lived
- * Lambda SSE stream open per tab.
+ * Watches the bsocial overlay for newly admitted posts in real time via
+ * `/api/overlay/stream?topics=tm_bsocial` (proxied from 1sat-stack `/1sat/sse`),
+ * falling back to `/api/overlay/feed/head` polling only if SSE is disconnected.
  */
 export function useOverlayNewPosts({
   enabled = true,
   ready = false,
   onNewPostTxid,
   knownTxids,
-  pollIntervalMs = 12_000,
+  pollIntervalMs = 20_000,
 }: Options) {
   const onNewRef = useRef(onNewPostTxid)
   const knownRef = useRef(new Set<string>())
@@ -45,17 +47,20 @@ export function useOverlayNewPosts({
     if (!enabled || !ready) return
 
     let cancelled = false
+    let sseConnected = false
+    let eventSource: EventSource | null = null
     let pollTimer: ReturnType<typeof setInterval> | null = null
 
     const noteTxid = (txid: string) => {
-      if (!txid || !watchingRef.current) return
-      if (knownRef.current.has(txid)) return
-      knownRef.current.add(txid)
-      onNewRef.current(txid)
+      const cleaned = txid.trim()
+      if (!cleaned || !watchingRef.current) return
+      if (knownRef.current.has(cleaned)) return
+      knownRef.current.add(cleaned)
+      onNewRef.current(cleaned)
     }
 
     const fetchHeadTxids = async (): Promise<string[]> => {
-      const response = await fetch('/api/overlay/feed/head')
+      const response = await fetch('/api/overlay/feed/head', { cache: 'no-store' })
       if (!response.ok) return []
       const payload = (await response.json()) as { txids?: string[] }
       return (payload.txids ?? []).filter(Boolean)
@@ -72,6 +77,12 @@ export function useOverlayNewPosts({
       }
     }
 
+    const onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        void pollHead()
+      }
+    }
+
     const start = async () => {
       // Seed tip txids silently so the current head never looks "new".
       try {
@@ -79,12 +90,43 @@ export function useOverlayNewPosts({
           knownRef.current.add(txid)
         }
       } catch {
-        // proceed anyway — feed-known txids are already seeded
+        // ignore initial probe error; SSE / fallback poll will retry
       }
       if (cancelled) return
       watchingRef.current = true
+
+      if (typeof EventSource !== 'undefined') {
+        const es = new EventSource('/api/overlay/stream?topics=tm_bsocial')
+        eventSource = es
+
+        es.onopen = () => {
+          sseConnected = true
+        }
+
+        es.onerror = () => {
+          sseConnected = false
+        }
+
+        es.addEventListener('tm_bsocial', (event) => {
+          if (cancelled) return
+          const raw = typeof (event as MessageEvent).data === 'string'
+            ? (event as MessageEvent).data.trim()
+            : ''
+          if (TXID_RE.test(raw)) {
+            noteTxid(raw)
+          } else {
+            void pollHead()
+          }
+        })
+      }
+
+      document.addEventListener('visibilitychange', onVisibilityChange)
+
+      // Gentle fallback poll when SSE is disconnected.
       pollTimer = setInterval(() => {
-        void pollHead()
+        if (!sseConnected) {
+          void pollHead()
+        }
       }, pollIntervalMs)
     }
 
@@ -93,7 +135,15 @@ export function useOverlayNewPosts({
     return () => {
       cancelled = true
       watchingRef.current = false
-      if (pollTimer) clearInterval(pollTimer)
+      if (eventSource) {
+        eventSource.close()
+        eventSource = null
+      }
+      if (pollTimer) {
+        clearInterval(pollTimer)
+        pollTimer = null
+      }
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [enabled, ready, pollIntervalMs])
 }

@@ -10,7 +10,6 @@ import {
 } from '@/app/lib/posts';
 import { debugLog } from '@/app/lib/debug-log';
 import { LocalSigningProvider } from '@/app/lib/local-signing-provider';
-import { installMintLogCapture } from '@/app/lib/mint-log-capture';
 import {
   ensureLlmArtifactPrefetch,
   getPrefetchedFundingState,
@@ -356,8 +355,6 @@ export async function handleConfirmLockAction(params: {
   setIsProcessing: (v: boolean) => void;
   setProgress: (v: number) => void;
 }): Promise<string | null> {
-  installMintLogCapture();
-
   const {
     satsToLock,
     blocksToLock,
@@ -901,7 +898,7 @@ export async function handleConfirmLockAction(params: {
         prefetchElapsedMs: prefetchedFundingParents.elapsedMs ?? 0,
         waitMs: Math.round(
           (typeof performance !== 'undefined' ? performance.now() : Date.now()) -
-            tFundingParentWait0
+          tFundingParentWait0
         ),
         timing: mintTiming(undefined, { mark: false }),
       });
@@ -1009,12 +1006,12 @@ export async function handleConfirmLockAction(params: {
         } else {
           const broadcastError =
             typeof (data.overlay as { message?: unknown } | undefined)?.message === 'string'
-                ? ((data.overlay as { message: string }).message)
+              ? ((data.overlay as { message: string }).message)
               : typeof (data.overlay as { error?: unknown } | undefined)?.error === 'string'
                 ? ((data.overlay as { error: string }).error)
-              : typeof data.error === 'string'
-                ? data.error
-                : undefined;
+                : typeof data.error === 'string'
+                  ? data.error
+                  : undefined;
           throw new Error(
             broadcastError ?? `Overlay submit failed: ${res.status} ${res.statusText}`
           );

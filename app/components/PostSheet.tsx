@@ -363,20 +363,7 @@ export default function PostSheet({
 
       const { txid } = await response.json();
       console.log('Transaction broadcasted successfully via API:', txid);
-
-      // Save post metadata to database
       setProgress(95);
-      await fetch("/api/posts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          content: finalContent, // Use finalContent
-          txid,
-          has_image: Boolean(imagePayload)
-        }),
-      });
-
-      console.log(`Post data sent to /api/posts for txid: ${txid}`);
 
       // *** Optimistic Update: Add post to feed cache immediately ***
       try {
