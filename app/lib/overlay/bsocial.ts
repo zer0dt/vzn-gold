@@ -1,5 +1,6 @@
 import { buildCachedBeefFromRawTx } from '@/app/lib/beef-cache'
 import { DEFAULT_APP_NAME } from '@/app/lib/bsocial-payload'
+import { setBoundedMapEntry } from '@/app/lib/overlay/single-flight-cache'
 import { getBsocialStackUrl, normalizeOverlayBaseUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
 const BLOCK_HEADER_URL = process.env.BLOCK_HEADER_URL ?? 'https://junglebus.gorillapool.io'
@@ -190,6 +191,9 @@ type ConfirmedTxInfo = {
 }
 
 const UNCONFIRMED_RECHECK_MS = 15_000
+const MAX_BLOCK_TIME_ENTRIES = 2_000
+const MAX_CONFIRMED_TX_ENTRIES = 10_000
+const MAX_UNCONFIRMED_CHECK_ENTRIES = 2_000
 const globalBsocialCaches = globalThis as typeof globalThis & {
   __vznBlockTimeCache?: Map<number, string>
   __vznConfirmedTxCache?: Map<string, ConfirmedTxInfo>
@@ -208,7 +212,12 @@ export function getCachedConfirmedPostHeight(txid: string): number | undefined {
 export function rememberConfirmedPostHeight(txid: string, height: number, blockTimeMs?: number): void {
   if (!txid || !Number.isFinite(height) || height <= 0) return
   if (!confirmedTxCache.has(txid)) {
-    confirmedTxCache.set(txid, { height: Math.floor(height), blockTimeMs })
+    setBoundedMapEntry(
+      confirmedTxCache,
+      txid,
+      { height: Math.floor(height), blockTimeMs },
+      MAX_CONFIRMED_TX_ENTRIES
+    )
   }
 }
 
@@ -248,7 +257,7 @@ export async function resolveUnconfirmedPostHeights(
             }
           )
           if (!response.ok) {
-            unconfirmedCheckedAt.set(txid, now)
+            setBoundedMapEntry(unconfirmedCheckedAt, txid, now, MAX_UNCONFIRMED_CHECK_ENTRIES)
             return
           }
           const data = (await response.json()) as {
@@ -256,19 +265,24 @@ export async function resolveUnconfirmedPostHeights(
             block_time?: number
           }
           if (typeof data.block_height === 'number' && data.block_height > 0) {
-            confirmedTxCache.set(txid, {
-              height: data.block_height,
-              blockTimeMs:
-                typeof data.block_time === 'number' && data.block_time > 0
-                  ? data.block_time * 1000
-                  : undefined,
-            })
+            setBoundedMapEntry(
+              confirmedTxCache,
+              txid,
+              {
+                height: data.block_height,
+                blockTimeMs:
+                  typeof data.block_time === 'number' && data.block_time > 0
+                    ? data.block_time * 1000
+                    : undefined,
+              },
+              MAX_CONFIRMED_TX_ENTRIES
+            )
             unconfirmedCheckedAt.delete(txid)
           } else {
-            unconfirmedCheckedAt.set(txid, now)
+            setBoundedMapEntry(unconfirmedCheckedAt, txid, now, MAX_UNCONFIRMED_CHECK_ENTRIES)
           }
         } catch {
-          unconfirmedCheckedAt.set(txid, now)
+          setBoundedMapEntry(unconfirmedCheckedAt, txid, now, MAX_UNCONFIRMED_CHECK_ENTRIES)
         }
       })
     )
@@ -317,7 +331,7 @@ export async function resolveBlockTimes(heights: number[]): Promise<Map<number, 
         if (typeof header.time !== 'number' || header.time <= 0) return
 
         const iso = new Date(header.time * 1000).toISOString()
-        blockTimeCache.set(height, iso)
+        setBoundedMapEntry(blockTimeCache, height, iso, MAX_BLOCK_TIME_ENTRIES)
         resolved.set(height, iso)
       } catch {
         // Leave unresolved; callers fall back to the current time.

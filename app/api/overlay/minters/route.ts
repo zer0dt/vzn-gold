@@ -4,6 +4,12 @@ import { bsv } from 'scrypt-ts'
 import { getRawTransactionHexForTxid } from '@/app/lib/beef-cache'
 import { isBsv21MinterPoolOp } from '@/app/lib/bsv21-minter-pool'
 import { debugLog } from '@/app/lib/debug-log'
+import {
+  acquireMinterLease,
+  getMinterLeaseState,
+  normalizeMinterKey,
+  normalizeMinterKeyString,
+} from '@/app/lib/overlay/minter-lease'
 import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
 type OverlayOutputData = {
@@ -79,12 +85,13 @@ const LOG_PREFIX = '[overlay/minters]'
 /** Used by `?all=true` bulk validation. */
 const CANDIDATE_VALIDATION_CONCURRENCY = 4
 /**
- * Selection trusts overlay amount ranking (largest first) and returns as soon as the
- * best-ranked success is known. Validating a few candidates speculatively costs at most a
- * couple of extra rawtx fetches, but means a stale top-ranked tip no longer adds a full
- * serial round trip to the mint path.
+ * Selection spreads concurrent minters across the top-K largest live branches via a
+ * Fisher-Yates shuffle + short-lived in-process lease, preventing deterministic
+ * single-branch collisions while keeping validation speculative and fast.
  */
 const MINTER_SELECT_CONCURRENCY = 3
+const TOP_K_SHUFFLE_POOL = 32
+const OVERLAY_MINTERS_LIMIT = 256
 
 type MinterCandidate = {
   txid: string
@@ -208,12 +215,61 @@ async function validateCandidate(
   }
 }
 
+function shuffleInPlace<T>(items: T[]): T[] {
+  for (let i = items.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1))
+    const tmp = items[i]
+    items[i] = items[j]
+    items[j] = tmp
+  }
+  return items
+}
+
 /**
- * Candidates are pre-sorted largest overlay amount first.
- * Validate with bounded concurrency, but return as soon as the best-ranked
- * success is known — do not wait for worse-ranked in-flight work.
+ * Partition amount-sorted candidates into unleased vs leased-fallback pools,
+ * shuffle the top-K largest available branches so concurrent minters spread across
+ * distinct fractal branches, and exclude tombstoned spent branches.
  */
-async function selectLargestValidMinter(candidates: MinterCandidate[]): Promise<{
+function buildSelectionOrder(candidates: MinterCandidate[]): {
+  primary: MinterCandidate[]
+  leasedFallback: MinterCandidate[]
+} {
+  const available: MinterCandidate[] = []
+  const leasedFallback: MinterCandidate[] = []
+
+  for (const candidate of candidates) {
+    const key = normalizeMinterKey(candidate.txid, candidate.outputIndex)
+    const state = getMinterLeaseState(key)
+    if (state === 'spent') {
+      continue
+    }
+    if (state === 'leased') {
+      leasedFallback.push(candidate)
+      continue
+    }
+    available.push(candidate)
+  }
+
+  const topKCount = Math.min(TOP_K_SHUFFLE_POOL, available.length)
+  const topK = shuffleInPlace(available.slice(0, topKCount))
+  const rest = available.slice(topKCount)
+
+  return {
+    primary: [...topK, ...rest],
+    leasedFallback: shuffleInPlace(leasedFallback),
+  }
+}
+
+/**
+ * Validate candidates with bounded concurrency and acquire a lease on the first
+ * valid candidate in priority order. When `requireFreshLease` is true, if another
+ * concurrent request leased the winning candidate while validation was in flight,
+ * skip it and take the next valid unleased candidate.
+ */
+async function selectValidMinter(
+  candidates: MinterCandidate[],
+  options: { requireFreshLease: boolean }
+): Promise<{
   selected: Extract<CandidateValidationResult, { ok: true }> | null
   skipped: CandidateSkip[]
 }> {
@@ -260,7 +316,17 @@ async function selectLargestValidMinter(candidates: MinterCandidate[]): Promise<
       if (!result) break
 
       if (result.ok) {
-        return { selected: result, skipped }
+        const key = normalizeMinterKey(result.candidate.txid, result.candidate.outputIndex)
+        if (!options.requireFreshLease || acquireMinterLease(key)) {
+          return { selected: result, skipped }
+        }
+        skipped.push({
+          txid: result.candidate.txid,
+          outputIndex: result.candidate.outputIndex,
+          reason: 'leased by concurrent request during validation',
+        })
+        resolvedUpTo += 1
+        continue
       }
 
       skipped.push(result.skipped)
@@ -281,7 +347,7 @@ export async function GET(request: Request) {
     searchParams
       .getAll('exclude')
       .flatMap((value) => value.split(','))
-      .map((value) => value.trim())
+      .map((value) => normalizeMinterKeyString(value))
       .filter(Boolean)
   )
 
@@ -300,14 +366,25 @@ export async function GET(request: Request) {
 
     const topic = `tm_${originId}`
     const overlayStartedAt = Date.now()
-    const upstream = await fetch(
-      `${stackUrl}/1sat/bsv21/${encodeURIComponent(originId)}/unspent?limit=1000`,
+    let upstream = await fetch(
+      `${stackUrl}/1sat/bsv21/${encodeURIComponent(originId)}/minters?limit=${OVERLAY_MINTERS_LIMIT}`,
       {
         method: 'GET',
         headers: overlayUpstreamHeaders(stackUrl, { Accept: 'application/json' }),
         cache: 'no-store',
       }
     )
+    // Backwards-compatible fallback while rolling out 1sat-stack's /minters endpoint.
+    if (upstream.status === 404 || upstream.status === 405) {
+      upstream = await fetch(
+        `${stackUrl}/1sat/bsv21/${encodeURIComponent(originId)}/unspent?limit=1000&rev=true`,
+        {
+          method: 'GET',
+          headers: overlayUpstreamHeaders(stackUrl, { Accept: 'application/json' }),
+          cache: 'no-store',
+        }
+      )
+    }
     const overlayUnspentMs = Date.now() - overlayStartedAt
 
     const text = await upstream.text()
@@ -373,7 +450,10 @@ export async function GET(request: Request) {
       })
       .filter(
         (candidate): candidate is { txid: string; outputIndex: number; amount: bigint } => {
-          return candidate !== null && !excluded.has(`${candidate.txid}:${candidate.outputIndex}`)
+          return (
+            candidate !== null &&
+            !excluded.has(normalizeMinterKey(candidate.txid, candidate.outputIndex))
+          )
         }
       )
       .sort((a, b) => {
@@ -450,8 +530,21 @@ export async function GET(request: Request) {
       })
     }
 
-    const { selected, skipped: skippedBeforeSuccess } = await selectLargestValidMinter(candidates)
+    const { primary, leasedFallback } = buildSelectionOrder(candidates)
+    let { selected, skipped: skippedBeforeSuccess } = await selectValidMinter(primary, {
+      requireFreshLease: true,
+    })
     skipped.push(...skippedBeforeSuccess)
+
+    // If all live branches are currently leased (burst > liveBranches), fall back cleanly
+    // to a shuffled leased candidate rather than returning 404.
+    if (!selected && leasedFallback.length > 0) {
+      const fallbackResult = await selectValidMinter(leasedFallback, {
+        requireFreshLease: false,
+      })
+      selected = fallbackResult.selected
+      skipped.push(...fallbackResult.skipped)
+    }
 
     if (selected) {
       const validationMs = Date.now() - validationStartedAt

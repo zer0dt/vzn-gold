@@ -5,7 +5,7 @@ const LOG_PREFIX = '[mint-prefetch]';
 const PENDING_MINT_FUNDING_UTXOS_KEY = 'pendingMintFundingOutpoints';
 const PENDING_MINT_CONTRACT_UTXOS_KEY = 'pendingMintContractOutpoints';
 const PENDING_MINT_FUNDING_TTL_MS = 5 * 60 * 1000;
-const CLIENT_MINTER_CACHE_TTL_MS = 45_000;
+const CLIENT_MINTER_CACHE_TTL_MS = 15_000;
 const CLIENT_PARENT_BEEF_CACHE_TTL_MS = 60_000;
 const CLIENT_FUNDING_CACHE_TTL_MS = 45_000;
 
@@ -717,6 +717,24 @@ export function getPrefetchedFundingState(params: FundingPrefetchParams): Prefet
     earlyFundingParentPrefetchPromise: entry.earlyFundingParentPrefetchPromise,
     ageMs,
   };
+}
+
+export function invalidatePrefetchedMinterIfMatches(outpointOrTxid: string): void {
+  const cleaned = outpointOrTxid.trim().toLowerCase();
+  if (!cleaned) return;
+  const txid = cleaned.split(/[._:]/)[0] ?? '';
+  if (!txid) return;
+
+  for (const [key, entry] of overlayMinterEntries) {
+    const prefetchedTxid = entry.result?.txid?.trim().toLowerCase();
+    if (prefetchedTxid && prefetchedTxid === txid) {
+      overlayMinterEntries.delete(key);
+      debugLog(LOG_PREFIX, 'overlay minter invalidated by live event', {
+        key,
+        txid,
+      });
+    }
+  }
 }
 
 export function startLockMintPrefetch({

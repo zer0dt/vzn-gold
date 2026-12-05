@@ -5,6 +5,7 @@ import {
   type BapAuthor,
   type IndexedBapIdentity,
 } from '@/app/lib/bap/identity'
+import { setBoundedMapEntry } from '@/app/lib/overlay/single-flight-cache'
 import { getBsocialStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
 const BATCH_SIZE = 500
@@ -12,6 +13,7 @@ const PROFILE_CONCURRENCY = 8
 const HIT_TTL_MS = 10 * 60 * 1000
 /** Short so a locker shows up soon after the BAP processor indexes their identity. */
 const MISS_TTL_MS = 60 * 1000
+const MAX_AUTHOR_CACHE_ENTRIES = 5_000
 
 type CacheEntry = { author: BapAuthor | null; expiresAt: number }
 
@@ -66,8 +68,7 @@ export async function resolveBsocialAuthorsByAddress(
 
   for (const address of unique) {
     const cached = authorCache.get(address)
-    // A hit with no name is incomplete: the overlay had the id before 1Sat's profile was read.
-    if (cached && cached.expiresAt > now && (cached.author === null || cached.author.username)) {
+    if (cached && cached.expiresAt > now) {
       if (cached.author) result.set(address, cached.author)
     } else {
       pending.push(address)
@@ -112,10 +113,15 @@ export async function resolveBsocialAuthorsByAddress(
               cover_url: published.cover_url ?? base.cover_url,
             }
           : base
-      authorCache.set(address, {
-        author,
-        expiresAt: now + (author ? HIT_TTL_MS : MISS_TTL_MS),
-      })
+      setBoundedMapEntry(
+        authorCache,
+        address,
+        {
+          author,
+          expiresAt: now + (author ? HIT_TTL_MS : MISS_TTL_MS),
+        },
+        MAX_AUTHOR_CACHE_ENTRIES
+      )
       if (author) result.set(address, author)
     }
   }

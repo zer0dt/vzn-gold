@@ -1,5 +1,3 @@
-import { unstable_cache } from 'next/cache'
-
 import { getCachedBlockHeight } from '@/app/lib/block-height'
 import type { MainFeedTimePeriod } from '@/app/lib/query-keys'
 import {
@@ -16,11 +14,26 @@ import {
   type OverlayLockLike,
   type OverlayPostLockSummary,
 } from '@/app/lib/overlay/lock-likes'
+import { SingleFlightCache } from '@/app/lib/overlay/single-flight-cache'
 import {
   MAIN_FEED_PAGE_SIZE,
   timeWindowBlocks,
   type MainFeedPage,
 } from '@/app/lib/posts'
+
+const TOP_FEED_CACHE_TTL_MS = 120_000
+const TOP_FEED_CACHE_MAX_ENTRIES = 128
+
+const globalTopFeedCache = globalThis as typeof globalThis & {
+  __vznTopFeedCache?: SingleFlightCache<MainFeedPage>
+}
+
+function getTopFeedCache(): SingleFlightCache<MainFeedPage> {
+  return (globalTopFeedCache.__vznTopFeedCache ??= new SingleFlightCache<MainFeedPage>({
+    maxEntries: TOP_FEED_CACHE_MAX_ENTRIES,
+    ttlMs: TOP_FEED_CACHE_TTL_MS,
+  }))
+}
 
 type RankedPost = {
   postTxid: string
@@ -44,9 +57,9 @@ async function loadOverlayTopFeedUncached(params: {
   const active = (
     await loadOverlayLockLikes({
       tip: tip > 0 ? tip : undefined,
-      // Always read fresh from local 1sat-stack (<1ms) when rebuilding a cache entry so
-      // a newly bumped locksEpoch can never read a stale 5s in-memory snapshot.
-      refresh: true,
+      // `bumpOverlayCacheEpoch('locks')` already clears the 5s snapshot, so concurrent
+      // period rebuilds (all/100/1k/etc.) share ONE single-flight lock_likes query.
+      refresh: false,
     })
   ).filter((like) => like.unlock_height > tip)
 
@@ -157,23 +170,6 @@ async function loadOverlayTopFeedUncached(params: {
   }
 }
 
-const loadCachedOverlayTopFeedPage = unstable_cache(
-  async (
-    timePeriod: MainFeedTimePeriod,
-    tip: number,
-    page: number,
-    pageSize: number,
-    postsEpoch: number,
-    locksEpoch: number
-  ): Promise<MainFeedPage> => {
-    void postsEpoch
-    void locksEpoch
-    return loadOverlayTopFeedUncached({ timePeriod, tip, page, pageSize })
-  },
-  ['vzn-overlay-top-feed'],
-  { revalidate: 120, tags: ['top-feed', 'lock-likes'] }
-)
-
 /**
  * Rank posts by active locked sats from the bsv21 overlay, optionally filtered
  * by the post's block height window, then hydrate from bsocial with active lock totals attached.
@@ -192,22 +188,19 @@ export async function fetchOverlayTopFeed(params: {
       ? Math.floor(params.blockHeight)
       : await getCachedBlockHeight()
 
-  if (params.refresh) {
-    return loadOverlayTopFeedUncached({
-      timePeriod: params.timePeriod,
-      tip,
-      page,
-      pageSize,
-      refresh: true,
-    })
-  }
+  const key = `${params.timePeriod}:${tip}:${page}:${pageSize}`
+  const epoch = `${getOverlayCacheEpoch('posts')}:${getOverlayCacheEpoch('locks')}`
 
-  return loadCachedOverlayTopFeedPage(
-    params.timePeriod,
-    tip,
-    page,
-    pageSize,
-    getOverlayCacheEpoch('posts'),
-    getOverlayCacheEpoch('locks')
+  return getTopFeedCache().getOrLoad(
+    key,
+    epoch,
+    () =>
+      loadOverlayTopFeedUncached({
+        timePeriod: params.timePeriod,
+        tip,
+        page,
+        pageSize,
+      }),
+    { forceReload: params.refresh === true }
   )
 }

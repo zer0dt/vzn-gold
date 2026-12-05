@@ -1025,9 +1025,15 @@ export async function handleConfirmLockAction(params: {
           const isRetryableConflict =
             res.status === 409 ||
             /UTXO_SPENT|DOUBLE_SPEND|already spent|Duplicate transaction/i.test(errorText);
-          if (isRetryableConflict && _retryAttempt === 0) {
-            console.warn('[mint-beef] conflict/duplicate detected, retrying once with fresh UTXOs', {
+          const MAX_CONFLICT_RETRIES = 3;
+          if (isRetryableConflict && _retryAttempt < MAX_CONFLICT_RETRIES) {
+            const nextAttempt = _retryAttempt + 1;
+            const jitterMs = Math.round(150 + Math.random() * 300);
+            console.warn('[mint-beef] conflict/duplicate detected, retrying with fresh UTXOs', {
               mintId,
+              attempt: nextAttempt,
+              maxRetries: MAX_CONFLICT_RETRIES,
+              jitterMs,
               status: res.status,
               errorText,
               excludedFunding: reservedFundingOutpointKeys,
@@ -1037,9 +1043,10 @@ export async function handleConfirmLockAction(params: {
             keepFundingReservations = true;
             keepContractReservation = true;
             clearLockMintPrefetch();
+            await new Promise((resolve) => setTimeout(resolve, jitterMs));
             return await handleConfirmLockAction({
               ...params,
-              _retryAttempt: 1,
+              _retryAttempt: nextAttempt,
             });
           }
           throw new Error(errorText);

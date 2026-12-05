@@ -1,5 +1,6 @@
 import { revalidateTag } from 'next/cache'
 import { bumpOverlayCacheEpoch } from '@/app/lib/overlay/cache-epoch'
+import { markMinterSpent, normalizeMinterKey } from '@/app/lib/overlay/minter-lease'
 import { NextResponse } from 'next/server'
 
 import {
@@ -176,7 +177,30 @@ export async function POST(request: Request) {
         timings,
       })
 
+      const likeInputVout =
+        wantsLikePersist &&
+        typeof (likeSubmit as SubmitLockLikeRequest).contractInputVout === 'number' &&
+        Number.isInteger((likeSubmit as SubmitLockLikeRequest).contractInputVout)
+          ? ((likeSubmit as SubmitLockLikeRequest).contractInputVout as number)
+          : null
+      const spentMinterKey =
+        overlayBsv21Parent && likeInputVout !== null && likeInputVout >= 0
+          ? normalizeMinterKey(overlayBsv21Parent.txid, likeInputVout)
+          : null
+
       if (!submitResult.ok) {
+        if (spentMinterKey) {
+          const overlayText =
+            typeof submitResult.overlay === 'string'
+              ? submitResult.overlay
+              : JSON.stringify(submitResult.overlay ?? '')
+          if (
+            submitResult.status === 409 ||
+            /UTXO_SPENT|DOUBLE_SPEND|already spent|Duplicate transaction/i.test(overlayText)
+          ) {
+            markMinterSpent(spentMinterKey)
+          }
+        }
         return NextResponse.json(
           {
             error: 'Overlay submit failed',
@@ -187,6 +211,10 @@ export async function POST(request: Request) {
           },
           { status: submitResult.status }
         )
+      }
+
+      if (spentMinterKey) {
+        markMinterSpent(spentMinterKey)
       }
 
       // Immediately clear per-instance lock-like snapshot and trigger Next.js cache revalidation

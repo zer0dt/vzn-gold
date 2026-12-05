@@ -1,6 +1,8 @@
 import { unstable_cache } from 'next/cache'
 import { getCachedBlockHeight } from '@/app/lib/block-height'
-import { loadLockLeaderboard } from '@/app/lib/overlay/lock-likes'
+import { getOverlayCacheEpoch } from '@/app/lib/overlay/cache-epoch'
+import { loadLockLeaderboard, type LockLeaderboardEntry } from '@/app/lib/overlay/lock-likes'
+import { SingleFlightCache } from '@/app/lib/overlay/single-flight-cache'
 import { Suspense } from 'react'
 import { ArrowLeft } from "lucide-react"
 import { TotalValueLockedDisplay } from './TotalValueLockedDisplay'
@@ -26,6 +28,22 @@ const getCachedBsvPrice = unstable_cache(
   { revalidate: 300, tags: ['bsv-price'] }
 )
 
+type LeaderboardResult = {
+  entries: LockLeaderboardEntry[]
+  totalSatsLocked: number
+}
+
+const globalLeaderboardCache = globalThis as typeof globalThis & {
+  __vznLeaderboardCache?: SingleFlightCache<LeaderboardResult>
+}
+
+function getLeaderboardCache(): SingleFlightCache<LeaderboardResult> {
+  return (globalLeaderboardCache.__vznLeaderboardCache ??= new SingleFlightCache<LeaderboardResult>({
+    maxEntries: 8,
+    ttlMs: 10_000,
+  }))
+}
+
 async function getLeaderboardData() {
   const [bsvPrice, blockHeight] = await Promise.all([
     getCachedBsvPrice(),
@@ -33,7 +51,11 @@ async function getLeaderboardData() {
   ])
 
   // Lock-likes come from the bsv21 overlay; locker names and avatars from the bsocial overlay.
-  const { entries, totalSatsLocked } = await loadLockLeaderboard(blockHeight)
+  const { entries, totalSatsLocked } = await getLeaderboardCache().getOrLoad(
+    String(blockHeight),
+    String(getOverlayCacheEpoch('locks')),
+    () => loadLockLeaderboard(blockHeight)
+  )
   return { rankedProfiles: entries, bsvPrice, totalSatsLocked }
 }
 

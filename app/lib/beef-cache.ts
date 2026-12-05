@@ -127,8 +127,10 @@ function isOverlayMinterOutput(output: OverlayUnspentOutput, originId: string): 
 }
 
 const HOT_RAWTX_CACHE_TTL_MS = 15_000
+const HOT_RAWTX_CACHE_MAX_ENTRIES = 256
 const hotRawTransactionCache = new Map<string, { rawtx: string; expiresAt: number }>()
 const OVERLAY_PARENT_BEEF_CACHE_TTL_MS = 60_000
+const OVERLAY_PARENT_BEEF_CACHE_MAX_ENTRIES = 64
 const OVERLAY_PARENT_BEEF_FETCH_CONCURRENCY = 8
 const overlayParentBeefCache = new Map<string, { beefBase64: string; expiresAt: number }>()
 
@@ -321,10 +323,21 @@ function readCachedOverlayParentBeefBase64(parent: OverlayBsv21Parent): string |
 }
 
 function writeCachedOverlayParentBeefBase64(parent: OverlayBsv21Parent, beefBase64: string): void {
-  overlayParentBeefCache.set(overlayParentBeefCacheKey(parent), {
-    beefBase64,
-    expiresAt: Date.now() + OVERLAY_PARENT_BEEF_CACHE_TTL_MS,
-  })
+  const now = Date.now()
+  for (const [key, entry] of overlayParentBeefCache) {
+    if (entry.expiresAt <= now) {
+      overlayParentBeefCache.delete(key)
+    }
+  }
+  rememberBounded(
+    overlayParentBeefCache,
+    overlayParentBeefCacheKey(parent),
+    {
+      beefBase64,
+      expiresAt: now + OVERLAY_PARENT_BEEF_CACHE_TTL_MS,
+    },
+    OVERLAY_PARENT_BEEF_CACHE_MAX_ENTRIES
+  )
 }
 
 export async function prefetchOverlayBsv21ParentBeefBase64(parent: OverlayBsv21Parent): Promise<{
@@ -448,14 +461,24 @@ async function fetchOverlayMinterOutpointCandidates(
   limit = 10
 ): Promise<Array<{ txid: string; outputIndex: number }>> {
   const stackUrl = getOneSatStackUrl()
-  const response = await fetch(
-    `${stackUrl}/1sat/bsv21/${encodeURIComponent(originId)}/unspent?limit=1000`,
+  let response = await fetch(
+    `${stackUrl}/1sat/bsv21/${encodeURIComponent(originId)}/minters?limit=256`,
     {
       method: 'GET',
       headers: overlayUpstreamHeaders(stackUrl, { Accept: 'application/json' }),
       cache: 'no-store',
     }
   )
+  if (response.status === 404 || response.status === 405) {
+    response = await fetch(
+      `${stackUrl}/1sat/bsv21/${encodeURIComponent(originId)}/unspent?limit=1000&rev=true`,
+      {
+        method: 'GET',
+        headers: overlayUpstreamHeaders(stackUrl, { Accept: 'application/json' }),
+        cache: 'no-store',
+      }
+    )
+  }
   const payload = (await response.json()) as unknown
 
   if (!response.ok) {
@@ -676,10 +699,21 @@ function readHotRawTransactionHex(txid: string): string | null {
 }
 
 function writeHotRawTransactionHex(txid: string, rawtx: string): void {
-  hotRawTransactionCache.set(txid, {
-    rawtx,
-    expiresAt: Date.now() + HOT_RAWTX_CACHE_TTL_MS,
-  })
+  const now = Date.now()
+  for (const [key, entry] of hotRawTransactionCache) {
+    if (entry.expiresAt <= now) {
+      hotRawTransactionCache.delete(key)
+    }
+  }
+  rememberBounded(
+    hotRawTransactionCache,
+    txid,
+    {
+      rawtx,
+      expiresAt: now + HOT_RAWTX_CACHE_TTL_MS,
+    },
+    HOT_RAWTX_CACHE_MAX_ENTRIES
+  )
 }
 
 async function getRawTransactionHexCached(txid: string): Promise<string> {

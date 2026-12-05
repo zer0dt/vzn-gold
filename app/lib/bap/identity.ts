@@ -3,6 +3,8 @@ import { ONESAT_MAINNET_URL } from '@1sat/types'
 
 import { resolveBapMediaUrl } from '@/app/lib/bap/media'
 import { DEFAULT_APP_NAME } from '@/app/lib/bsocial-payload'
+import { setBoundedMapEntry } from '@/app/lib/overlay/single-flight-cache'
+import { getBsocialStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
 /** `bap.Identity` from `POST /1sat/bap/identity/get`. */
 export type IndexedBapIdentity = {
@@ -22,11 +24,52 @@ export type IndexedBapProfile = {
   description: string | null
 }
 
+async function postBapIdentityEndpoint<T>(
+  path: string,
+  body: Record<string, unknown>,
+  revalidateSeconds: number,
+  tags?: string[]
+): Promise<T | null> {
+  const isServer = typeof window === 'undefined'
+  const bases = isServer ? [getBsocialStackUrl(), ONESAT_MAINNET_URL] : [ONESAT_MAINNET_URL]
+  const seen = new Set<string>()
+
+  for (const base of bases) {
+    const normalized = base.replace(/\/+$/, '')
+    if (!normalized || seen.has(normalized)) continue
+    seen.add(normalized)
+
+    try {
+      const res = await fetch(`${normalized}${path}`, {
+        method: 'POST',
+        headers: overlayUpstreamHeaders(normalized, {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'User-Agent': 'VZN.gold/1.0',
+        }),
+        body: JSON.stringify(body),
+        ...(isServer
+          ? {
+              next: {
+                revalidate: revalidateSeconds,
+                ...(tags ? { tags } : {}),
+              },
+            }
+          : { cache: 'no-store' as const }),
+      })
+      if (res.ok) {
+        return (await res.json()) as T
+      }
+    } catch {
+      // Fall through to secondary endpoint.
+    }
+  }
+  return null
+}
+
 /**
- * Latest published identity for a BAP ID from the 1Sat indexer. Works for any
- * wallet that published on-chain (HandCash Desktop does not keep a `bap`
- * basket alias that `@1sat/actions` `getProfile` can read). Null on 404 or
- * network failure — callers keep whatever they already have.
+ * Latest published identity for a BAP ID. Prefers local 1sat-stack BAP overlay on the server
+ * and falls back to the public 1Sat indexer on 404 or network failure.
  */
 export async function fetchIndexedBapIdentity(
   idKey: string,
@@ -34,30 +77,13 @@ export async function fetchIndexedBapIdentity(
 ): Promise<IndexedBapIdentity | null> {
   const key = idKey.trim()
   if (!key) return null
-  try {
-    const res = await fetch(`${ONESAT_MAINNET_URL}/1sat/bap/identity/get`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'User-Agent': 'VZN.gold/1.0',
-      },
-      body: JSON.stringify({ idKey: key }),
-      ...(typeof window === 'undefined'
-        ? {
-            next: {
-              revalidate: init?.revalidate ?? 60,
-              tags: [`bap-identity:${key}`],
-            },
-          }
-        : { cache: 'no-store' as const }),
-    })
-    if (!res.ok) return null
-    const data = (await res.json()) as IndexedBapIdentity
-    return data?.idKey ? data : null
-  } catch {
-    return null
-  }
+  const data = await postBapIdentityEndpoint<IndexedBapIdentity>(
+    '/1sat/bap/identity/get',
+    { idKey: key },
+    init?.revalidate ?? 60,
+    [`bap-identity:${key}`]
+  )
+  return data?.idKey ? data : null
 }
 
 function stringField(
@@ -135,6 +161,7 @@ type AuthorCacheEntry = {
 
 const AUTHOR_HIT_TTL_MS = 10 * 60 * 1000
 const AUTHOR_MISS_TTL_MS = 2 * 60 * 1000
+const MAX_AUTHOR_CACHE_ENTRIES = 5_000
 const authorCache = new Map<string, AuthorCacheEntry>()
 
 export function clearBapAuthorCacheForBapId(bapId: string): void {
@@ -156,29 +183,14 @@ export async function fetchBapIdentityByAddress(
 ): Promise<IndexedBapIdentity | null> {
   const key = address.trim()
   if (!key) return null
-  try {
-    const res = await fetch(
-      `${ONESAT_MAINNET_URL}/1sat/bap/identity/validByAddress`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          'User-Agent': 'VZN.gold/1.0',
-        },
-        body: JSON.stringify({ address: key }),
-        ...(typeof window === 'undefined'
-          ? { next: { revalidate: 60 } }
-          : { cache: 'no-store' as const }),
-      }
-    )
-    if (!res.ok) return null
-    const data = (await res.json()) as ValidByAddressResponse
-    if (data.validityRecord && data.validityRecord.valid === false) return null
-    return data.identity?.idKey ? data.identity : null
-  } catch {
-    return null
-  }
+  const data = await postBapIdentityEndpoint<ValidByAddressResponse>(
+    '/1sat/bap/identity/validByAddress',
+    { address: key },
+    60
+  )
+  if (!data) return null
+  if (data.validityRecord && data.validityRecord.valid === false) return null
+  return data.identity?.idKey ? data.identity : null
 }
 
 export function addressesFromIdentity(
@@ -256,10 +268,15 @@ export async function resolveAuthorsByAddress(
     pending.map(async (address) => {
       const identity = await fetchBapIdentityByAddress(address)
       const author = authorFromIdentity(identity)
-      authorCache.set(address, {
-        author,
-        expiresAt: now + (author ? AUTHOR_HIT_TTL_MS : AUTHOR_MISS_TTL_MS),
-      })
+      setBoundedMapEntry(
+        authorCache,
+        address,
+        {
+          author,
+          expiresAt: now + (author ? AUTHOR_HIT_TTL_MS : AUTHOR_MISS_TTL_MS),
+        },
+        MAX_AUTHOR_CACHE_ENTRIES
+      )
       return [address, author] as const
     })
   )

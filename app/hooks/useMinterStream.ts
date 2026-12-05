@@ -7,9 +7,11 @@ import {
   OVERLAY_TOKEN_TOPIC,
   subscribeOverlayStream,
 } from '@/app/lib/overlay/browser-sse'
+import { invalidatePrefetchedMinterIfMatches } from '@/app/lib/mint-prefetch'
 
 const POLL_INTERVAL_MS = 15_000
-const SSE_DEBOUNCE_MS = 250
+const SSE_DEBOUNCE_MIN_MS = 250
+const SSE_DEBOUNCE_JITTER_MS = 1_000
 
 export type MinterHeadSnapshot = {
   head: string | null
@@ -42,6 +44,7 @@ function normalizeOutpoint(raw: string): string {
 
 function notifyMintListeners(outpoint: string) {
   lastMintNotifiedAt = Date.now()
+  invalidatePrefetchedMinterIfMatches(outpoint)
   for (const listener of mintListeners) {
     listener(outpoint)
   }
@@ -145,6 +148,7 @@ export function pollMinterHeadNow(options?: {
         pendingSseOutpoint = normalized
       }
       if (sseDebounceTimer) return
+      const delayMs = SSE_DEBOUNCE_MIN_MS + Math.floor(Math.random() * SSE_DEBOUNCE_JITTER_MS)
       sseDebounceTimer = setTimeout(() => {
         sseDebounceTimer = null
         const candidate = pendingSseOutpoint
@@ -152,7 +156,7 @@ export function pollMinterHeadNow(options?: {
         if (activeSubscribers === 0) return
 
         const notifiedBefore = lastMintNotifiedAt
-        void pollMinterHeadNow({ refresh: true, force: true }).finally(() => {
+        void pollMinterHeadNow({ refresh: false, force: true }).finally(() => {
           if (activeSubscribers === 0) return
           if (candidate && !knownOutpoints.has(candidate)) {
             knownOutpoints.add(candidate)
@@ -161,7 +165,7 @@ export function pollMinterHeadNow(options?: {
             }
           }
         })
-      }, SSE_DEBOUNCE_MS)
+      }, delayMs)
     }
 
     function ensurePollerStarted() {

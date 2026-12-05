@@ -174,33 +174,23 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
 
     if (activeTab === 'new' && nearTop) {
       setNewPostsCount(0)
-      forceNextRefreshRef.current = true
+      // Server-side SSE invalidator already bumped postsEpoch; use the shared
+      // single-flight feed cache instead of forcing an uncached refresh=1 storm.
       void queryClient.refetchQueries({ queryKey: NEW_FEED_QUERY_KEY, exact: true })
       return
     }
 
     setNewPostsCount((prev) => prev + 1)
     if (activeTab !== 'new') {
-      // Pre-populate the NEW feed cache in the background right now (just like when already on NEW)
-      // so the new post is already present the instant the user switches to the NEW tab.
-      void fetchPosts('new', currentBlockHeight, timePeriod, 0, true)
-        .then((freshPage) => {
-          queryClient.setQueryData<InfiniteData<MainFeedPage, number>>(
-            NEW_FEED_QUERY_KEY,
-            (old) => {
-              if (!old || old.pages.length === 0) {
-                return { pages: [freshPage], pageParams: [0] }
-              }
-              return {
-                pages: [freshPage, ...old.pages.slice(1)],
-                pageParams: old.pageParams,
-              }
-            }
-          )
-        })
-        .catch(() => {})
+      // Mark NEW stale so it pulls from the server's single-flight cache when the
+      // user actually switches tabs, instead of firing N background refetches on TOP.
+      void queryClient.invalidateQueries({
+        queryKey: NEW_FEED_QUERY_KEY,
+        exact: true,
+        refetchType: 'none',
+      })
     }
-  }, [queryClient, activeTab, currentBlockHeight, timePeriod])
+  }, [queryClient, activeTab])
 
   // Twetch/mempool admits land on the bsocial overlay — watch the overlay tip.
   useOverlayNewPosts({
@@ -274,12 +264,11 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
       const params = new URLSearchParams({
         post: txids.join(','),
         summary: '1',
-        refresh: '1',
       })
       if (currentBlockHeight > 0) {
         params.set('tip', String(currentBlockHeight))
       }
-      void fetch(`/api/overlay/lock-likes?${params.toString()}`, { cache: 'no-store' })
+      void fetch(`/api/overlay/lock-likes?${params.toString()}`)
         .then(async (res) => {
           if (!res.ok) return
           const payload = (await res.json()) as {
@@ -297,13 +286,13 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
         .catch(() => {})
     }
 
-    // Refetch all visited TOP tabs (cached server-side by locksEpoch) so switching
-    // between `all`, `100`, `1k`, etc. shows fresh rankings immediately.
+    // Mark all TOP periods stale, but only refetch the currently active period so
+    // each mint does not multiply into 5x simultaneous feed refetches per viewer.
     for (const period of TOP_TIME_PERIODS) {
       void queryClient.invalidateQueries({
         queryKey: getPostsQueryKey('top', period),
         exact: true,
-        refetchType: 'all',
+        refetchType: 'active',
       })
     }
   }, [queryClient, currentBlockHeight])
