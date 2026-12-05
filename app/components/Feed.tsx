@@ -93,17 +93,6 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
     }
   }, [activeTab])
 
-  useEffect(() => {
-    if (activeTab === 'new' && previousActiveTabRef.current !== 'new' && previousActiveTabRef.current !== null) {
-      // Switching TOP → NEW: load the tip and clear the pending indicator.
-      setNewPostsCount(0)
-      scrollFeedToTop()
-      forceNextRefreshRef.current = true
-      queryClient.refetchQueries({ queryKey: NEW_FEED_QUERY_KEY, exact: true })
-    }
-    previousActiveTabRef.current = activeTab
-  }, [activeTab, queryClient, scrollFeedToTop])
-
   const postsQueryKey = useMemo(
     () => getPostsQueryKey(activeTab, timePeriod),
     [activeTab, timePeriod]
@@ -116,6 +105,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
     isFetchingNextPage,
     isLoading,
     isFetching,
+    refetch: refetchActiveFeed,
   } = useInfiniteQuery({
     queryKey: postsQueryKey,
     queryFn: ({ pageParam = 0 }): Promise<MainFeedPage> => {
@@ -131,6 +121,18 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
     gcTime: 1000 * 60 * 5,
     enabled: !!currentBlockHeight || activeTab === 'new',
   })
+
+  useEffect(() => {
+    if (activeTab === 'new' && previousActiveTabRef.current !== 'new' && previousActiveTabRef.current !== null) {
+      // Switching TOP → NEW: load the tip and clear the pending indicator.
+      // Runs AFTER useInfiniteQuery so the observer is already bound to NEW_FEED_QUERY_KEY.
+      setNewPostsCount(0)
+      scrollFeedToTop()
+      forceNextRefreshRef.current = true
+      void refetchActiveFeed()
+    }
+    previousActiveTabRef.current = activeTab
+  }, [activeTab, refetchActiveFeed, scrollFeedToTop])
 
   const posts: HydratedPost[] = useMemo(() => {
     const flatPosts =
@@ -178,6 +180,13 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
     }
 
     setNewPostsCount((prev) => prev + 1)
+    if (activeTab !== 'new') {
+      void queryClient.invalidateQueries({
+        queryKey: NEW_FEED_QUERY_KEY,
+        exact: true,
+        refetchType: 'none',
+      })
+    }
   }, [queryClient, activeTab])
 
   // Twetch/mempool admits land on the bsocial overlay — watch the overlay tip.
