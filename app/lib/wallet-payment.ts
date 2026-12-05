@@ -143,12 +143,22 @@ export const selectPaymentUTXOs = (
   // Prefer the smallest UTXO that still covers `amount` (avoids spending a huge coin when
   // several smaller outputs — e.g. mint funding packs — would suffice).
   // Exact match is allowed: mint packs are sized to lock + headroom with no +2 pad.
+  // Among equal-sized smallest packs, pick randomly to reduce cross-tab / cross-device collisions.
+  const pickRandomSmallest = (candidates: NormalizedUtxo[]): NormalizedUtxo | undefined => {
+    if (candidates.length === 0) return undefined;
+    let minSats = Infinity;
+    for (const c of candidates) {
+      if (c.satoshis < minSats) minSats = c.satoshis;
+    }
+    const tied = candidates.filter((c) => c.satoshis === minSats);
+    return tied[Math.floor(Math.random() * tied.length)];
+  };
+
   const singleCoverCandidates = utxos.filter((u) => u.satoshis > 1 && u.satoshis >= minSingle);
-  const smallestConfirmedCover = singleCoverCandidates
-    .filter((u) => u.confirmed)
-    .sort((a, b) => a.satoshis - b.satoshis)[0];
-  const smallestCover =
-    smallestConfirmedCover ?? singleCoverCandidates.sort((a, b) => a.satoshis - b.satoshis)[0];
+  const smallestConfirmedCover = pickRandomSmallest(
+    singleCoverCandidates.filter((u) => u.confirmed)
+  );
+  const smallestCover = smallestConfirmedCover ?? pickRandomSmallest(singleCoverCandidates);
   if (smallestCover) {
     console.log('[wallet-payment] Selected single funding UTXO', {
       txid: smallestCover.txid,

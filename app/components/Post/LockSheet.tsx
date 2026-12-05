@@ -167,6 +167,12 @@ export const LockSheet = ({
       return;
     }
 
+    if (!mintInFlight.current) {
+      setView('form');
+      setSuccessTxid(null);
+      setMintDurationMs(null);
+    }
+
     void ensureLlmArtifactPrefetch().catch((error) => {
       console.warn('[mint-prefetch] artifact failed', error);
     });

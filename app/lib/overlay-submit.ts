@@ -62,6 +62,40 @@ export async function submitBeefToOverlay(
     payload = { raw: text }
   }
 
+  let admittedCount: number | null = null
+  if (upstream.ok && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    const steak = payload as Record<string, unknown>
+    let matchedTopic = false
+    let totalAdmitted = 0
+    for (const topic of overlayTopics) {
+      const entry = steak[topic]
+      if (entry && typeof entry === 'object' && 'outputsToAdmit' in entry) {
+        matchedTopic = true
+        const list = (entry as { outputsToAdmit?: unknown }).outputsToAdmit
+        if (Array.isArray(list)) {
+          totalAdmitted += list.length
+        }
+      }
+    }
+    if (matchedTopic) {
+      admittedCount = totalAdmitted
+    }
+  }
+
+  if (upstream.ok && admittedCount === 0) {
+    return {
+      txid,
+      topics: overlayTopics,
+      overlay: {
+        error: 'Duplicate transaction: overlay admitted 0 new outputs (already spent or already indexed)',
+        steak: payload,
+      },
+      status: 409,
+      ok: false,
+      elapsedMs: Date.now() - startedAt,
+    }
+  }
+
   return {
     txid,
     topics: overlayTopics,

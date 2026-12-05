@@ -4,7 +4,7 @@ import { mintFundingOutputSatoshis } from '@/app/lib/mint-funding';
 const LOG_PREFIX = '[mint-prefetch]';
 const PENDING_MINT_FUNDING_UTXOS_KEY = 'pendingMintFundingOutpoints';
 const PENDING_MINT_CONTRACT_UTXOS_KEY = 'pendingMintContractOutpoints';
-const PENDING_MINT_FUNDING_TTL_MS = 2 * 60 * 1000;
+const PENDING_MINT_FUNDING_TTL_MS = 5 * 60 * 1000;
 const CLIENT_MINTER_CACHE_TTL_MS = 45_000;
 const CLIENT_PARENT_BEEF_CACHE_TTL_MS = 60_000;
 const CLIENT_FUNDING_CACHE_TTL_MS = 45_000;
@@ -413,6 +413,12 @@ export async function takePrefetchedOverlayMinter({
  * Re-warms the minter and funding prefetches for a likely follow-up lock. Called after a
  * successful mint, once the spent outpoints are reserved so they are excluded from selection.
  */
+export function clearLockMintPrefetch(): void {
+  overlayMinterEntries.clear();
+  overlayMinterBeefEntries.clear();
+  fundingEntries.clear();
+}
+
 export function reprimeLockMintPrefetch({
   originId,
   fundingAddress,

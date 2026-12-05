@@ -11,6 +11,7 @@ import {
 import { debugLog } from '@/app/lib/debug-log';
 import { LocalSigningProvider } from '@/app/lib/local-signing-provider';
 import {
+  clearLockMintPrefetch,
   ensureLlmArtifactPrefetch,
   getPrefetchedFundingState,
   reprimeLockMintPrefetch,
@@ -354,6 +355,7 @@ export async function handleConfirmLockAction(params: {
   user: { id: string } | null | undefined;
   setIsProcessing: (v: boolean) => void;
   setProgress: (v: number) => void;
+  _retryAttempt?: number;
 }): Promise<string | null> {
   const {
     satsToLock,
@@ -366,6 +368,7 @@ export async function handleConfirmLockAction(params: {
     user,
     setIsProcessing,
     setProgress,
+    _retryAttempt = 0,
   } = params;
 
 
@@ -1004,17 +1007,42 @@ export async function handleConfirmLockAction(params: {
             throw new Error(recoveryBody.error || data.error || 'Failed to persist like after overlay submit');
           }
         } else {
+          const overlayRecord = data.overlay as
+            | { message?: unknown; error?: unknown; description?: unknown }
+            | undefined;
           const broadcastError =
-            typeof (data.overlay as { message?: unknown } | undefined)?.message === 'string'
-              ? ((data.overlay as { message: string }).message)
-              : typeof (data.overlay as { error?: unknown } | undefined)?.error === 'string'
-                ? ((data.overlay as { error: string }).error)
-                : typeof data.error === 'string'
-                  ? data.error
-                  : undefined;
-          throw new Error(
-            broadcastError ?? `Overlay submit failed: ${res.status} ${res.statusText}`
-          );
+            typeof overlayRecord?.message === 'string'
+              ? overlayRecord.message
+              : typeof overlayRecord?.error === 'string'
+                ? overlayRecord.error
+                : typeof overlayRecord?.description === 'string'
+                  ? overlayRecord.description
+                  : typeof data.error === 'string'
+                    ? data.error
+                    : undefined;
+          const errorText =
+            broadcastError ?? `Overlay submit failed: ${res.status} ${res.statusText}`;
+          const isRetryableConflict =
+            res.status === 409 ||
+            /UTXO_SPENT|DOUBLE_SPEND|already spent|Duplicate transaction/i.test(errorText);
+          if (isRetryableConflict && _retryAttempt === 0) {
+            console.warn('[mint-beef] conflict/duplicate detected, retrying once with fresh UTXOs', {
+              mintId,
+              status: res.status,
+              errorText,
+              excludedFunding: reservedFundingOutpointKeys,
+              excludedContract: reservedContractOutpointKey,
+            });
+            // Keep both reservations so the retry excludes the conflicting funding & minter UTXOs.
+            keepFundingReservations = true;
+            keepContractReservation = true;
+            clearLockMintPrefetch();
+            return await handleConfirmLockAction({
+              ...params,
+              _retryAttempt: 1,
+            });
+          }
+          throw new Error(errorText);
         }
       }
 
