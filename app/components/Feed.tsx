@@ -297,12 +297,13 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
         .catch(() => {})
     }
 
-    // Mark all TOP tabs stale, but only refetch the currently active tab immediately.
+    // Refetch all visited TOP tabs (cached server-side by locksEpoch) so switching
+    // between `all`, `100`, `1k`, etc. shows fresh rankings immediately.
     for (const period of TOP_TIME_PERIODS) {
       void queryClient.invalidateQueries({
         queryKey: getPostsQueryKey('top', period),
         exact: true,
-        refetchType: 'active',
+        refetchType: 'all',
       })
     }
   }, [queryClient, currentBlockHeight])

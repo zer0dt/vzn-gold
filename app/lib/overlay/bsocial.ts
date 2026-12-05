@@ -223,9 +223,12 @@ export async function resolveUnconfirmedPostHeights(
   const now = Date.now()
   const toFetch: string[] = []
 
+  const freshMempoolCutoffMs = now - 2 * 60 * 1000
   for (const post of posts) {
     if (post.height > 0 || !post.txid) continue
     if (confirmedTxCache.has(post.txid)) continue
+    // Brand-new (<2 min) mempool posts don't need an external JungleBus probe on every windowed TOP fetch.
+    if (typeof post.timestamp === 'number' && post.timestamp > freshMempoolCutoffMs) continue
     const lastChecked = unconfirmedCheckedAt.get(post.txid)
     if (lastChecked && now - lastChecked < UNCONFIRMED_RECHECK_MS) continue
     toFetch.push(post.txid)

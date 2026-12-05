@@ -1113,10 +1113,11 @@ export async function handleConfirmLockAction(params: {
           void queryClient.invalidateQueries({ queryKey: ['lock-likes', post.txid] });
         });
 
-      // Refresh any active TOP feed and user vault-locks totals in the background.
+      // Refresh all visited TOP sub-tabs and user vault-locks totals in the background
+      // so switching from `all` to `100` (etc.) immediately reflects the new lock.
       void queryClient.invalidateQueries({
         queryKey: ['posts', 'top'],
-        refetchType: 'active',
+        refetchType: 'all',
       });
       void queryClient.invalidateQueries({
         queryKey: ['likes'],

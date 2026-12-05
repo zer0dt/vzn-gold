@@ -76,7 +76,7 @@ export const PostActions = React.memo(
 
     const hasHydratedSummary = typeof post.locked_sats === "number";
 
-    const { data: likes, isPending: likesPending } = useQuery({
+    const { data: likes, isPending: likesPending, isFetching: likesFetching } = useQuery({
       queryKey: lockLikesQueryKey(post.txid),
       queryFn: () => fetchLockLikes(post.txid, blockHeight),
       staleTime: 30_000,
@@ -103,19 +103,43 @@ export const PostActions = React.memo(
           : [],
       [hasResolvedBlockHeight, likes, blockHeight],
     );
-    const totalLockedSats = useMemo(() => {
-      if (hasDetailData) {
-        return activeLikes.reduce((sum, like) => sum + like.sats_amount, 0);
-      }
-      if (hasHydratedSummary) {
-        return post.locked_sats ?? 0;
-      }
-      return 0;
-    }, [hasDetailData, activeLikes, hasHydratedSummary, post.locked_sats]);
+    const detailTotalSats = useMemo(
+      () => activeLikes.reduce((sum, like) => sum + like.sats_amount, 0),
+      [activeLikes],
+    );
+    // Always trust the live hydrated feed summary on the card itself so a stale, disabled
+    // ['lock-likes', txid] cache entry (e.g. `[]` from before the post had locks) can never
+    // overwrite a fresh `post.locked_sats` back to 0.
+    const useDetailForTotals =
+      hasDetailData && (!hasHydratedSummary || (isPopoverOpen && !likesFetching));
 
-    const activeLocksCount = hasDetailData
+    const totalLockedSats = useDetailForTotals
+      ? detailTotalSats
+      : hasHydratedSummary
+        ? (post.locked_sats ?? 0)
+        : 0;
+
+    const activeLocksCount = useDetailForTotals
       ? activeLikes.length
       : (post.lock_count ?? (totalLockedSats > 0 ? 1 : 0));
+
+    useEffect(() => {
+      if (!isPopoverOpen || !hasHydratedSummary || !hasDetailData) return;
+      if (detailTotalSats !== (post.locked_sats ?? 0)) {
+        void queryClient.invalidateQueries({
+          queryKey: lockLikesQueryKey(post.txid),
+          exact: true,
+        });
+      }
+    }, [
+      isPopoverOpen,
+      hasHydratedSummary,
+      hasDetailData,
+      detailTotalSats,
+      post.locked_sats,
+      post.txid,
+      queryClient,
+    ]);
 
     useEffect(() => {
       if (!isReady) return;

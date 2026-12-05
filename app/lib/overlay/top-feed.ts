@@ -44,7 +44,9 @@ async function loadOverlayTopFeedUncached(params: {
   const active = (
     await loadOverlayLockLikes({
       tip: tip > 0 ? tip : undefined,
-      refresh: params.refresh,
+      // Always read fresh from local 1sat-stack (<1ms) when rebuilding a cache entry so
+      // a newly bumped locksEpoch can never read a stale 5s in-memory snapshot.
+      refresh: true,
     })
   ).filter((like) => like.unlock_height > tip)
 
