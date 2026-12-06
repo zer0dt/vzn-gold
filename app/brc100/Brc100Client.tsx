@@ -50,6 +50,7 @@ import {
   findUnbroadcastBasketOutputs,
   importMintByTxid,
   internalizeFundingOutputs,
+  internalizeLockOnlyByTxid,
   relinquishBasketOutputs,
   relinquishStaleFundingOutputs,
   type AppBasketOutputEntry,
@@ -80,6 +81,24 @@ type ReconcileScanResult = {
   wocTotalSats: number
   untrackedOnChain: UntrackedWocUtxo[]
   staleInBasket: WalletOutput[]
+}
+
+type MissingOverlayLock = {
+  txid: string
+  postTxid: string
+  satsAmount: number
+  unlockHeight: number
+  status: 'locked' | 'unlockable'
+}
+
+type OverlayLocksScanResult = {
+  scannedAt: number
+  overlayActiveCount: number
+  overlayActiveSats: number
+  overlayUnlockableCount: number
+  overlayUnlockableSats: number
+  basketTotalCount: number
+  missingLocks: MissingOverlayLock[]
 }
 
 type ParsedLockOutput = {
@@ -437,7 +456,7 @@ export default function Brc100Client() {
   })
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<ActiveTab>('unlockable')
+  const [activeTab, setActiveTab] = useState<ActiveTab>('funding')
   const [showAllLocked, setShowAllLocked] = useState(false)
   const [showAllFunding, setShowAllFunding] = useState(false)
   const [showAdvancedTools, setShowAdvancedTools] = useState(false)
@@ -464,6 +483,11 @@ export default function Brc100Client() {
   const [manualAbortRef, setManualAbortRef] = useState('')
   const [importTxid, setImportTxid] = useState('')
   const [isImporting, setIsImporting] = useState(false)
+  const [isScanningOverlayLocks, setIsScanningOverlayLocks] = useState(false)
+  const [overlayLocksScan, setOverlayLocksScan] =
+    useState<OverlayLocksScanResult | null>(null)
+  const [importLockBusyKey, setImportLockBusyKey] = useState<string | null>(null)
+  const [importLockProgress, setImportLockProgress] = useState<string | null>(null)
   const [isScanningGhosts, setIsScanningGhosts] = useState(false)
   const [ghostScanResult, setGhostScanResult] = useState<{
     ghosts: AppBasketOutputEntry[]
@@ -582,14 +606,7 @@ export default function Brc100Client() {
       }
     }, [baskets.locks, blockHeight])
 
-  // On first load, if nothing is unlockable yet but there are active locks, show Still Locked.
-  useEffect(() => {
-    if (hasAutoSelectedTabRef.current || !baskets.locks) return
-    hasAutoSelectedTabRef.current = true
-    if (unlockableLocks.length === 0 && stillLockedLocks.length > 0) {
-      setActiveTab('locked')
-    }
-  }, [baskets.locks, unlockableLocks.length, stillLockedLocks.length])
+  // Keep default tab on Basket / Funding unless the user clicks another tab.
 
   const copy = (text: string, label: string) => {
     void navigator.clipboard.writeText(text).then(() => {
@@ -1212,6 +1229,210 @@ export default function Brc100Client() {
     }
   }
 
+  const handleScanOverlayLocks = async () => {
+    if (blockHeight <= 0) {
+      toast({
+        variant: 'destructive',
+        description: 'Wait for current block height before scanning overlay locks.',
+        duration: 3000,
+      })
+      return
+    }
+    setIsScanningOverlayLocks(true)
+    try {
+      type VaultLockRow = {
+        txid: string
+        post_txid?: string
+        sats_amount: number
+        unlock_height: number
+      }
+      type VaultLocksApiResponse = {
+        likes?: VaultLockRow[]
+        totalSatsLocked?: number
+        error?: string
+      }
+
+      const [activeRes, unlockableRes, freshLocksBasket] = await Promise.all([
+        fetch(`/api/overlay/vault-locks?tab=active&block_height=${blockHeight}`, {
+          cache: 'no-store',
+        }),
+        fetch(
+          `/api/overlay/vault-locks?tab=unlockable&block_height=${blockHeight}`,
+          { cache: 'no-store' }
+        ),
+        listBrc100BasketOutputs(BRC100_LOCKS_BASKET),
+      ])
+
+      const activeBody = (await activeRes.json().catch(() => ({}))) as VaultLocksApiResponse
+      const unlockableBody = (await unlockableRes
+        .json()
+        .catch(() => ({}))) as VaultLocksApiResponse
+
+      if (!activeRes.ok) {
+        throw new Error(
+          activeBody.error || `Overlay active locks lookup failed (${activeRes.status})`
+        )
+      }
+      if (!unlockableRes.ok) {
+        throw new Error(
+          unlockableBody.error ||
+            `Overlay unlockable locks lookup failed (${unlockableRes.status})`
+        )
+      }
+
+      setBaskets((prev) => ({ ...prev, locks: freshLocksBasket }))
+
+      const trackedTxids = new Set<string>()
+      for (const output of freshLocksBasket.outputs) {
+        const parsed = parseOutpoint(output.outpoint)
+        if (parsed?.txid) trackedTxids.add(parsed.txid.toLowerCase())
+      }
+
+      const activeLikes = activeBody.likes ?? []
+      const unlockableLikes = unlockableBody.likes ?? []
+      const seenMissing = new Set<string>()
+      const missingLocks: MissingOverlayLock[] = []
+
+      for (const row of unlockableLikes) {
+        const txid = row.txid?.trim().toLowerCase()
+        if (!txid || trackedTxids.has(txid) || seenMissing.has(txid)) continue
+        seenMissing.add(txid)
+        missingLocks.push({
+          txid,
+          postTxid: row.post_txid?.trim() || txid,
+          satsAmount: Number(row.sats_amount) || 0,
+          unlockHeight: Number(row.unlock_height) || 0,
+          status: 'unlockable',
+        })
+      }
+
+      for (const row of activeLikes) {
+        const txid = row.txid?.trim().toLowerCase()
+        if (!txid || trackedTxids.has(txid) || seenMissing.has(txid)) continue
+        seenMissing.add(txid)
+        missingLocks.push({
+          txid,
+          postTxid: row.post_txid?.trim() || txid,
+          satsAmount: Number(row.sats_amount) || 0,
+          unlockHeight: Number(row.unlock_height) || 0,
+          status: 'locked',
+        })
+      }
+
+      const overlayActiveSats = activeLikes.reduce(
+        (sum, row) => sum + (Number(row.sats_amount) || 0),
+        0
+      )
+      const overlayUnlockableSats = unlockableLikes.reduce(
+        (sum, row) => sum + (Number(row.sats_amount) || 0),
+        0
+      )
+
+      setOverlayLocksScan({
+        scannedAt: Date.now(),
+        overlayActiveCount: activeLikes.length,
+        overlayActiveSats,
+        overlayUnlockableCount: unlockableLikes.length,
+        overlayUnlockableSats,
+        basketTotalCount: freshLocksBasket.outputs.length,
+        missingLocks,
+      })
+
+      toast({
+        description:
+          missingLocks.length > 0
+            ? `Found ${missingLocks.length} overlay ${missingLocks.length === 1 ? 'lock' : 'locks'} missing from vzn locks`
+            : 'All active and unlockable overlay locks are in your vzn locks basket',
+        duration: 3500,
+      })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      console.warn('[brc100] overlay lock scan failed:', err)
+      toast({
+        variant: 'destructive',
+        title: 'Overlay lock scan failed',
+        description: message,
+        duration: 4500,
+      })
+    } finally {
+      setIsScanningOverlayLocks(false)
+    }
+  }
+
+  const handleImportMissingLocks = async (
+    locksToImport: MissingOverlayLock[],
+    busyKey: string
+  ) => {
+    if (locksToImport.length === 0) return
+    setImportLockBusyKey(busyKey)
+    setImportLockProgress(
+      locksToImport.length > 1 ? `Importing 1/${locksToImport.length}…` : 'Importing…'
+    )
+    const importedTxids = new Set<string>()
+    const errors: string[] = []
+    try {
+      for (let i = 0; i < locksToImport.length; i += 1) {
+        const item = locksToImport[i]
+        if (locksToImport.length > 1) {
+          setImportLockProgress(`Importing ${i + 1}/${locksToImport.length}…`)
+        }
+        try {
+          await internalizeLockOnlyByTxid(item.txid, {
+            likedTxid: item.postTxid,
+          })
+          importedTxids.add(item.txid)
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err)
+          errors.push(`${item.txid.slice(0, 8)}…: ${message}`)
+          console.warn('[brc100] import missing lock failed:', item.txid, err)
+        }
+      }
+
+      if (importedTxids.size > 0) {
+        setOverlayLocksScan((prev) =>
+          prev
+            ? {
+                ...prev,
+                basketTotalCount: prev.basketTotalCount + importedTxids.size,
+                missingLocks: prev.missingLocks.filter(
+                  (lock) => !importedTxids.has(lock.txid)
+                ),
+              }
+            : prev
+        )
+        await Promise.all([
+          loadBaskets(),
+          fetchDetailedBalance(),
+          queryClient.invalidateQueries({ queryKey: ['likes'] }),
+        ])
+      }
+
+      if (importedTxids.size > 0 && errors.length === 0) {
+        toast({
+          title: `Imported ${importedTxids.size} ${importedTxids.size === 1 ? 'lock' : 'locks'}`,
+          description: 'Added to your vzn locks basket.',
+          duration: 3500,
+        })
+      } else if (importedTxids.size > 0 && errors.length > 0) {
+        toast({
+          title: `Imported ${importedTxids.size} of ${locksToImport.length} locks`,
+          description: `${errors.length} failed: ${errors[0]}`,
+          duration: 5500,
+        })
+      } else if (errors.length > 0) {
+        toast({
+          variant: 'destructive',
+          title: 'Lock import failed',
+          description: errors[0],
+          duration: 5500,
+        })
+      }
+    } finally {
+      setImportLockBusyKey(null)
+      setImportLockProgress(null)
+    }
+  }
+
   const handleScanGhostOutputs = async () => {
     setIsScanningGhosts(true)
     try {
@@ -1438,54 +1659,6 @@ export default function Brc100Client() {
           <div className="grid grid-cols-3 gap-2.5">
             <button
               type="button"
-              onClick={() => setActiveTab('unlockable')}
-              className={`rounded-2xl border px-3 py-2.5 text-left transition-all cursor-pointer ${activeTab === 'unlockable'
-                ? 'border-emerald-500/40 bg-emerald-500/[0.12] dark:border-emerald-400/40 dark:bg-emerald-400/[0.10]'
-                : 'border-emerald-500/20 bg-emerald-500/[0.05] hover:bg-emerald-500/[0.09] dark:border-emerald-400/20 dark:bg-emerald-400/[0.04]'
-                }`}
-            >
-              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-emerald-700/90 dark:text-emerald-300/90">
-                Unlockable
-              </p>
-              <p
-                className="mt-1 font-mono text-sm sm:text-base font-semibold tabular-nums text-emerald-800 dark:text-emerald-300"
-                title={`${unlockableSats.toLocaleString()} sats`}
-              >
-                {isLoading && !baskets.locks
-                  ? '…'
-                  : formatSatsAbbreviated(unlockableSats)}
-              </p>
-              <p className="font-mono text-[10px] text-muted-foreground tabular-nums">
-                {unlockableLocks.length} UTXO{unlockableLocks.length === 1 ? '' : 's'}
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('locked')}
-              className={`rounded-2xl border px-3 py-2.5 text-left transition-all cursor-pointer ${activeTab === 'locked'
-                ? 'border-amber-400/50 bg-gradient-to-b from-amber-400/[0.16] to-amber-400/[0.05]'
-                : 'border-amber-400/25 bg-gradient-to-b from-amber-400/[0.08] to-amber-400/[0.02] hover:from-amber-400/[0.12]'
-                }`}
-            >
-              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-amber-800/85 dark:text-amber-300/90">
-                Still locked
-              </p>
-              <p
-                className="mt-1 font-mono text-sm sm:text-base font-semibold tabular-nums text-amber-800 dark:text-amber-300"
-                title={`${stillLockedSats.toLocaleString()} sats`}
-              >
-                {isLoading && !baskets.locks
-                  ? '…'
-                  : formatSatsAbbreviated(stillLockedSats)}
-              </p>
-              <p className="font-mono text-[10px] text-muted-foreground tabular-nums">
-                {stillLockedLocks.length} lock{stillLockedLocks.length === 1 ? '' : 's'}
-              </p>
-            </button>
-
-            <button
-              type="button"
               onClick={() => setActiveTab('funding')}
               className={`rounded-2xl border px-3 py-2.5 text-left transition-all cursor-pointer ${activeTab === 'funding'
                 ? 'border-foreground/20 bg-white/70 dark:border-white/20 dark:bg-white/[0.09]'
@@ -1516,6 +1689,54 @@ export default function Brc100Client() {
                 )}
               </p>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('locked')}
+              className={`rounded-2xl border px-3 py-2.5 text-left transition-all cursor-pointer ${activeTab === 'locked'
+                ? 'border-amber-400/50 bg-gradient-to-b from-amber-400/[0.16] to-amber-400/[0.05]'
+                : 'border-amber-400/25 bg-gradient-to-b from-amber-400/[0.08] to-amber-400/[0.02] hover:from-amber-400/[0.12]'
+                }`}
+            >
+              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-amber-800/85 dark:text-amber-300/90">
+                Still locked
+              </p>
+              <p
+                className="mt-1 font-mono text-sm sm:text-base font-semibold tabular-nums text-amber-800 dark:text-amber-300"
+                title={`${stillLockedSats.toLocaleString()} sats`}
+              >
+                {isLoading && !baskets.locks
+                  ? '…'
+                  : formatSatsAbbreviated(stillLockedSats)}
+              </p>
+              <p className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                {stillLockedLocks.length} lock{stillLockedLocks.length === 1 ? '' : 's'}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('unlockable')}
+              className={`rounded-2xl border px-3 py-2.5 text-left transition-all cursor-pointer ${activeTab === 'unlockable'
+                ? 'border-emerald-500/40 bg-emerald-500/[0.12] dark:border-emerald-400/40 dark:bg-emerald-400/[0.10]'
+                : 'border-emerald-500/20 bg-emerald-500/[0.05] hover:bg-emerald-500/[0.09] dark:border-emerald-400/20 dark:bg-emerald-400/[0.04]'
+                }`}
+            >
+              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-emerald-700/90 dark:text-emerald-300/90">
+                Unlockable
+              </p>
+              <p
+                className="mt-1 font-mono text-sm sm:text-base font-semibold tabular-nums text-emerald-800 dark:text-emerald-300"
+                title={`${unlockableSats.toLocaleString()} sats`}
+              >
+                {isLoading && !baskets.locks
+                  ? '…'
+                  : formatSatsAbbreviated(unlockableSats)}
+              </p>
+              <p className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                {unlockableLocks.length} UTXO{unlockableLocks.length === 1 ? '' : 's'}
+              </p>
+            </button>
           </div>
         </div>
       </LiquidGlassCard>
@@ -1538,7 +1759,7 @@ export default function Brc100Client() {
               aria-hidden="true"
               className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
               style={{
-                transform: `translateX(${activeTab === 'unlockable'
+                transform: `translateX(${activeTab === 'funding'
                   ? '0%'
                   : activeTab === 'locked'
                     ? '100%'
@@ -1550,15 +1771,15 @@ export default function Brc100Client() {
             </div>
             <button
               type="button"
-              onClick={() => setActiveTab('unlockable')}
-              className={`relative z-10 rounded-full px-3 py-2 text-xs font-sans font-semibold transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${activeTab === 'unlockable'
+              onClick={() => setActiveTab('funding')}
+              className={`relative z-10 rounded-full px-3 py-2 text-xs font-sans font-semibold transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${activeTab === 'funding'
                 ? 'text-amber-800 dark:text-amber-300'
                 : 'text-muted-foreground hover:text-foreground'
                 }`}
             >
-              Unlockable
+              Funding
               <span className="ml-1 font-mono text-[10px] opacity-80">
-                ({unlockableLocks.length})
+                ({mintReadyFundingOutputs.length})
               </span>
             </button>
             <button
@@ -1576,15 +1797,15 @@ export default function Brc100Client() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('funding')}
-              className={`relative z-10 rounded-full px-3 py-2 text-xs font-sans font-semibold transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${activeTab === 'funding'
+              onClick={() => setActiveTab('unlockable')}
+              className={`relative z-10 rounded-full px-3 py-2 text-xs font-sans font-semibold transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${activeTab === 'unlockable'
                 ? 'text-amber-800 dark:text-amber-300'
                 : 'text-muted-foreground hover:text-foreground'
                 }`}
             >
-              Funding
+              Unlockable
               <span className="ml-1 font-mono text-[10px] opacity-80">
-                ({mintReadyFundingOutputs.length})
+                ({unlockableLocks.length})
               </span>
             </button>
           </div>
@@ -2328,6 +2549,195 @@ export default function Brc100Client() {
                       ) : null}
                     </div>
                   )
+                ) : null}
+              </div>
+            </LiquidGlassCard>
+
+            {/* Reconcile Overlay Locks Card */}
+            <LiquidGlassCard interactive={false} className="w-full rounded-3xl p-5 sm:p-6">
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-nordwand text-base font-bold tracking-tight">
+                        Reconcile overlay locks
+                      </p>
+                      {overlayLocksScan && overlayLocksScan.missingLocks.length > 0 ? (
+                        <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-amber-800 dark:text-amber-300">
+                          {overlayLocksScan.missingLocks.length} missing
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      Compare active &amp; unlockable locks indexed on the overlay against
+                      your <span className="font-mono">vzn locks</span> basket and import
+                      any missing lock outputs.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={
+                      isScanningOverlayLocks ||
+                      Boolean(importLockBusyKey) ||
+                      blockHeight <= 0
+                    }
+                    onClick={() => void handleScanOverlayLocks()}
+                    className="vzn-liquid-glass-btn h-9 rounded-full px-4 text-xs font-sans font-semibold text-foreground hover:text-foreground shrink-0"
+                  >
+                    {isScanningOverlayLocks ? (
+                      <>
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                        Scanning…
+                      </>
+                    ) : (
+                      <>
+                        <Search className="mr-1.5 h-3.5 w-3.5" />
+                        {overlayLocksScan ? 'Rescan overlay' : 'Scan overlay locks'}
+                      </>
+                    )}
+                  </Button>
+                </div>
+
+                {overlayLocksScan ? (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-muted-foreground tabular-nums">
+                      <span>
+                        Overlay active: {formatSatsAbbreviated(overlayLocksScan.overlayActiveSats)}{' '}
+                        ({overlayLocksScan.overlayActiveCount})
+                      </span>
+                      <span>·</span>
+                      <span>
+                        Overlay unlockable:{' '}
+                        {formatSatsAbbreviated(overlayLocksScan.overlayUnlockableSats)} (
+                        {overlayLocksScan.overlayUnlockableCount})
+                      </span>
+                      <span>·</span>
+                      <span>Basket locks: {overlayLocksScan.basketTotalCount}</span>
+                    </div>
+
+                    {overlayLocksScan.missingLocks.length === 0 ? (
+                      <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.07] px-4 py-3 text-xs text-emerald-800 dark:border-emerald-400/25 dark:bg-emerald-400/[0.06] dark:text-emerald-300">
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        <span>
+                          In sync — all active and unlockable overlay locks are tracked in
+                          your <span className="font-mono">vzn locks</span> basket.
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5 rounded-2xl border border-amber-400/35 bg-gradient-to-b from-amber-400/[0.10] to-amber-400/[0.02] p-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-semibold text-foreground">
+                            {overlayLocksScan.missingLocks.length} missing{' '}
+                            {overlayLocksScan.missingLocks.length === 1 ? 'lock' : 'locks'}
+                          </p>
+                          <p className="font-mono text-xs font-semibold tabular-nums text-amber-800 dark:text-amber-300">
+                            {overlayLocksScan.missingLocks
+                              .reduce((sum, item) => sum + item.satsAmount, 0)
+                              .toLocaleString()}{' '}
+                            sats
+                          </p>
+                        </div>
+
+                        <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                          {overlayLocksScan.missingLocks.map((lock) => {
+                            const rowKey = `lock:${lock.txid}`
+                            const isRowBusy =
+                              importLockBusyKey === rowKey ||
+                              importLockBusyKey === '__import_all_locks__'
+                            return (
+                              <div
+                                key={lock.txid}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-foreground/[0.07] bg-white/45 px-3 py-2 text-xs dark:border-white/[0.08] dark:bg-white/[0.04]"
+                              >
+                                <div className="min-w-0 space-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <a
+                                      href={wocTxUrl(lock.txid)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="font-mono text-muted-foreground hover:text-amber-600 dark:hover:text-amber-300 transition-colors"
+                                    >
+                                      {formatShortTxid(lock.txid, {
+                                        headChars: 8,
+                                        tailChars: 8,
+                                      })}
+                                    </a>
+                                    <button
+                                      type="button"
+                                      onClick={() => copy(lock.txid, 'Txid')}
+                                      className="text-muted-foreground/70 hover:text-foreground transition-colors cursor-pointer"
+                                      title="Copy txid"
+                                    >
+                                      <Copy className="h-3 w-3" />
+                                    </button>
+                                    <span
+                                      className={`rounded-full border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em] ${
+                                        lock.status === 'unlockable'
+                                          ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                          : 'border-amber-400/35 bg-amber-400/10 text-amber-800 dark:text-amber-300'
+                                      }`}
+                                    >
+                                      {lock.status === 'unlockable'
+                                        ? 'Unlockable'
+                                        : `Locked · #${lock.unlockHeight.toLocaleString()}`}
+                                    </span>
+                                  </div>
+                                  <p className="font-mono text-[11px] font-semibold tabular-nums text-foreground">
+                                    {lock.satsAmount.toLocaleString()} sats
+                                  </p>
+                                </div>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={Boolean(importLockBusyKey) || isScanningOverlayLocks}
+                                  onClick={() =>
+                                    void handleImportMissingLocks([lock], rowKey)
+                                  }
+                                  className="vzn-liquid-glass-btn h-7 rounded-full px-3 text-[11px] font-sans font-semibold text-foreground hover:text-foreground shrink-0"
+                                >
+                                  {isRowBusy ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    'Import'
+                                  )}
+                                </Button>
+                              </div>
+                            )
+                          })}
+                        </div>
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={
+                            Boolean(importLockBusyKey) || isScanningOverlayLocks
+                          }
+                          onClick={() =>
+                            void handleImportMissingLocks(
+                              overlayLocksScan.missingLocks,
+                              '__import_all_locks__'
+                            )
+                          }
+                          className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active w-full rounded-full py-2.5 font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
+                        >
+                          {importLockBusyKey === '__import_all_locks__' ? (
+                            <>
+                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                              {importLockProgress || 'Importing…'}
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="mr-2 h-4 w-4" />
+                              Import all missing locks ({overlayLocksScan.missingLocks.length})
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
                 ) : null}
               </div>
             </LiquidGlassCard>

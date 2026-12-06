@@ -2,7 +2,7 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import React from "react";
 import { Button } from "@/app/components/ui/button";
-import { bananaBlocksTxUrl, wocAddressUrl, wocTxUrl } from "@/app/lib/explorer";
+import { bananaBlocksTxUrl, wocAddressUrl } from "@/app/lib/explorer";
 import {
   formatProfileDisplayName,
   isBapIdLikeUsername,
@@ -87,7 +87,7 @@ export const PostHeader = React.memo(({ post, currentBlockHeight }: PostHeaderPr
 
   const handleTimestampClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    window.open(wocTxUrl(post.txid), "_blank", "noopener,noreferrer");
+    window.open(bananaBlocksTxUrl(post.txid), "_blank", "noopener,noreferrer");
   };
 
   const handleXBadgeClick = (e: React.MouseEvent) => {

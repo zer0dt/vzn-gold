@@ -1,7 +1,5 @@
 import { bsv, PubKeyHash, toByteString, TestWallet, type MethodCallOptions } from 'scrypt-ts';
-import { LockLikeMintBSV21Parallel } from '@/src/contracts/LockLikeMintBSV21Parallel';
-import { LockLikeMintBRC162Parallel } from '@/src/contracts/LockLikeMintBRC162Parallel';
-import { isBrc162Script } from '@/app/lib/brc162';
+import { LockLikeMint1ColorParallel } from '@/src/contracts/LockLikeMint1ColorParallel';
 import type { Post as PostType } from '@/types';
 import {
   patchLockSummariesAcrossPostCaches,
@@ -273,6 +271,7 @@ function internalizeMintAfterBroadcast(params: {
   fundingAddress: string;
   unlockHeight: number;
   postTxid: string;
+  tokenId?: string;
   spentFundingOutpoints: string[];
   rewardPkhHex: string;
   mintId: string;
@@ -300,6 +299,7 @@ function internalizeMintAfterBroadcast(params: {
         lockAmount: params.contractSats,
         unlockHeight: params.unlockHeight,
         likedTxid: params.postTxid,
+        tokenId: params.tokenId,
         spentFundingOutpoints: params.spentFundingOutpoints,
         rewardPkhHex: params.rewardPkhHex,
       });
@@ -654,19 +654,14 @@ export async function handleConfirmLockAction(params: {
     const parsedFromTx = new bsv.Transaction(selectedMinter.rawtx);
 
 
-    // BRC-162 minters carry the binary token prefix; JSON-inscription minters are the legacy origin.
-    const MintContract = isBrc162Script(selectedMinter.script)
-      ? LockLikeMintBRC162Parallel
-      : LockLikeMintBSV21Parallel;
-    const latestContract =
-      MintContract === LockLikeMintBRC162Parallel
-        ? LockLikeMintBRC162Parallel.fromMinterUtxo(fromUTXO)
-        : LockLikeMintBSV21Parallel.fromUTXO(fromUTXO);
+    const latestContract = LockLikeMint1ColorParallel.fromMinterUtxo(fromUTXO);
     const likedTxid = toByteString(post.txid, true);
     const appName = toByteString(process.env.NEXT_PUBLIC_APP_NAME || 'bitcoin', true);
     const contractSats = Number(latestContract.sats);
     const contractBlocks = Number(latestContract.blocks);
-    const contractServiceFeeSats = parseFeeOutputSatoshis(latestContract.feeOutput);
+    const contractPlatformFeeSats = parseFeeOutputSatoshis(latestContract.platformFeeOutput);
+    const contractCreatorFeeSats = Number(latestContract.creatorFeeSats);
+    const contractServiceFeeSats = contractPlatformFeeSats + contractCreatorFeeSats;
 
     if (satsToLock !== contractSats || blocksToLock !== contractBlocks) {
       console.warn('Lock config mismatch; using contract values', {
@@ -696,15 +691,36 @@ export async function handleConfirmLockAction(params: {
     const lockPkh = PubKeyHash(toByteString(payPkhHex));
     const rewardPkh = PubKeyHash(toByteString(ownerPkhHex));
 
-    const { tx: builtTx } = await (MintContract as any).buildTxForMint(
+    // For LockLikeMint1ColorParallel, resolve creatorPkh from the post author's address.
+    const resolveCreatorPkhHex = (): string => {
+      const candidates = [
+        post.profiles?.payment_address,
+        post.profiles?.owner_address,
+        post.author_address,
+        post.wallet_address,
+      ];
+      for (const candidate of candidates) {
+        if (typeof candidate !== 'string' || !candidate.trim()) continue;
+        try {
+          return pkhHexFromAddress(candidate.trim());
+        } catch {
+          // try next candidate
+        }
+      }
+      return payPkhHex;
+    };
+    const creatorPkh = PubKeyHash(toByteString(resolveCreatorPkhHex()));
+
+    const { tx: builtTx } = await LockLikeMint1ColorParallel.buildTxForMint(
       latestContract,
       {
         lockTime: latestBlockHeight,
         sequence: 0xfffffffe,
         changeAddress: fundingAddress,
-      } as MethodCallOptions<any>,
+      } as MethodCallOptions<LockLikeMint1ColorParallel>,
       lockPkh,
       rewardPkh,
+      creatorPkh,
       lockAmount,
       likedTxid,
       appName
@@ -844,7 +860,7 @@ export async function handleConfirmLockAction(params: {
     const unlockingScript = await latestContract.getUnlockingScript(async (self: any) => {
       (self as any).to = { tx: builtTx, inputIndex: 0 };
       (self as any).from = { tx: parsedFromTx, outputIndex: fromUTXO.outputIndex };
-      (self as any).mint(lockPkh, rewardPkh, lockAmount, likedTxid, appName);
+      (self as any).mint(lockPkh, rewardPkh, creatorPkh, lockAmount, likedTxid, appName);
     });
     const tUnlock1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     console.log('[mint-beef] unlock script', {
@@ -1162,6 +1178,7 @@ export async function handleConfirmLockAction(params: {
         fundingAddress,
         unlockHeight: latestBlockHeight + contractBlocks,
         postTxid: post.txid,
+        tokenId: originId,
         spentFundingOutpoints,
         rewardPkhHex: ownerPkhHex,
         mintId,

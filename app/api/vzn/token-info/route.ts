@@ -6,13 +6,11 @@ import {
   getRawTransactionHexForTxid,
   prefetchOverlayBsv21ParentBeefBase64,
 } from '@/app/lib/beef-cache'
-import { decodeBrc162, isBrc162Script } from '@/app/lib/brc162'
+import { decodeBrc162 } from '@/app/lib/brc162'
 import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 import { parseFeeOutputSatoshis } from '@/app/lib/mint-funding'
-import brc162Artifact from '@/artifacts/LockLikeMintBRC162Parallel.json'
-import bsv21Artifact from '@/artifacts/LockLikeMintBSV21Parallel.json'
-import { LockLikeMintBRC162Parallel } from '@/src/contracts/LockLikeMintBRC162Parallel'
-import { LockLikeMintBSV21Parallel } from '@/src/contracts/LockLikeMintBSV21Parallel'
+import oneColorArtifact from '@/artifacts/LockLikeMint1ColorParallel.json'
+import { LockLikeMint1ColorParallel } from '@/src/contracts/LockLikeMint1ColorParallel'
 import type { TokenMeta } from '@/types'
 
 const IMMUTABLE_TOKEN_INFO_REVALIDATE_SECONDS = 60 * 60 * 24 * 365
@@ -26,6 +24,8 @@ type ContractConfig = {
   sats: number
   blocks: number
   serviceFeeSats?: number
+  platformFeeSats?: number
+  creatorFeeSats?: number
   lim?: string
   lastHeight?: string
 }
@@ -99,15 +99,13 @@ async function fetchLatestContractTipCandidates(
   }
 }
 
-let brc162ArtifactLoaded = false
-let bsv21ArtifactLoaded = false
+let oneColorArtifactLoaded = false
 
 type MinterContractState = {
   config: ContractConfig
   remainingAmt: string
   totalRaw?: string
   sym?: string
-  isBrc162: boolean
 }
 
 async function loadTransactionForOverlayTip(
@@ -158,76 +156,60 @@ async function readMinterContractState(
     satoshis: Number(output.satoshis ?? 0),
   }
 
-  if (isBrc162Script(script)) {
-    if (!brc162ArtifactLoaded) {
-      LockLikeMintBRC162Parallel.loadArtifact(brc162Artifact as never)
-      brc162ArtifactLoaded = true
-    }
-    const minter = LockLikeMintBRC162Parallel.fromMinterUtxo(utxo)
+  if (!oneColorArtifactLoaded) {
+    LockLikeMint1ColorParallel.loadArtifact(oneColorArtifact as never)
+    oneColorArtifactLoaded = true
+  }
 
-    let totalRaw: string | undefined
-    let sym: string | undefined
+  const minter = LockLikeMint1ColorParallel.fromMinterUtxo(utxo)
+  const platformFeeSats = parseFeeOutputSatoshis(minter.platformFeeOutput)
+  const creatorFeeSats = Number(minter.creatorFeeSats)
+
+  let totalRaw: string | undefined
+  let sym: string | undefined
+  try {
+    const stackUrl = getOneSatStackUrl()
+    const deployRes = await fetch(
+      `${stackUrl}/1sat/bsv21/${encodeURIComponent(originId)}/outputs/${encodeURIComponent(originId)}`,
+      {
+        headers: overlayUpstreamHeaders(stackUrl, { Accept: 'application/json' }),
+        cache: 'no-store',
+      }
+    )
+    if (deployRes.ok) {
+      const deployRow = (await deployRes.json()) as {
+        data?: { bsv21?: { amt?: string; sym?: string } }
+      }
+      totalRaw = deployRow?.data?.bsv21?.amt
+      sym = deployRow?.data?.bsv21?.sym
+    }
+  } catch {
+    // fall through to raw tx decode
+  }
+  if (!totalRaw) {
     try {
-      const stackUrl = getOneSatStackUrl()
-      const deployRes = await fetch(
-        `${stackUrl}/1sat/bsv21/${encodeURIComponent(originId)}/outputs/${encodeURIComponent(originId)}`,
-        {
-          headers: overlayUpstreamHeaders(stackUrl, { Accept: 'application/json' }),
-          cache: 'no-store',
-        }
-      )
-      if (deployRes.ok) {
-        const deployRow = (await deployRes.json()) as {
-          data?: { bsv21?: { amt?: string; sym?: string } }
-        }
-        totalRaw = deployRow?.data?.bsv21?.amt
-        sym = deployRow?.data?.bsv21?.sym
-      }
+      const deployTx = Transaction.fromHex(await getRawTransactionHexForTxid(originTxid))
+      const decodedDeploy = decodeBrc162(deployTx.outputs[0]?.lockingScript.toHex() ?? '')
+      totalRaw = decodedDeploy?.amt
+      sym = sym || decodedDeploy?.sym
     } catch {
-      // fall through to raw tx decode
-    }
-    if (!totalRaw) {
-      try {
-        const deployTx = Transaction.fromHex(await getRawTransactionHexForTxid(originTxid))
-        const decodedDeploy = decodeBrc162(deployTx.outputs[0]?.lockingScript.toHex() ?? '')
-        totalRaw = decodedDeploy?.amt
-        sym = sym || decodedDeploy?.sym
-      } catch {
-        totalRaw = undefined
-      }
-    }
-
-    return {
-      config: {
-        sats: Number(minter.sats),
-        blocks: Number(minter.blocks),
-        serviceFeeSats: parseFeeOutputSatoshis(minter.feeOutput),
-        lim: minter.lim.toString(),
-        lastHeight: minter.lastHeight.toString(),
-      },
-      remainingAmt: minter.supply.toString(),
-      totalRaw,
-      sym,
-      isBrc162: true,
+      totalRaw = undefined
     }
   }
-
-  if (!bsv21ArtifactLoaded) {
-    LockLikeMintBSV21Parallel.loadArtifact(bsv21Artifact as never)
-    bsv21ArtifactLoaded = true
-  }
-  const minter = LockLikeMintBSV21Parallel.fromUTXO(utxo)
 
   return {
     config: {
       sats: Number(minter.sats),
       blocks: Number(minter.blocks),
-      serviceFeeSats: parseFeeOutputSatoshis(minter.feeOutput),
+      serviceFeeSats: platformFeeSats + creatorFeeSats,
+      platformFeeSats,
+      creatorFeeSats,
       lim: minter.lim.toString(),
       lastHeight: minter.lastHeight.toString(),
     },
     remainingAmt: minter.supply.toString(),
-    isBrc162: false,
+    totalRaw,
+    sym,
   }
 }
 
@@ -300,8 +282,7 @@ export async function GET() {
         remainingAmt = minterState.remainingAmt
         brc162Total = minterState.totalRaw
         if (minterState.sym && !tokenInfo?.sym) remainingSym = minterState.sym
-      }
-      if (!minterState?.isBrc162) {
+      } else {
         const bsv21Data = await fetchBsv21Data(originId, resolvedTip.txid)
         if (bsv21Data) {
           remainingAmt = bsv21Data.amt
@@ -336,6 +317,8 @@ export async function GET() {
       sats: contractConfig?.sats,
       blocks: contractConfig?.blocks,
       serviceFeeSats: contractConfig?.serviceFeeSats,
+      platformFeeSats: contractConfig?.platformFeeSats,
+      creatorFeeSats: contractConfig?.creatorFeeSats,
       lim: contractConfig?.lim,
       contractStart: contractConfig?.lastHeight,
     })

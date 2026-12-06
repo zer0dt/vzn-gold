@@ -27,6 +27,8 @@ export type InternalizeMintParams = {
   likedTxid: string
   /** Funding outpoints spent in this mint (`txid.vout` or `txid:vout`). */
   spentFundingOutpoints: string[]
+  /** Token origin ID minted by this lock-like (`<txid>_<vout>`). */
+  tokenId?: string
   /**
    * PKH the reward transfer pays. That output is the minted VZN; it has to
    * land in basket `bsv21` or HandCash Collectables never lists it.
@@ -62,7 +64,9 @@ function lockCustomInstructions(params: {
   lockAmount: number
   unlockHeight: number
   likedTxid: string
+  tokenId?: string
 }): string {
+  const tokenId = params.tokenId?.trim()
   return JSON.stringify({
     protocolID: BRC100_FUNDING_PROTOCOL_ID,
     keyID: BRC100_FUNDING_KEY_ID,
@@ -71,6 +75,7 @@ function lockCustomInstructions(params: {
     lockAmount: params.lockAmount,
     unlockHeight: params.unlockHeight,
     likedTxid: params.likedTxid,
+    ...(tokenId ? { tokenId } : {}),
   })
 }
 
@@ -256,6 +261,8 @@ export async function internalizeBrc100MintResults(
     errors.push('Could not locate the minted VZN reward output')
   }
 
+  const resolvedTokenId = params.tokenId?.trim() || reward?.tokenId
+
   if (
     params.lockOutputIndex < 0 ||
     params.lockOutputIndex >= outputCount
@@ -271,8 +278,13 @@ export async function internalizeBrc100MintResults(
           lockAmount: params.lockAmount,
           unlockHeight: params.unlockHeight,
           likedTxid: params.likedTxid,
+          tokenId: resolvedTokenId,
         }),
-        tags: ['lock', `height:${params.unlockHeight}`],
+        tags: [
+          'lock',
+          `height:${params.unlockHeight}`,
+          ...(resolvedTokenId ? [`token:${resolvedTokenId}`] : []),
+        ],
       },
     })
   }
@@ -619,6 +631,85 @@ export type ImportMintByTxidResult = InternalizeMintResult & {
   changeOutputIndex?: number
   lockAmount: number
   unlockHeight: number
+}
+
+export type InternalizeLockOnlyResult = {
+  txid: string
+  lockOutputIndex: number
+  lockAmount: number
+  unlockHeight: number
+}
+
+/**
+ * Retroactively basket-insert ONLY the lock output of a broadcast LockLikeMint
+ * into `vzn locks` without touching change (`vzn mint funding`) or token
+ * (`bsv21`) outputs that may already be tracked or spent.
+ */
+export async function internalizeLockOnlyByTxid(
+  txidInput: string,
+  options?: { likedTxid?: string }
+): Promise<InternalizeLockOnlyResult> {
+  const txid = normalizeTxid(txidInput)
+  const funding = await getBrc100FundingIdentity()
+  const fundingScriptHex = new P2PKH().lock(funding.address).toHex()
+
+  const rawtx = await fetchRawTxHex(txid)
+  const sdkTx = Transaction.fromHex(rawtx)
+  if (sdkTx.id('hex') !== txid) {
+    throw new Error('Fetched transaction id does not match the requested txid')
+  }
+
+  const { lockOutputIndex, lockAmount } = findMintOutputIndexesFromSdkTx(
+    sdkTx,
+    fundingScriptHex
+  )
+
+  const lockScriptHex = sdkTx.outputs[lockOutputIndex].lockingScript.toHex()
+  const unlockHeight = extractUnlockHeightFromLockScript(
+    lockScriptHex,
+    funding.pkhHex
+  )
+  if (typeof unlockHeight !== 'number' || unlockHeight <= 0) {
+    throw new Error(
+      'Lock output does not match this wallet’s funding key (may belong to a different wallet)'
+    )
+  }
+
+  const wallet = getBrc100WalletClient()
+  await wallet.connectToSubstrate()
+  await wallet.waitForAuthentication({})
+
+  const likedTxid = (options?.likedTxid?.trim() || txid).slice(0, 64)
+  const atomicBeef = await buildVerifiedAtomicBeef(rawtx, txid)
+
+  await wallet.internalizeAction({
+    description: 'Reconcile missing VZN lock',
+    tx: atomicBeef,
+    labels: ['vzn', 'locklikemint', 'reconcile', likedTxid],
+    outputs: [
+      {
+        outputIndex: lockOutputIndex,
+        protocol: 'basket insertion',
+        insertionRemittance: {
+          basket: BRC100_LOCKS_BASKET,
+          customInstructions: lockCustomInstructions({
+            lockAmount,
+            unlockHeight,
+            likedTxid,
+          }),
+          tags: ['lock', `height:${unlockHeight}`],
+        },
+      },
+    ],
+    seekPermission: true,
+  })
+
+  return {
+    txid,
+    lockOutputIndex,
+    lockAmount,
+    unlockHeight,
+  }
 }
 
 /**

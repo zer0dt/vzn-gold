@@ -5,8 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useWallet } from '@/app/hooks/use-wallet';
 import { useAuth } from '@/app/contexts/AuthContext';
 
-import { Button } from '@/app/components/ui/button';
-import { Loader2, Lock, ArrowLeft } from 'lucide-react';
+import { Loader2, ArrowLeft } from 'lucide-react';
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { useToast } from '@/app/hooks/use-toast';
@@ -38,6 +37,10 @@ const ConnectBrc100View = dynamic(
 const BasketTokensTab = dynamic(
   () => import('./tabs/BasketTokensTab'),
   { loading: () => <div className="py-6" /> }
+);
+const BasketCreatorRewardsTab = dynamic(
+  () => import('./tabs/BasketCreatorRewardsTab'),
+  { loading: () => <div className="h-[92px] sm:h-[100px] rounded-3xl" /> }
 );
 const BasketDetailsTab = dynamic(
   () => import('./tabs/BasketDetailsTab'),
@@ -110,6 +113,8 @@ export default function BasketClient() {
     contractSats,
     contractBlocks,
     contractServiceFeeSats,
+    contractPlatformFeeSats,
+    contractCreatorFeeSats,
     contractLim,
     tokenSymbol,
     isLoading: isContractConfigLoading,
@@ -526,21 +531,12 @@ export default function BasketClient() {
         {/* Only show tabs when there's a local wallet initialized AND no wallet mismatch */}
         {isWalletInitialized && !localWalletActiveButMismatched && (
           <div className="w-full max-w-2xl lg:mt-8 mt-8 mx-auto px-4 pb-24 lg:pb-8">
-            {/* Header with Back Button and Vault Button */}
+            {/* Header with Back Button */}
             <div className="flex items-center justify-between gap-3 mb-6">
               <BackButton>
                 <ArrowLeft className="h-5 w-5" />
               </BackButton>
               <h1 className="sr-only">Basket</h1>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => router.push('/vault')}
-                className="vzn-liquid-glass-btn flex items-center gap-2 rounded-full font-sans font-semibold focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground hover:text-foreground"
-              >
-                <Lock className="h-4 w-4" />
-                <span className="font-sans">Vault</span>
-              </Button>
             </div>
 
             <div className="w-full space-y-4">
@@ -559,6 +555,13 @@ export default function BasketClient() {
                 setIsSendDialogOpen={setIsSendDialogOpen}
                 setIsPrepareMintDialogOpen={setIsPrepareMintDialogOpen}
                 setIsSweepDialogOpen={setIsSweepDialogOpen}
+              />
+
+              <BasketCreatorRewardsTab
+                calculateUSDValue={calculateUSDValue}
+                onSwept={() => {
+                  void fetchDetailedBalance();
+                }}
               />
 
               <BasketTokensTab
@@ -802,18 +805,37 @@ export default function BasketClient() {
                       </div>
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="text-muted-foreground">
-                          Contract service fee
-                          {contractServiceFeeSats !== null &&
+                          Platform fee
+                          {contractPlatformFeeSats !== null &&
                             contractSats !== null &&
                             contractSats > 0 ? (
                             <span className="ml-1 text-[11px] text-muted-foreground/80">
-                              ({Number(((contractServiceFeeSats / contractSats) * 100).toFixed(2))}%)
+                              ({Number(((contractPlatformFeeSats / contractSats) * 100).toFixed(2))}%)
                             </span>
                           ) : null}
                         </span>
                         <span className="font-mono tabular-nums text-foreground">
-                          {contractServiceFeeSats !== null
-                            ? `${contractServiceFeeSats.toLocaleString()} sats`
+                          {contractPlatformFeeSats !== null
+                            ? `${contractPlatformFeeSats.toLocaleString()} sats`
+                            : isContractConfigLoading
+                              ? '…'
+                              : '—'}
+                        </span>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-muted-foreground">
+                          Creator fee
+                          {contractCreatorFeeSats !== null &&
+                            contractSats !== null &&
+                            contractSats > 0 ? (
+                            <span className="ml-1 text-[11px] text-muted-foreground/80">
+                              ({Number(((contractCreatorFeeSats / contractSats) * 100).toFixed(2))}%)
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="font-mono tabular-nums text-foreground">
+                          {contractCreatorFeeSats !== null
+                            ? `${contractCreatorFeeSats.toLocaleString()} sats`
                             : isContractConfigLoading
                               ? '…'
                               : '—'}

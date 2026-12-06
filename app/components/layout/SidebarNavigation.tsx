@@ -61,7 +61,7 @@ export default function SidebarNavigation() {
 
   const router = useRouter()
   const pathname = usePathname()
-  const isBasketActive = pathname?.startsWith('/basket') || pathname?.startsWith('/vault')
+  const isBasketActive = pathname?.startsWith('/basket')
   const isLeaderboardActive = pathname === '/leaderboard'
   const ownProfileHref = user ? (profilePath({ bap_id: user.bapId }) ?? '/profile') : null
   const isProfileActive = Boolean(

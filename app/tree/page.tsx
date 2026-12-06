@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import TreePageClient from './TreePageClient'
 
 export const metadata: Metadata = {
-  title: '$VZN LockLikeMintBRC162Parallel Tree | VZN.gold',
+  title: '$VZN LockLikeMint1ColorParallel Tree | VZN.gold',
   description: 'Explore the $VZN minter output tree.',
 }
 

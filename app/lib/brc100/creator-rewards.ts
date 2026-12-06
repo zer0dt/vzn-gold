@@ -1,0 +1,374 @@
+'use client'
+
+import { bsv } from 'scrypt-ts'
+import { getBrc100WalletClient } from '@/app/lib/brc100/client'
+import {
+  BRC100_BAP_KEY_ID,
+  BRC100_BAP_PROTOCOL_ID,
+  BRC100_FUNDING_KEY_ID,
+  BRC100_FUNDING_PROTOCOL_ID,
+} from '@/app/lib/brc100/constants'
+import {
+  retryDirectSweepInternalize,
+  savePendingDirectSweep,
+  type PendingDirectSweepRecord,
+} from '@/app/lib/brc100/funding'
+import { resolveBapSigningKeyId } from '@/app/lib/brc100/onesat-context'
+
+const SIGHASH_TYPE =
+  bsv.crypto.Signature.SIGHASH_ALL | bsv.crypto.Signature.SIGHASH_FORKID
+const BRC29_PROTOCOL_ID: [2, string] = [2, '3241645161d8']
+
+export type CreatorRewardUtxo = {
+  txid: string
+  vout: number
+  satoshis: number
+  address: string
+  postTxid: string
+  blockHeight: number
+  lockerAddress?: string | null
+  lockerBapId?: string | null
+  lockerName?: string | null
+}
+
+export type CreatorRewardsSummary = {
+  primaryAddress: string
+  addresses: string[]
+  totalSatoshis: number
+  utxoCount: number
+  utxos: CreatorRewardUtxo[]
+}
+
+export type CreatorSweepResult = {
+  txid: string
+  inputCount: number
+  outputSatoshis: number
+  feeSatoshis: number
+  internalized: boolean
+  internalizeError?: string
+}
+
+type DerivedCreatorKey = {
+  address: string
+  publicKeyHex: string
+  protocolID: [1 | 2, string]
+  keyID: string
+}
+
+function randomBase64Nonce(byteLen = 16): string {
+  const bytes = new Uint8Array(byteLen)
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < byteLen; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256)
+    }
+  }
+  return Buffer.from(bytes).toString('base64')
+}
+
+async function deriveKeyInfo(
+  protocolID: [1 | 2, string],
+  keyID: string
+): Promise<DerivedCreatorKey | null> {
+  const wallet = getBrc100WalletClient()
+  try {
+    const { publicKey } = await wallet.getPublicKey({
+      protocolID,
+      keyID,
+      counterparty: 'self',
+      forSelf: true,
+    })
+    if (!publicKey) return null
+    const address = bsv.PublicKey.fromString(publicKey)
+      .toAddress(bsv.Networks.mainnet)
+      .toString()
+    return {
+      address,
+      publicKeyHex: publicKey,
+      protocolID,
+      keyID,
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Resolves all BRC-100 derived addresses that may receive creator-fee payouts
+ * for the signed-in user's posts (`identity-0`, current rotated BAP signing key,
+ * and mint-funding key).
+ */
+export async function getBrc100CreatorKeys(): Promise<Map<string, DerivedCreatorKey>> {
+  const wallet = getBrc100WalletClient()
+  await wallet.connectToSubstrate()
+  await wallet.waitForAuthentication({})
+
+  const currentBapKeyId = await resolveBapSigningKeyId()
+  const derivations: Array<Promise<DerivedCreatorKey | null>> = [
+    deriveKeyInfo(BRC100_BAP_PROTOCOL_ID, BRC100_BAP_KEY_ID),
+  ]
+  if (currentBapKeyId && currentBapKeyId !== BRC100_BAP_KEY_ID) {
+    derivations.push(deriveKeyInfo(BRC100_BAP_PROTOCOL_ID, currentBapKeyId))
+  }
+  derivations.push(deriveKeyInfo(BRC100_FUNDING_PROTOCOL_ID, BRC100_FUNDING_KEY_ID))
+
+  const results = await Promise.all(derivations)
+  const map = new Map<string, DerivedCreatorKey>()
+  for (const item of results) {
+    if (item && !map.has(item.address)) {
+      map.set(item.address, item)
+    }
+  }
+  return map
+}
+
+export async function fetchBrc100CreatorRewards(): Promise<CreatorRewardsSummary> {
+  const keyMap = await getBrc100CreatorKeys()
+  const addresses = Array.from(keyMap.keys())
+  if (addresses.length === 0) {
+    return {
+      primaryAddress: '',
+      addresses: [],
+      totalSatoshis: 0,
+      utxoCount: 0,
+      utxos: [],
+    }
+  }
+
+  const res = await fetch(
+    `/api/overlay/creator-rewards?address=${encodeURIComponent(addresses.join(','))}`,
+    { cache: 'no-store' }
+  )
+  const body = (await res.json().catch(() => ({}))) as {
+    totalSatoshis?: number
+    utxoCount?: number
+    utxos?: CreatorRewardUtxo[]
+    error?: string
+  }
+  if (!res.ok) {
+    throw new Error(body.error || `Failed to load creator rewards (${res.status})`)
+  }
+
+  const utxos = Array.isArray(body.utxos) ? body.utxos : []
+  return {
+    primaryAddress: addresses[0],
+    addresses,
+    totalSatoshis:
+      typeof body.totalSatoshis === 'number'
+        ? body.totalSatoshis
+        : utxos.reduce((sum, u) => sum + u.satoshis, 0),
+    utxoCount: typeof body.utxoCount === 'number' ? body.utxoCount : utxos.length,
+    utxos,
+  }
+}
+
+/**
+ * Sweeps unspent overlay-verified creator-fee UTXOs into the user's main
+ * BRC-100 wallet balance via BRC-29 `wallet payment` internalization.
+ */
+export async function sweepCreatorRewardsToMainWallet(
+  utxos: CreatorRewardUtxo[],
+  onStatus?: (status: string) => void
+): Promise<CreatorSweepResult> {
+  const cleanUtxos = utxos.filter(
+    (u) =>
+      /^[0-9a-f]{64}$/i.test(u.txid.trim()) &&
+      Number.isInteger(u.vout) &&
+      u.vout >= 0 &&
+      Number.isFinite(u.satoshis) &&
+      u.satoshis > 0 &&
+      typeof u.address === 'string' &&
+      u.address.trim().length > 0
+  )
+  if (cleanUtxos.length === 0) {
+    throw new Error('No unspent creator rewards to sweep')
+  }
+
+  const wallet = getBrc100WalletClient()
+  await wallet.connectToSubstrate()
+  await wallet.waitForAuthentication({})
+
+  onStatus?.('Deriving BRC-29 wallet receive key…')
+  const [{ publicKey: identityKey }, keyMap] = await Promise.all([
+    wallet.getPublicKey({ identityKey: true }),
+    getBrc100CreatorKeys(),
+  ])
+  if (!identityKey) {
+    throw new Error('Could not read BRC-100 wallet identity public key')
+  }
+
+  // Verify we hold signing keys for every UTXO before building the tx.
+  for (const utxo of cleanUtxos) {
+    if (!keyMap.has(utxo.address)) {
+      throw new Error(`No BRC-100 signing key found for creator address ${utxo.address}`)
+    }
+  }
+
+  const derivationPrefix = randomBase64Nonce(16)
+  const derivationSuffix = randomBase64Nonce(16)
+  const brc29KeyID = `${derivationPrefix} ${derivationSuffix}`
+
+  const [{ publicKey: pubForSelf }, { publicKey: pubForCounterparty }] =
+    await Promise.all([
+      wallet.getPublicKey({
+        protocolID: BRC29_PROTOCOL_ID,
+        keyID: brc29KeyID,
+        counterparty: identityKey,
+        forSelf: true,
+      }),
+      wallet.getPublicKey({
+        protocolID: BRC29_PROTOCOL_ID,
+        keyID: brc29KeyID,
+        counterparty: identityKey,
+        forSelf: false,
+      }),
+    ])
+
+  if (!pubForSelf || pubForSelf !== pubForCounterparty) {
+    throw new Error(
+      'BRC-29 self-payment key derivation mismatch — aborted before broadcast'
+    )
+  }
+
+  const receiveAddress = bsv.PublicKey.fromString(pubForSelf).toAddress(
+    bsv.Networks.mainnet
+  )
+  const receiveLockingScript = bsv.Script.buildPublicKeyHashOut(receiveAddress)
+
+  const totalInputSatoshis = cleanUtxos.reduce((sum, u) => sum + u.satoshis, 0)
+  const estimatedBytes = 10 + cleanUtxos.length * 149 + 34
+  const feeSatoshis = Math.max(100, Math.ceil((estimatedBytes / 1000) * 100))
+  const outputSatoshis = totalInputSatoshis - feeSatoshis
+  if (outputSatoshis < 546) {
+    throw new Error(
+      `Total (${totalInputSatoshis} sats) is too small to cover sweep fee (${feeSatoshis} sats)`
+    )
+  }
+
+  const tx = new bsv.Transaction()
+  for (const utxo of cleanUtxos) {
+    const scriptHex = bsv.Script.buildPublicKeyHashOut(
+      bsv.Address.fromString(utxo.address)
+    ).toHex()
+    tx.from({
+      txId: utxo.txid.trim().toLowerCase(),
+      outputIndex: utxo.vout,
+      script: scriptHex,
+      satoshis: utxo.satoshis,
+    })
+  }
+  tx.addOutput(
+    new bsv.Transaction.Output({
+      script: receiveLockingScript,
+      satoshis: outputSatoshis,
+    })
+  )
+
+  onStatus?.(
+    `Signing ${cleanUtxos.length} creator reward input${cleanUtxos.length === 1 ? '' : 's'}…`
+  )
+  for (let inputIndex = 0; inputIndex < cleanUtxos.length; inputIndex += 1) {
+    const utxo = cleanUtxos[inputIndex]
+    const keyInfo = keyMap.get(utxo.address)!
+    const input = tx.inputs[inputIndex]
+    if (!input?.output) {
+      throw new Error(`Sweep input ${inputIndex} is missing its previous output`)
+    }
+
+    const preimage = bsv.Transaction.Sighash.sighashPreimage(
+      tx,
+      SIGHASH_TYPE,
+      inputIndex,
+      input.output.script,
+      bsv.crypto.BN.fromNumber(input.output.satoshis)
+    )
+    const sighash = bsv.crypto.Hash.sha256sha256(preimage)
+    const pubKey = bsv.PublicKey.fromString(keyInfo.publicKeyHex)
+
+    const { signature } = await wallet.createSignature({
+      protocolID: keyInfo.protocolID,
+      keyID: keyInfo.keyID,
+      counterparty: 'self',
+      hashToDirectlySign: Array.from(sighash),
+    })
+
+    const derBuffer = Buffer.from(signature)
+    const parsedSignature = bsv.crypto.Signature.fromDER(derBuffer)
+    if (!bsv.crypto.ECDSA.verify(sighash, parsedSignature, pubKey)) {
+      throw new Error(
+        `Wallet signature did not match derived creator key (${keyInfo.keyID})`
+      )
+    }
+
+    input.setScript(
+      bsv.Script.empty()
+        .add(Buffer.concat([derBuffer, Buffer.from([SIGHASH_TYPE])]))
+        .add(pubKey.toBuffer())
+    )
+  }
+
+  const rawtx = tx.toString()
+  const knownTxids = Array.from(
+    new Set(cleanUtxos.map((u) => u.txid.trim().toLowerCase()))
+  )
+
+  onStatus?.('Broadcasting creator reward sweep…')
+  const broadcastRes = await fetch('/api/beef-cache', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      rawtx,
+      knownTxids,
+      broadcastArc: true,
+      includeBeef: true,
+    }),
+  })
+  const broadcastBody = (await broadcastRes.json().catch(() => ({}))) as {
+    txid?: string
+    beef?: string
+    error?: string
+  }
+  if (!broadcastRes.ok || !broadcastBody.txid) {
+    throw new Error(
+      broadcastBody.error || `Broadcast failed (${broadcastRes.status})`
+    )
+  }
+
+  const txid = broadcastBody.txid.trim().toLowerCase()
+  const pendingRecord: PendingDirectSweepRecord = {
+    txid,
+    derivationPrefix,
+    derivationSuffix,
+    senderIdentityKey: identityKey,
+    satoshis: outputSatoshis,
+    createdAt: Date.now(),
+  }
+  // Persist BRC-29 remittance BEFORE internalizing so a closed/failed prompt never strands funds.
+  savePendingDirectSweep(pendingRecord)
+
+  onStatus?.('Crediting main BRC-100 wallet…')
+
+  let internalized = false
+  let internalizeError: string | undefined
+  try {
+    await retryDirectSweepInternalize(
+      pendingRecord,
+      broadcastBody.beef,
+      'Withdraw VZN creator rewards to wallet'
+    )
+    internalized = true
+  } catch (err) {
+    internalizeError = err instanceof Error ? err.message : String(err)
+    console.warn('[brc100] creator reward sweep internalize failed:', err)
+  }
+
+  return {
+    txid,
+    inputCount: cleanUtxos.length,
+    outputSatoshis,
+    feeSatoshis,
+    internalized,
+    internalizeError,
+  }
+}

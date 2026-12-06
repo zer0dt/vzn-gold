@@ -760,18 +760,14 @@ export function startLockMintPrefetch({
 
 export function ensureLlmArtifactPrefetch(): Promise<unknown> {
   if (!llmArtifactLoadPromise) {
-    // Load both minter classes: the origin's minter script decides which one a mint uses.
     llmArtifactLoadPromise = Promise.all([
-      import('@/src/contracts/LockLikeMintBSV21Parallel'),
-      import('@/artifacts/LockLikeMintBSV21Parallel.json'),
-      import('@/src/contracts/LockLikeMintBRC162Parallel'),
-      import('@/artifacts/LockLikeMintBRC162Parallel.json'),
-    ]).then(([jsonModule, jsonArtifactModule, brc162Module, brc162ArtifactModule]) => {
+      import('@/src/contracts/LockLikeMint1ColorParallel'),
+      import('@/artifacts/LockLikeMint1ColorParallel.json'),
+    ]).then(([oneColorModule, oneColorArtifactModule]) => {
       const artifactOf = (m: any) => ('default' in m ? m.default : m);
-      return Promise.all([
-        jsonModule.LockLikeMintBSV21Parallel.loadArtifact(artifactOf(jsonArtifactModule)),
-        brc162Module.LockLikeMintBRC162Parallel.loadArtifact(artifactOf(brc162ArtifactModule)),
-      ]);
+      return oneColorModule.LockLikeMint1ColorParallel.loadArtifact(
+        artifactOf(oneColorArtifactModule)
+      );
     });
   }
 

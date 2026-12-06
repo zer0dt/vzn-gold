@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { Check, Lock, Loader2, LogIn } from 'lucide-react';
+import { Check, Cpu, Lock, Loader2, LogIn } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Dialog,
@@ -12,6 +12,7 @@ import { ThinkingOrb } from "thinking-orbs";
 import { useToast } from "@/app/hooks/use-toast";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { formatUSD, formatBlocksToTime } from '@/app/lib/utils';
+import { formatProfileDisplayName } from '@/app/lib/display-username';
 import { useWallet } from "@/app/hooks/use-wallet";
 import { useVznContractConfig } from '@/app/hooks/use-vzn-contract-config';
 import { formatTokenTicker } from '@/app/lib/formatTokenTicker';
@@ -25,6 +26,10 @@ type LockSheetProps = {
   isPriceError: boolean;
   isLocking: boolean;
   progress: number;
+  creatorName?: string | null;
+  creatorBapId?: string | null;
+  creatorAvatarUrl?: string | null;
+  creatorAddress?: string | null;
   onConfirmLock: (sats: number, blocks: number) => Promise<string | null>;
   onRequestLogin?: () => void;
 };
@@ -42,6 +47,17 @@ const PRIMARY_CTA_HOVER_OVERLAY =
 
 const GHOST_PILL =
   'vzn-liquid-glass-btn inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-60';
+
+/** Estimated miner fee for a ~23 KB 1Color mint tx at 150 sat/KB. */
+const ESTIMATED_MINER_FEE_SATS = 3500;
+
+function formatFeeUSD(sats: number, bsvPrice: number): string {
+  const usd = (sats / 1e8) * bsvPrice;
+  if (!Number.isFinite(usd) || usd <= 0) return '$0.0000';
+  if (usd >= 1) return `$${usd.toFixed(2)}`;
+  if (usd >= 0.01) return `$${usd.toFixed(4)}`;
+  return `$${usd.toFixed(5)}`;
+}
 
 function ContractValueSpinner({ label }: { label: string }) {
   return (
@@ -62,6 +78,10 @@ export const LockSheet = ({
   isPriceError,
   isLocking,
   progress,
+  creatorName,
+  creatorBapId,
+  creatorAvatarUrl,
+  creatorAddress,
   onConfirmLock,
   onRequestLogin,
 }: LockSheetProps) => {
@@ -69,11 +89,22 @@ export const LockSheet = ({
     contractSats,
     contractBlocks,
     contractServiceFeeSats,
+    contractPlatformFeeSats,
+    contractCreatorFeeSats,
     contractLim,
     tokenSymbol,
     isLoading: isContractConfigLoading,
     isError: isContractConfigError,
   } = useVznContractConfig(isOpen);
+  const creatorLabel = formatProfileDisplayName(creatorName, {
+    bapId: creatorBapId,
+    fallback:
+      creatorBapId?.trim() ||
+      (creatorAddress
+        ? `${creatorAddress.slice(0, 6)}…${creatorAddress.slice(-4)}`
+        : 'Post creator'),
+  });
+  const creatorInitial = (creatorLabel.replace(/^@/, '')[0] || 'C').toUpperCase();
   const parsedLim = contractLim ? Number(contractLim) : NaN;
   const mintTokenAmount = Number.isFinite(parsedLim) && parsedLim > 0 ? Math.floor(parsedLim) : 1000;
   const mintInFlight = useRef(false);
@@ -331,10 +362,107 @@ export const LockSheet = ({
                       </div>
                     </div>
 
+                    {(contractCreatorFeeSats !== null || contractPlatformFeeSats !== null) && (
+                      <div className="vzn-liquid-glass-inset overflow-hidden rounded-2xl px-3.5 py-3 sm:px-4">
+                        <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                          Fee recipients
+                        </div>
+                        <div className="space-y-2">
+                          {contractCreatorFeeSats !== null && contractCreatorFeeSats > 0 && (
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-2">
+                                {creatorAvatarUrl ? (
+                                  <img
+                                    src={creatorAvatarUrl}
+                                    alt={creatorLabel}
+                                    className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-foreground/10 dark:ring-white/15"
+                                  />
+                                ) : (
+                                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/15 font-mono text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                                    {creatorInitial}
+                                  </span>
+                                )}
+                                <div className="min-w-0 truncate text-xs text-foreground">
+                                  <span className="text-muted-foreground">Creator · </span>
+                                  <span className="font-medium">{creatorLabel}</span>
+                                </div>
+                              </div>
+                              <div className="shrink-0 text-right font-post-mono text-xs tabular-nums text-foreground">
+                                <span>{contractCreatorFeeSats.toLocaleString()} sats</span>
+                                {!isPriceError && bsvPrice ? (
+                                  <span className="ml-1.5 text-[11px] text-muted-foreground">
+                                    ({formatFeeUSD(contractCreatorFeeSats, bsvPrice)})
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
+                          )}
+
+                          {contractPlatformFeeSats !== null && contractPlatformFeeSats > 0 && (
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <div className="flex h-5 w-5 shrink-0 items-center justify-center">
+                                  <ThinkingOrb
+                                    state="searching"
+                                    size={20}
+                                    speed={0.5}
+                                    aria-hidden="true"
+                                  />
+                                </div>
+                                <div className="min-w-0 truncate text-xs text-foreground">
+                                  <span className="text-muted-foreground">Platform · </span>
+                                  <span className="font-medium">VZN.gold</span>
+                                </div>
+                              </div>
+                              <div className="shrink-0 text-right font-post-mono text-xs tabular-nums text-foreground">
+                                <span>{contractPlatformFeeSats.toLocaleString()} sats</span>
+                                {!isPriceError && bsvPrice ? (
+                                  <span className="ml-1.5 text-[11px] text-muted-foreground">
+                                    ({formatFeeUSD(contractPlatformFeeSats, bsvPrice)})
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-foreground/10 bg-foreground/5 text-muted-foreground dark:border-white/10 dark:bg-white/5">
+                                <Cpu className="h-3 w-3" />
+                              </span>
+                              <div className="min-w-0 truncate text-xs text-foreground">
+                                <span className="text-muted-foreground">Miner · </span>
+                                <span className="font-medium">BSV Network</span>
+                              </div>
+                            </div>
+                            <div className="shrink-0 text-right font-post-mono text-xs tabular-nums text-foreground">
+                              <span>~{ESTIMATED_MINER_FEE_SATS.toLocaleString()} sats</span>
+                              {!isPriceError && bsvPrice ? (
+                                <span className="ml-1.5 text-[11px] text-muted-foreground">
+                                  ({formatFeeUSD(ESTIMATED_MINER_FEE_SATS, bsvPrice)})
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
                     <p className="px-1 text-xs text-foreground/70 dark:text-muted-foreground">
-                      {contractSats !== null && contractBlocks !== null
-                        ? `You are about to lock ${contractSats.toLocaleString()} satoshis for ${contractBlocks.toLocaleString()} blocks. This action is irreversible. Miner and dev fee apply.`
-                        : 'Loading the live contract lock amount and duration. Miner and dev fee apply.'}
+                      {contractSats !== null && contractBlocks !== null ? (
+                        <>
+                          You are about to lock {contractSats.toLocaleString()} satoshis for{' '}
+                          {contractBlocks.toLocaleString()} blocks.
+                          <br />
+                          This action is irreversible. Fees apply.
+                        </>
+                      ) : (
+                        <>
+                          Loading the live contract lock amount and duration.
+                          <br />
+                          Fees apply.
+                        </>
+                      )}
                     </p>
                   </div>
                 </motion.div>

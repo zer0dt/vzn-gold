@@ -550,7 +550,7 @@ export async function signBrc100FundingInputs(
     const { derBuffer, pubKey } = await createBrc100FundingSignature(sighash)
 
     input.setScript(
-      new bsv.Script()
+      bsv.Script.empty()
         .add(Buffer.concat([derBuffer, Buffer.from([SIGHASH_TYPE])]))
         .add(pubKey.toBuffer())
     )
@@ -665,7 +665,7 @@ export function getPendingDirectSweepInternalizations(): PendingDirectSweepRecor
   }
 }
 
-function savePendingDirectSweep(record: PendingDirectSweepRecord): void {
+export function savePendingDirectSweep(record: PendingDirectSweepRecord): void {
   if (typeof window === 'undefined') return
   try {
     const existing = getPendingDirectSweepInternalizations().filter(
@@ -702,7 +702,8 @@ function clearPendingDirectSweep(txid: string): void {
  */
 export async function retryDirectSweepInternalize(
   record: PendingDirectSweepRecord,
-  beefHexOverride?: string
+  beefHexOverride?: string,
+  description = 'Direct sweep VZN funding to wallet'
 ): Promise<void> {
   const wallet = getBrc100WalletClient()
   await wallet.connectToSubstrate()
@@ -727,7 +728,7 @@ export async function retryDirectSweepInternalize(
 
   const atomicBeef = toAtomicBeefBytes(beefHex)
   await wallet.internalizeAction({
-    description: 'Direct sweep VZN funding to wallet',
+    description,
     tx: atomicBeef,
     labels: ['vzn', 'sweep', 'reconcile'],
     outputs: [

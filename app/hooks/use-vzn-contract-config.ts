@@ -5,6 +5,8 @@ type VznContractConfigResponse = {
   sats?: number
   blocks?: number
   serviceFeeSats?: number
+  platformFeeSats?: number
+  creatorFeeSats?: number
   lim?: string
   remainingSym?: string
 }
@@ -14,6 +16,8 @@ type StoredVznContractConfig = {
   sats: number
   blocks: number
   serviceFeeSats: number
+  platformFeeSats: number
+  creatorFeeSats: number
   lim: string | null
   tokenSymbol: string
 }
@@ -40,13 +44,17 @@ function readStoredContractConfig(originId: string): StoredVznContractConfig | u
       parsed.originId === originId &&
       typeof parsed.sats === 'number' &&
       typeof parsed.blocks === 'number' &&
-      typeof parsed.serviceFeeSats === 'number'
+      typeof parsed.serviceFeeSats === 'number' &&
+      typeof parsed.platformFeeSats === 'number' &&
+      typeof parsed.creatorFeeSats === 'number'
     ) {
       return {
         originId,
         sats: parsed.sats,
         blocks: parsed.blocks,
         serviceFeeSats: parsed.serviceFeeSats,
+        platformFeeSats: parsed.platformFeeSats,
+        creatorFeeSats: parsed.creatorFeeSats,
         lim: typeof parsed.lim === 'string' && parsed.lim.trim() ? parsed.lim.trim() : null,
         tokenSymbol:
           typeof parsed.tokenSymbol === 'string' && parsed.tokenSymbol.trim()
@@ -88,14 +96,26 @@ async function fetchVznContractConfig(): Promise<StoredVznContractConfig> {
     throw new Error('VZN contract config is incomplete')
   }
 
+  const platformFeeSats =
+    typeof data.platformFeeSats === 'number' && Number.isFinite(data.platformFeeSats)
+      ? data.platformFeeSats
+      : 0
+  const creatorFeeSats =
+    typeof data.creatorFeeSats === 'number' && Number.isFinite(data.creatorFeeSats)
+      ? data.creatorFeeSats
+      : 0
+  const serviceFeeSats =
+    typeof data.serviceFeeSats === 'number' && Number.isFinite(data.serviceFeeSats)
+      ? data.serviceFeeSats
+      : platformFeeSats + creatorFeeSats
+
   const config: StoredVznContractConfig = {
     originId: data.originId,
     sats: data.sats,
     blocks: data.blocks,
-    serviceFeeSats:
-      typeof data.serviceFeeSats === 'number' && Number.isFinite(data.serviceFeeSats)
-        ? data.serviceFeeSats
-        : 0,
+    serviceFeeSats,
+    platformFeeSats,
+    creatorFeeSats,
     lim: typeof data.lim === 'string' && data.lim.trim() ? data.lim.trim() : null,
     tokenSymbol:
       typeof data.remainingSym === 'string' && data.remainingSym.trim()
@@ -127,6 +147,8 @@ export function useVznContractConfig(enabled = true) {
     contractSats: data?.sats ?? null,
     contractBlocks: data?.blocks ?? null,
     contractServiceFeeSats: data?.serviceFeeSats ?? null,
+    contractPlatformFeeSats: data?.platformFeeSats ?? null,
+    contractCreatorFeeSats: data?.creatorFeeSats ?? null,
     contractLim: data?.lim ?? null,
     tokenSymbol: data?.tokenSymbol ?? 'VZN',
     isLoading,

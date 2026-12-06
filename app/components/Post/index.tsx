@@ -255,6 +255,16 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
           isPriceError={isPriceError}
           isLocking={isProcessing}
           progress={progress}
+          creatorName={post.profiles?.username || post.profile?.username || null}
+          creatorBapId={post.profiles?.bap_id || post.profile?.bap_id || null}
+          creatorAvatarUrl={post.profiles?.avatar_url || post.profile?.avatar_url || null}
+          creatorAddress={
+            post.profiles?.payment_address ||
+            post.profiles?.owner_address ||
+            post.author_address ||
+            post.wallet_address ||
+            null
+          }
           onConfirmLock={handleConfirmLock}
           onRequestLogin={() => setShowAuthModal(true)}
         />

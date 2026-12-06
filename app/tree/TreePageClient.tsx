@@ -101,7 +101,7 @@ export default function TreePageClient({ originId }: { originId: string }) {
                 <div className="flex items-center gap-2">
                   <GitFork className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                   <h1 className="truncate font-nordwand text-base font-bold tracking-tight sm:text-lg">
-                    LockLikeMintBRC162Parallel
+                    LockLikeMint1ColorParallel
                   </h1>
                 </div>
                 <p className="truncate font-mono text-[10px] text-muted-foreground">
