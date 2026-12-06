@@ -1600,16 +1600,34 @@ export default function Brc100Client() {
                 <div className="space-y-3">
                   {unlockableLocks.length > 0 ? (
                     <>
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.07] px-4 py-3 dark:border-emerald-400/25 dark:bg-emerald-400/[0.06]">
-                        <div className="space-y-0.5">
-                          <p className="text-sm font-semibold text-foreground">
-                            {unlockableSats.toLocaleString()} sats ready
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {unlockStep
-                              ? unlockStep
-                              : 'Unlocks straight into your Basket balance.'}
-                          </p>
+                      <div className="relative overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/[0.11] via-amber-400/[0.05] to-white/65 px-4 py-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_2px_rgba(120,82,18,0.06)] backdrop-blur-sm dark:border-amber-400/25 dark:from-amber-400/[0.12] dark:via-amber-400/[0.05] dark:to-white/[0.02] dark:shadow-[inset_0_1px_0_rgba(255,246,222,0.08)]">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <div className="hidden sm:flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/[0.12] text-amber-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] dark:border-amber-400/25 dark:bg-amber-400/[0.12] dark:text-amber-300 dark:shadow-none">
+                            <LockOpen className="h-4 w-4" aria-hidden="true" />
+                          </div>
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <span className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-amber-900/80 dark:text-amber-300/90">
+                                Ready to unlock
+                              </span>
+                              {unlockableLocks.length > 1 ? (
+                                <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
+                                  · {unlockableLocks.length} locks
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="font-mono text-base sm:text-lg font-bold tracking-tight tabular-nums text-foreground leading-snug">
+                              {unlockableSats.toLocaleString()}{' '}
+                              <span className="font-sans text-xs font-medium text-muted-foreground">
+                                sats
+                              </span>
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {unlockStep
+                                ? unlockStep
+                                : 'Unlocks straight into your Basket balance.'}
+                            </p>
+                          </div>
                         </div>
                         <Button
                           type="button"
@@ -1618,7 +1636,7 @@ export default function Brc100Client() {
                           onClick={() =>
                             void handleUnlockItems(unlockableLocks, '__all__')
                           }
-                          className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active rounded-full px-4 font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 shrink-0"
+                          className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active h-10 rounded-full px-4 font-sans font-semibold text-amber-900 hover:text-amber-950 dark:text-amber-300 dark:hover:text-amber-200 focus-visible:ring-2 focus-visible:ring-amber-400/45 focus-visible:ring-offset-0 shrink-0"
                         >
                           {unlockingTarget === '__all__' ? (
                             <>

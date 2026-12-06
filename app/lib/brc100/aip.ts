@@ -11,7 +11,7 @@ import { BRC100_BAP_PROTOCOL_ID } from '@/app/lib/brc100/constants'
 import { getBrc100WalletClient } from '@/app/lib/brc100/client'
 import { resolveBapSigningKeyId } from '@/app/lib/brc100/onesat-context'
 import {
-  buildAIPMessageBytes,
+  buildAIPMessageBytesForOutput,
   buildUnsignedBSocialOutputs,
   DEFAULT_APP_NAME,
   type BSocialImagePayload,
@@ -45,35 +45,37 @@ export async function signWithAIPBrc100(
       return null
     }
 
-    const message = buildAIPMessageBytes(outputs)
-    const hashBuf = BSM.magicHash(message)
     const keyID = await resolveBapSigningKeyId()
+    const { publicKey: pubKeyHex } = await wallet.getPublicKey({
+      protocolID: BRC100_BAP_PROTOCOL_ID,
+      keyID,
+      counterparty: 'self',
+      forSelf: true,
+    })
+    const publicKey = PublicKey.fromString(pubKeyHex)
 
-    const [{ signature: derSig }, { publicKey: pubKeyHex }] = await Promise.all([
-      wallet.createSignature({
+    // AIP verifies each OP_RETURN output independently, so sign each output separately.
+    const signatures: string[] = []
+    for (const output of outputs) {
+      const message = buildAIPMessageBytesForOutput(output)
+      const hashBuf = BSM.magicHash(message)
+      const { signature: derSig } = await wallet.createSignature({
         hashToDirectlySign: hashBuf,
         protocolID: BRC100_BAP_PROTOCOL_ID,
         keyID,
         counterparty: 'self',
-      }),
-      wallet.getPublicKey({
-        protocolID: BRC100_BAP_PROTOCOL_ID,
-        keyID,
-        counterparty: 'self',
-        forSelf: true,
-      }),
-    ])
-
-    const publicKey = PublicKey.fromString(pubKeyHex)
-    const signature = Signature.fromDER(derSig)
-    const recovery = signature.CalculateRecoveryFactor(
-      publicKey,
-      new BigNumber(hashBuf)
-    )
-    const compactBase64 = signature.toCompact(recovery, true, 'base64') as string
+      })
+      const signature = Signature.fromDER(derSig)
+      const recovery = signature.CalculateRecoveryFactor(
+        publicKey,
+        new BigNumber(hashBuf)
+      )
+      signatures.push(signature.toCompact(recovery, true, 'base64') as string)
+    }
 
     return {
-      signature: compactBase64,
+      signature: signatures[0],
+      signatures,
       address: publicKey.toAddress(),
     }
   } catch (error) {

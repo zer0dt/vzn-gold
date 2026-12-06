@@ -441,9 +441,10 @@ export default function CommentSheet({
         "reply"
       );
       const aipSignature = aipData?.signature;
+      const aipSignatures = aipData?.signatures;
       const signerAddress = aipData?.address;
 
-      if (!aipSignature || !signerAddress) {
+      if (!aipSignature || !aipSignatures?.length || !signerAddress) {
         toast({
           title: "Signing failed",
           description:
@@ -469,6 +470,7 @@ export default function CommentSheet({
           replyToTxid: postTxid,
           image: imagePayload,
           aipSignature,
+          aipSignatures,
           signerAddress,
         }),
       });

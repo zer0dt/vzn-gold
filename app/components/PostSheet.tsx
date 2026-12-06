@@ -357,12 +357,13 @@ export default function PostSheet({
         'post'
       );
       const aipSignature = aipData?.signature;
+      const aipSignatures = aipData?.signatures;
       const signerAddress = aipData?.address;
       if (aipData) {
         console.log('Generated AIP signature for owner address:', signerAddress);
       }
 
-      if (!aipSignature || !signerAddress) {
+      if (!aipSignature || !aipSignatures?.length || !signerAddress) {
         toast({
           variant: "destructive",
           description: "Could not sign with your wallet. Unlock or connect your wallet and try again.",
@@ -385,6 +386,7 @@ export default function PostSheet({
           type: 'post',
           image: imagePayload,
           aipSignature,
+          aipSignatures,
           signerAddress
         })
       });

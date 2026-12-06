@@ -223,7 +223,7 @@ export async function POST(req: Request) {
 
     try {
         const body = await req.json();
-        const { content, type, replyToTxid, aipSignature, signerAddress, image } = body;
+        const { content, type, replyToTxid, aipSignature, aipSignatures, signerAddress, image } = body;
         const postType: BSocialPostType = type === 'reply' ? 'reply' : 'post';
         const finalContent = typeof content === 'string' ? content.trim() : '';
         let imagePayload: BSocialImagePayload | undefined;
@@ -243,9 +243,14 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: 'Missing reply parent transaction' }, { status: 400 });
         }
 
+        const normalizedSignatures: string[] = Array.isArray(aipSignatures)
+            ? aipSignatures.filter((sig): sig is string => typeof sig === 'string' && sig.trim().length > 0)
+            : typeof aipSignature === 'string' && aipSignature.trim().length > 0
+                ? [aipSignature]
+                : [];
+
         if (
-            typeof aipSignature !== 'string' ||
-            !aipSignature.trim() ||
+            normalizedSignatures.length === 0 ||
             typeof signerAddress !== 'string' ||
             !signerAddress.trim()
         ) {
@@ -262,8 +267,18 @@ export async function POST(req: Request) {
             replyToTxid,
             image: imagePayload,
         });
-        const signedOutputs = appendAIPToOutputs(unsignedOutputs, signerAddress, aipSignature);
-        console.log(`[sign-and-pay] Using client-provided AIP signature from address: ${signerAddress}`);
+
+        if (normalizedSignatures.length !== unsignedOutputs.length) {
+            return NextResponse.json(
+                {
+                    error: `Expected ${unsignedOutputs.length} AIP signature(s) for ${unsignedOutputs.length} output(s), got ${normalizedSignatures.length}`,
+                },
+                { status: 400 }
+            );
+        }
+
+        const signedOutputs = appendAIPToOutputs(unsignedOutputs, signerAddress, normalizedSignatures);
+        console.log(`[sign-and-pay] Using ${normalizedSignatures.length} client-provided AIP signature(s) from address: ${signerAddress}`);
         console.log('[sign-and-pay] Payload created');
 
         // Build the OP_RETURN script

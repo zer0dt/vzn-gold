@@ -104,7 +104,7 @@ export function buildUnsignedBSocialOutputs({
     const imageOutput: BSocialOutput = [
       textChunk(B_PROTOCOL_ADDRESS),
       binaryChunk(base64ToBytes(image.dataBase64)),
-      textChunk(image.mediaType),
+      textChunk(image.mediaType.toLowerCase()),
       textChunk("binary"),
     ];
 
@@ -138,17 +138,30 @@ export function buildUnsignedBSocialOutputs({
 export function appendAIPToOutputs(
   outputs: BSocialOutput[],
   signerAddress: string,
-  signature: string,
+  signatures: string | string[],
 ): BSocialOutput[] {
-  const signatureBytes = base64ToBytes(signature);
-  return outputs.map((output) => [
-    ...output,
-    textChunk("|"),
-    textChunk(AIP_PROTOCOL_ADDRESS),
-    textChunk("BITCOIN_ECDSA"),
-    textChunk(signerAddress),
-    binaryChunk(signatureBytes),
-  ]);
+  const signatureList = Array.isArray(signatures) ? signatures : [signatures];
+  if (signatureList.length !== outputs.length) {
+    throw new Error(
+      `Expected ${outputs.length} AIP signature(s) for ${outputs.length} output(s), got ${signatureList.length}`,
+    );
+  }
+
+  return outputs.map((output, index) => {
+    const signatureBytes = base64ToBytes(signatureList[index]);
+    return [
+      ...output,
+      textChunk("|"),
+      textChunk(AIP_PROTOCOL_ADDRESS),
+      textChunk("BITCOIN_ECDSA"),
+      textChunk(signerAddress),
+      binaryChunk(signatureBytes),
+    ];
+  });
+}
+
+export function buildAIPMessageBytesForOutput(output: BSocialOutput): number[] {
+  return buildAIPMessageBytes([output]);
 }
 
 export function buildAIPMessageBytes(outputs: BSocialOutput[]): number[] {

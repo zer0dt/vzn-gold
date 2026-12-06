@@ -9,8 +9,9 @@ import {
 } from '@/app/lib/bsocial-payload';
 
 export interface AIPSignatureData {
-    signature: string;  // Base64 encoded signature
-    address: string;    // User's owner address (signing address)
+    signature: string;     // First output's base64 signature (single-output convenience)
+    signatures: string[];  // Per-output base64 signatures (one per OP_RETURN output)
+    address: string;       // User's owner address (signing address)
 }
 
 /**
