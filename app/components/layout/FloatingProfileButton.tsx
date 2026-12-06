@@ -128,7 +128,7 @@ export default function FloatingProfileButton() {
     `rounded-full px-3 py-2 cursor-pointer transition-all duration-200 ${
       active
         ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active font-semibold text-foreground focus:text-foreground'
-        : 'text-foreground/85 hover:bg-white/40 hover:text-foreground focus:bg-white/40 focus:text-foreground dark:hover:bg-white/10 dark:focus:bg-white/10'
+        : 'text-foreground/90 hover:bg-foreground/[0.06] hover:text-foreground focus:bg-foreground/[0.06] focus:text-foreground dark:text-foreground/85 dark:hover:bg-white/10 dark:focus:bg-white/10'
     }`;
 
   return (
@@ -178,7 +178,7 @@ export default function FloatingProfileButton() {
             liquidGlass
             align="end"
             side="top"
-            className="w-64 mb-2 p-2.5 max-h-[calc(var(--radix-dropdown-menu-content-available-height)-8px)] overflow-y-auto"
+            className="vzn-liquid-glass-menu w-64 mb-2 p-2.5 max-h-[calc(var(--radix-dropdown-menu-content-available-height)-8px)] overflow-y-auto"
             collisionPadding={16}
             style={{ zIndex: 105 }}
             sideOffset={10}

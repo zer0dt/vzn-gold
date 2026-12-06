@@ -47,12 +47,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# sst (generated platform bundle; keep sst.config.ts / sst-env.d.ts in git)
-.sst
-
-# open-next
-.open-next
-
 # local AI/editor metadata
 .agents
 .cursor

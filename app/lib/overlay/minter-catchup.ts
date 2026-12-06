@@ -355,15 +355,10 @@ async function callOverlayRepair(
   },
   adminToken?: string
 ): Promise<OverlayRepairResponse> {
-  const token = (
-    adminToken ||
-    process.env.OVERLAY_ADMIN_TOKEN ||
-    process.env.BACKFILL_SECRET ||
-    ''
-  ).trim()
+  const token = (adminToken || process.env.OVERLAY_ADMIN_TOKEN || '').trim()
   if (!token) {
     throw new Error(
-      'No overlay admin token available (set OVERLAY_ADMIN_TOKEN or BACKFILL_SECRET to match 1sat-stack overlay.routes.admin_bearer_token)'
+      'No overlay admin token available (set OVERLAY_ADMIN_TOKEN to match 1sat-stack overlay.routes.admin_bearer_token)'
     )
   }
 

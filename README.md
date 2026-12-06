@@ -1,433 +1,113 @@
 # VZN.gold
 
-`VZN.gold` is a social platform built on the `LockLikeMintBSV21Parallel` smart contract (`LLM-21`).
+**VZN.gold** is an open-source, on-chain social platform on Bitcoin SV built around the **`LockLikeMint1ColorParallel`** smart contract (`src/contracts/LockLikeMint1ColorParallel.ts`).
 
-See `src/contracts/LockLikeMintBSV21Parallel.ts`.
+On VZN.gold, a "like" is not a free database increment—it is an economic commitment enforced by Bitcoin Script. When you lock-like a post, a single atomic transaction time-locks your satoshis for a fixed number of blocks, publishes a BSocial `MAP` like referencing the post, pays a flat BSV reward directly to the post's creator, and mints **1Color (BRC-162)** `$VZN` tokens back to your wallet. When the lock height matures, you unlock and reclaim 100% of your locked satoshis.
 
-In this system, a like is not only social metadata. A user [locks satoshis](https://github.com/shruggr/lockup/blob/main/src/contracts/lockup.ts), includes [a like](https://bitcoinschema.org/docs/schemas/social-actions#like) in the transaction, and receives a [token mint](https://docs.1satordinals.com/fungible-tokens/bsv-21) when the contract rules pass. The contract enforces the lock-like-mint rules. The wallet flow, transaction assembly, and app code support that contract.
+---
 
-The repository is open source. Anyone can inspect the contract use, the transaction assembly, and the auth and data code.
+## How the Smart Contract Works
 
-The contract is a [BSV-21](https://docs.1satordinals.com/fungible-tokens/bsv-21) token minter with lock-like-mint rules:
+`LockLikeMint1ColorParallel` replaces legacy JSON BSV-21 inscriptions with **1Color (BRC-162)** binary token prefixes (`<"BSV21"> <36-byte token id> OP_2DROP <amount> OP_0 OP_2DROP <script>`). Every minter UTXO and minted reward carries this prefix, allowing BRC-100 wallets to verify token provenance offline (BRC-176) all the way back to the deploy transaction and its Sigma issuer attestation.
 
-- a user locks satoshis for a fixed number of blocks
-- the transaction includes a MAP "like" output that references a post
-- if the lock qualifies, the contract mints a fixed token reward
-- the mint is capped by the remaining on-chain supply
+Each qualifying `mint()` transaction enforces an exact on-chain output layout:
 
-## Feed: `NEW` And `TOP`
+1. **Successor minter output(s):** up to two new minter branches carrying the remaining supply.
+2. **Lockup output:** canonical `OP_PUSH_TX` time-locked BSV output paying the locker's public key hash after `nLockTime + blocks`.
+3. **BSocial `MAP` like output:** `OP_FALSE OP_RETURN` tagging `app`, `type=like`, and `tx=<likedTxid>`.
+4. **1Color reward output:** freshly minted `$VZN` tokens paid to the locker.
+5. **Platform fee output:** flat BSV fee to the platform address.
+6. **Creator fee output:** flat BSV fee paid directly to the post author's address.
+7. **Change output:** remaining funding sats returned to the user's basket.
 
-The main feed in `app/components/Feed.tsx` has two modes.
+### Parallel Fractal Minting & `refresh()`
 
-### `NEW`
+A single-UTXO minter bottlenecks under concurrent likes because two users race to spend the same outpoint. `LockLikeMint1ColorParallel` solves this with fractal branching: whenever remaining supply after a mint is at or above `splitThreshold`, the contract splits remaining supply across **two** successor minter UTXOs. Concurrent lockers pick different active branches from the overlay pool without colliding.
 
-`NEW` is the chronological feed.
+The contract also exposes a permissionless `refresh()` method so any keeper can advance an idle branch's `lastHeight` to the current chain tip without minting, closing stale-branch `nLockTime` backdating.
 
-It shows fresh activity:
+---
 
-- it shows the latest posts first
-- it listens for realtime post, like, and reply updates
-- it can show a "new posts" indicator when activity arrives on another tab
-- a second click on `NEW` can refresh the feed and return to the top
+## Product Overview
 
-`NEW` answers: what is happening right now?
+### Feed (`NEW` & `TOP`)
+- **`NEW`** streams fresh on-chain posts chronologically with real-time Server-Sent Events (SSE) updates from the overlay.
+- **`TOP`** ranks posts by active lock-backed economic commitment rather than engagement algorithms, with time-window filtering and instant cache updates as new lock-likes arrive.
 
-### `TOP`
+### On-Chain Posts, Media & Replies
+Posts and replies are published on-chain as BSocial transactions with **AIP** (Author Identity Protocol) signatures tied to the user's **BAP** identity. Images and media are extracted and served via `/api/media/[outpoint]`, while a server-side BRC-100 wallet path supports smooth posting and reply sponsorship.
 
-`TOP` is the ranked feed.
+### Basket (`/basket` & `/basket/details`)
+The Basket is the unified wallet and asset hub:
+- **Prepare Mint UTXOs:** split BSV from your BRC-100 wallet into exact-sized, mint-ready funding UTXOs (lock amount + creator fee + platform fee + miner fee buffer, with unused change returned) so lock-likes execute in one click with zero UTXO contention.
+- **Still Locked & Unlockable Locks:** inspect active time-locked satoshis with remaining block countdowns, and unlock single or batched matured lockup UTXOs back into your wallet.
+- **Creator Rewards:** view BSV fees earned from other users lock-liking your posts and sweep them to your wallet in one transaction.
+- **Tokens:** track `$VZN` balances held in your BRC-100 token basket.
 
-It ranks posts by economic commitment, not only by time:
+### Profiles, Leaderboard & Fractal Tree
+- **Profiles (`/profile`, `/bap/[bapId]`):** BAP-backed user profiles showing posts, identity metadata, and lock activity.
+- **Leaderboard (`/leaderboard`):** ranks lockers by total active locked satoshis and live USD value.
+- **Minter Tree (`/tree`):** interactive D3 visualization of the live fractal minter branch topology.
+- **Post / Transaction View (`/tx/[txid]`):** permalink view for any post, its replies, and its active lock-likes.
 
-- posts arrive through the ranked feed path, not the chronological path
-- ranking depends on lock activity, so likes with locked sats change rank
-- it supports time windows: day, week, month, year, and all time
-- when new likes arrive, the ranked feed is invalidated and recomputed
+---
 
-`TOP` answers: what content attracts the strongest lock-backed commitment?
+## Wallet, Identity & Overlay Architecture
 
-## Trade Page
+- **BRC-100 Native:** integrates with BRC-100 desktop wallets (HandCash Desktop / BSV Desktop) for cryptographic challenge-response login (`vzn_session` HMAC cookies), basket-scoped UTXO management (`funding`, `locks`, `bsv21`), transaction signing, and AtomicBEEF internalization.
+- **Server-Side BRC-100 Wallet (`app/lib/brc100/server-wallet.ts`):** runs a local `@bsv/wallet-toolbox` wallet backed by SQLite (`.data/server-wallet.sqlite`) to sponsor on-chain BSocial posts and replies via `/api/sign-and-pay`. Configured with `SERVER_WALLET_PRIVATE_KEY`, it maintains a split pool of spendable change UTXOs (`SERVER_WALLET_DESIRED_UTXOS` and `SERVER_WALLET_MIN_UTXO_VALUE`) so concurrent posts broadcast without UTXO contention.
+- **Unified `1sat-stack` Overlay:** feeds, lock-likes, creator rewards, minter pools, BAP profiles, and live SSE streams are served through `1sat-stack` (`/1sat/bsv21`, `/1sat/bsocial`, `/1sat/bap`, `/1sat/sse`).
+- **Server-Side BEEF Pipeline (`/api/beef-cache`):** prefetches minter and funding parent BEEFs on the server, assembles full AtomicBEEF, submits directly to the `1sat-stack` overlay (`/1sat/bsv21/overlay/submit`), and broadcasts via Bitails / WhatsOnChain—keeping the browser fast and avoiding multi-megabyte client uploads.
+- **Overlay Recovery Console (`/sync`):** admin page backed by `POST /api/overlay/minters/catchup` that reconciles `1sat-stack` with the live chain—evicting unmined/conflicted ghost transactions via `1sat-stack`'s `/repair` endpoint, walking the live minter frontier forward to submit any missed spends, and auditing total supply balance. Authenticated end-to-end with `OVERLAY_ADMIN_TOKEN` (matching `overlay.routes.admin_bearer_token` in `1sat-stack`).
 
-The `/trade` page is the in-app market view for the current `LLM-21` token lineage. On `VZN.gold`, that token is `$VZN`.
+---
 
-It does the following:
+## Tech Stack
 
-- shows a `$VZN` price chart from recent sales history
-- shows the user `$VZN` balance when a wallet is unlocked
-- shows marketplace listings for the token tied to `NEXT_PUBLIC_LLM21_ORIGIN_ID`
-- lets users list tokens, buy listed tokens, and cancel their own listings
-- separates marketplace data into `Listed`, `Sales`, and `My Orders`
+- **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS (tactile Liquid Glass light/dark theme), TanStack React Query, Framer Motion, D3.
+- **Bitcoin & Contracts:** `scrypt-ts`, `@bsv/sdk`, `@bsv/wallet-toolbox`, `@1sat/actions`, `@1sat/client`, `@1sat/types`.
+- **Infrastructure:** `1sat-stack` overlay, Bitails / WhatsOnChain / JungleBus.
 
-`/trade` shows the token as a market, not only as a mint reward.
+---
 
-## Leaderboard Page
-
-The `/leaderboard` page ranks lockers on the platform.
-
-It does the following:
-
-- fetches profiles with active, unspent locks
-- ranks users by total active locked sats
-- shows active lock count per profile
-- shows total value locked at the top of the page
-- converts locked sats into a USD view with the current BSV exchange rate
-
-`/leaderboard` shows lock commitment as a scoreboard.
-
-## Contract Overview
-
-`LockLikeMintBSV21Parallel` is the parallel variant of the original lock-like-mint contract. It keeps the same economic rules. It changes how remaining supply moves forward so multiple mints can run at once. Mints do not wait on a single contract UTXO.
-
-The contract tracks and enforces:
-
-- remaining token `supply` for the branch being spent
-- minimum satoshis required to qualify for a mint (`sats`)
-- required lock duration in blocks (`blocks`)
-- reward limit per qualifying mint (`lim`)
-- `splitThreshold`: when remaining supply after a mint is at or above this value, the contract splits into two successor minter branches
-- a required service fee output (`feeOutput`)
-- a starting block height (`startHeight` in the constructor), which sets the initial `lastHeight` and enforces that `nLockTime` never decreases across mints
-
-At a high level, the contract means:
-
-- it is a BSV-21 token minter
-- a user must lock at least `sats` satoshis for `blocks` blocks
-- the transaction must include a MAP like output
-- outputs are enforced on-chain as successor state, lockup, like, reward, fee, and change
-
-## How Parallel Minting Works
-
-The original `LockLikeMintBSV21` design kept one live minter UTXO at a time. Every mint had to spend that exact UTXO, update it, and create one successor state output. Under load, that creates contention. Two users who like at the same time race for the same outpoint.
-
-`LockLikeMintBSV21Parallel` turns the mint lineage into a binary tree:
-
-- each mint spends one live minter/token UTXO from a branch
-- after minting the reward, the contract creates up to two successor minter UTXOs with the remaining supply
-- if `remainingSupply >= splitThreshold`, supply is split with `firstBranchSupply = ceil(remainingSupply / 2)` and the rest goes to the second branch
-- if remaining supply is below `splitThreshold`, only one successor branch is created
-
-Many unspent minter branches can exist at once. All branches share the same token origin ID. Different users can mint from different branches at the same time.
-
-Properties that do not change:
-
-- total minted supply is still capped by the token original `max`
-- each branch only mints from its own `supply` field
-- lock, like, reward, and fee rules match the non-parallel contract
-
-## How The Mint Works
-
-At mint time, the contract verifies:
-
-- `nLockTime` is not going backwards (checked against the branch `lastHeight`)
-- `sequence < 0xffffffff`
-- the lock amount meets the minimum threshold
-- the output hash matches the exact required structure
-
-The mint logic is:
-
-- the transaction must use a valid `nLockTime` and `sequence`
-- the user must lock at least the required sat amount
-- the lock output holds those sats until `nLockTime + blocks`
-- the transaction must include the MAP like output for the target post
-- if those conditions pass, the contract mints up to `lim` tokens from the spent branch, capped by that branch remaining `supply`
-- if supply remains, the contract creates one or two successor minter outputs for later mints
-
-The contract, not only the frontend, decides whether a lock-like qualifies for a mint and how remaining supply splits.
-
-## Transaction Structure
-
-The mint transaction has a fixed structure. The contract checks the output order.
-
-For a successful parallel mint, outputs are built in this order:
-
-1. First successor state/minter output, if supply remains on branch A
-2. Second successor state/minter output, if supply remains on branch B
-3. Lockup output containing the user block-locked satoshis
-4. Zero-sat `OP_FALSE OP_RETURN` MAP like output
-5. Reward token transfer output to the user
-6. Required fee/service output
-7. Change output
-
-That order appears in both places:
-
-- on-chain in `LockLikeMintBSV21Parallel.mint(...)`
-- off-chain in `LockLikeMintBSV21Parallel.buildTxForMint(...)`
-
-On parallel mint transactions, the lock output index depends on successor branch count. When both branches are created, the lock is at vout `2`. When only one successor branch remains, the lock moves to vout `1`.
-
-The MAP like output carries:
-
-- the app name
-- the `type=like` metadata
-- the target post transaction ID
-
-That output shape is intentional. The like follows the Bitcoin Schema social-action convention. The payload names the app, sets `type=like`, and points at the liked transaction.
-
-The lock/mint transaction also publishes a recognizable social action. That is why the like output is a zero-sat `OP_FALSE OP_RETURN` MAP record in that exact position and format.
-
-Reference: [Bitcoin Schema Social Actions](https://bitcoinschema.org/docs/schemas/social-actions).
-
-The transaction encodes both economic behavior and social context.
-
-## Where The App Uses The Contract
-
-The main contract path is in `app/components/Post/lockActions.ts`.
-
-That flow does the following:
-
-- loads the `LockLikeMintBSV21Parallel` artifact
-- reads `NEXT_PUBLIC_LLM21_ORIGIN_ID`
-- asks `/api/overlay/minters` for a live minter UTXO from the token minter pool
-- reserves that outpoint in browser `sessionStorage` so concurrent mint attempts do not pick the same branch
-- reconstructs the selected branch with `LockLikeMintBSV21Parallel.fromUTXO(...)`
-- derives the lock destination from the user payment key
-- derives the reward destination from the user owner key
-- calls `buildTxForMint(...)`
-- creates the unlocking script for `mint(...)`
-- includes the required app/service fee output enforced by the contract
-- adds a wallet funding input and change output to pay for the transaction and fee
-- fetches BEEF for the built transaction
-- broadcasts through ARC and submits to the BSV21 overlay
-- the overlay indexes the mint; the app does not store a like row
-
-The minter picker lives in `app/api/overlay/minters/route.ts`. It queries the overlay for unspent BSV-21 outputs on vout `0` or `1` with ops like `transfer`, `deploy+mint`, or `mint`. It filters to the configured origin ID, excludes outpoints already reserved by the client, and prefers branches with the most remaining supply.
-
-The chain transaction is the lock. The bsv21 overlay indexes it for feeds and the vault.
-
-## What `NEXT_PUBLIC_LLM21_ORIGIN_ID` Points To
-
-`VZN.gold` is the domain and public app deployment this repository targets. `$VZN` is the first `LLM-21` token that deployment follows. This site points at one on-chain origin as the start of the `$VZN` lineage.
-
-That origin is:
-
-`ada22c904dfeba78459cc0a4a325f74d11cffce10217e1c838c219ea3e3a29e5_0`
-
-The previous origin (`5716981d60affbf3b626ad3b7ac3f1d6c75b537d6db38dd0ccd6098f2dcd78f3_0`) was retired after a redeploy corrected the token `decimals` from 8 to 0.
-
-An `LLM-21` origin is the starting outpoint for the contract and token lineage. Later transactions build on that origin. With the parallel contract, that origin ID still identifies the token. Minting no longer follows a single linear tip. The app asks the overlay for any live unspent minter branch whose BSV-21 metadata matches that origin.
-
-`$VZN` is the primary `LLM-21` token for `VZN.gold`. The repository stays open and reusable. Anyone can fork the code, launch a different `LLM-21` token, point an app at a different origin, and build a lock-like-mint social platform.
-
-`NEXT_PUBLIC_LLM21_ORIGIN_ID` tells this deployment which `LLM-21` lineage to follow. On `VZN.gold`, that means `$VZN`. In a fork, it can point to a different lineage.
-
-The app uses `NEXT_PUBLIC_LLM21_ORIGIN_ID` to:
-
-- locate live minter branches before building a mint
-- fetch token metadata and aggregate remaining supply across branches
-- query wallet and token UTXOs for the platform asset
-
-## Wallet Security Model
-
-`VZN.gold` is a BRC-100 app. Private keys stay in the user’s BRC-100 wallet (BSV Desktop, Metanet, or similar). This app never stores or encrypts WIFs.
-
-The app uses two **derived addresses** from the connected wallet:
-
-- `owner` address: BAP identity key used for AIP signing and ownership-oriented outputs
-- `payment` / mint-funding address: derived funding key used to prepare LockLikeMint UTXOs and unlock locks
-
-Connect flow:
-
-1. User authenticates with a BRC-100 wallet (challenge + BAP signature → httpOnly session cookie).
-2. The app resolves owner and funding addresses via the wallet substrate.
-3. Only those public addresses are saved on the user `profiles` row.
-4. Signing uses BRC-100 `createSignature` / `createAction` — keys never leave the wallet.
-
-The trust boundary is:
-
-- the server stores `owner_address` and `payment_address` (public)
-- the server never receives private keys
-- the BRC-100 wallet is the sole key custodian
-
-Browser `sessionStorage` may hold addresses and wallet mode for the active tab so UI can reconnect after refresh. Logging out clears that session state.
-
-## App Login And Wallet Connect
-
-Login and wallet connect are the same BRC-100 path in `VZN.gold`.
-
-### App login
-
-Primary login is BRC-100 wallet auth:
-
-- `GET /api/auth/challenge` issues a nonce
-- the wallet signs a BAP identity challenge
-- `POST /api/auth/verify` validates the signature and sets an httpOnly session cookie
-- authenticated pages rely on that session; profiles are keyed by `bap_id` / `owner_address`
-
-### Wallet connect
-
-After login (or on `/wallet` / basket), the app reconnects to the BRC-100 substrate to restore addresses and permissions for mint funding, AIP signing, and vault unlocks.
-
-Posts and replies:
-
-- the user’s BRC-100 BAP key AIP-signs posts and replies (authorship)
-- the server-side `APP_PAYMENT_KEY` pays to broadcast those post and reply transactions because they are cheap enough for the app to subsidize
-- a connected BRC-100 wallet is required to post or reply even when the app covers transaction payment
-
-## Lock Storage And Vault
-
-### On-chain lock
-
-The real lock is on-chain:
-
-- a successful `LLM-21` mint transaction creates a block-locked satoshi output
-- on `LockLikeMintBSV21Parallel` mints, the lock output sits after the successor minter output(s)
-- with two branches the lock is at vout `2`. With one branch it is at vout `1`
-- that output enforces the lock duration until it becomes spendable
-- vault unlock currently spends vout `2` via `LOCK_LIKE_MINT_LOCK_VOUT` in `app/lib/unlockCoins.ts`
-- that matches the common two-branch mint shape
-
-### Overlay index
-
-The bsv21 overlay decodes each mint into a lock-like:
-
-- `txid`: the mint transaction id
-- `post_txid`: which post was liked
-- `locker_address`: the address the reward pays
-- `sats_amount`: how many sats were locked
-- `blocks_locked`: lock duration from the contract
-- `block_height`: height recorded on the mint
-- `unlock_height`: height when the lock becomes spendable
-
-That index is for feeds and the vault. It is not the lock itself.
-
-### Vault unlock flow
-
-The vault reads lock rows from `/api/overlay/vault-locks` (bsv21 overlay index) and separates them into:
-
-- `active`: still locked (`unlock_height` above tip)
-- `unlockable`: eligible to be unlocked
-
-When the user clicks `Unlock All`, the app:
-
-1. Reads the active payment key and address from browser `sessionStorage`.
-2. Collects the unlockable mint txids.
-3. Builds a batch unlock transaction that spends the locked outputs.
-4. Broadcasts that transaction.
-5. Refetches the overlay vault index so spent locks leave the unlockable list.
-
-An already-unlocked wallet is required in the vault. The unlock action spends locked outputs with the wallet payment key.
-
-The model is:
-
-- blockchain + overlays = source of truth for lock state and feeds
-- signed `vzn_session` cookie = app login (no profile database row)
-
-## Wallet And Lock Flow
-
-### App Login Flow
-
-```mermaid
-flowchart TD
-  user[User] --> login[WalletChallenge]
-  login --> cookie[vzn_session cookie]
-  cookie --> onesat[1Sat name and avatar]
-  onesat --> walletScreen[WalletPage]
-```
-
-### Wallet Unlock And Vault Flow
-
-```mermaid
-flowchart TD
-  user[User] --> brc100[BRC100Wallet]
-  brc100 --> login[ChallengeVerifySession]
-  login --> cookie[SessionCookie]
-  brc100 --> session[sessionStorageAddresses]
-  session --> post[PostAndLikeActions]
-  post --> mint[LockLikeMintParallelTransaction]
-  mint --> overlay[OverlayMinterPool]
-  mint --> chain[OnChainLockedOutput]
-  overlay --> vault[VaultUnlockAll]
-  chain --> vault
-```
-
-## Infrastructure
-
-### Web app
-
-- Next.js App Router provides the UI and route handlers
-- React 19 powers the client interaction layer
-- Tailwind handles the styling
-
-### Session and overlays
-
-- BRC-100 wallet challenge/verify issues the `vzn_session` cookie
-- bsocial serves posts and replies; bsv21 serves lock-likes and the vault
-- 1Sat serves the published name and avatar
-
-### On-chain services
-
-- `/api/arc-broadcast` submits BEEF transactions using `ARC_API_KEY`
-- `/api/overlay/minters` selects a live `LockLikeMintBSV21Parallel` branch from the BSV21 overlay minter pool
-- `/api/overlay/submit` and related overlay routes submit mint transactions back to the overlay after broadcast
-- cached BEEF data reconstructs parent transactions for selected minter branches
-- token metadata, token UTXOs, and market data are fetched from external BSV services and the overlay
-- `/api/sign-and-pay` uses `APP_PAYMENT_KEY` to fund cheap post and reply transactions
-- the request must include `aipSignature` and `signerAddress` from the user unlocked `owner` key
-- the server does not use app-signed AIP as a substitute
-
-## Bootstrap Locally
-
-### 1. Install dependencies
+## Running Locally
 
 ```bash
 npm install
+cp .env.example .env
 ```
 
-### 2. Auth
+Configure the required variables in `.env`:
 
-App login is a BRC-100 wallet challenge signed into an httpOnly `vzn_session` cookie. Set `AUTH_SESSION_SECRET`.
+- `NEXT_PUBLIC_APP_NAME` — app name written into BSocial `MAP` posts, replies, and likes (e.g. `VZN.gold`)
+- `NEXT_PUBLIC_LLM21_ORIGIN_ID` — active 1Color token origin (`<deployTxid>_0`)
+- `ONESAT_STACK_URL` — base URL of your `1sat-stack` instance
+- `AUTH_SESSION_SECRET` — HMAC secret for session cookies (`openssl rand -hex 32`)
+- `SERVER_WALLET_PRIVATE_KEY` — root private key (64-char hex or WIF) for the server-side BRC-100 wallet that sponsors posts and replies
+- `SERVER_WALLET_DESIRED_UTXOS` — target number of split change UTXOs kept ready for concurrent posts/replies (default: `5` in dev, `40` in prod)
+- `SERVER_WALLET_MIN_UTXO_VALUE` — minimum satoshi value per pooled change UTXO (default: `1000`)
+- `SERVER_WALLET_DB_PATH` — optional SQLite path for the server wallet (default: `.data/server-wallet.sqlite`)
+- `OVERLAY_ADMIN_TOKEN` — optional shared bearer token for `/sync` and `1sat-stack` overlay repairs (must match `overlay.routes.admin_bearer_token` in `1sat-stack`)
 
-### 3. Create `.env.local`
-
-Copy the committed env template and set your values:
+Initialize and fund the server-side BRC-100 wallet using `scripts/server-wallet.ts`:
 
 ```bash
-cp .env.example .env.local
+# 1. Generate a root key and add SERVER_WALLET_PRIVATE_KEY to .env
+npx tsx scripts/server-wallet.ts keygen
+
+# 2. Derive a BRC-29 funding address (prints the follow-up internalize command)
+npx tsx scripts/server-wallet.ts fund-address
+
+# 3. After sending BSV to that address, internalize the funding tx into SQLite
+npx tsx scripts/server-wallet.ts internalize <txid> <derivationPrefix> <derivationSuffix> [vout]
+
+# 4. Split change into SERVER_WALLET_DESIRED_UTXOS ready UTXOs and verify status
+npx tsx scripts/server-wallet.ts split
+npx tsx scripts/server-wallet.ts status
 ```
 
-Edit `.env.local`. Set `AUTH_SESSION_SECRET`, `ARC_API_KEY`, and the overlay URLs. If you run your own token, set your own `NEXT_PUBLIC_LLM21_ORIGIN_ID`. The value in `.env.example` is the `$VZN` origin. See [Environment Variables](#environment-variables) below for descriptions.
-
-### 4. Start the app
+Then start the dev server:
 
 ```bash
 npm run dev
 ```
-
-Open [http://localhost:3000](http://localhost:3000).
-
-## Environment Variables
-
-### Contract-critical
-
-- `NEXT_PUBLIC_LLM21_ORIGIN_ID`: origin ID for the LLM-21 contract lineage the repository follows
-- `NEXT_PUBLIC_APP_NAME`: app name written into the MAP like metadata
-- `ARC_API_KEY`: used to broadcast BEEF transactions
-- `OVERLAY_URL`: base URL for the BSV21 overlay service used to find live minter branches and submit mint events
-
-### Wallet / server transaction support
-
-- `APP_PAYMENT_KEY`: server-side WIF for `/api/sign-and-pay` post and reply funding
-  - client must send `aipSignature` and `signerAddress` from the unlocked `owner` key
-
-### App infrastructure
-
-- `AUTH_SESSION_SECRET`: HMAC secret for `vzn_session` wallet cookies (required)
-- `OVERLAY_URL` / `BSOCIAL_OVERLAY_URL`: bsv21 and bsocial overlay bases for feeds and lock-likes
-
-## Security Caveats
-
-- Private keys never leave the user’s BRC-100 wallet; losing wallet access is outside this app’s recovery scope.
-- Vault unlock status follows the overlay minter tree; refresh after broadcast to see locks leave the unlockable list.
-
-## Mental Model
-
-If you need a quick model of this repository:
-
-1. `LockLikeMintBSV21Parallel` defines the economic and transactional rules, including how remaining supply splits into concurrent minter branches.
-2. The frontend gathers user intent and wallet material to build compliant transactions against one live branch from the overlay minter pool.
-3. BEEF and ARC help the app prove and broadcast those transactions. The overlay indexes live branches and mint events.
-4. The signed session cookie is login. Overlays and 1Sat supply posts, locks, names, and avatars.
-
-## Notes
-
-- Copy `.env.example` to `.env.local` and fill in the required values. See [Environment Variables](#environment-variables) for descriptions.
-- If lock or mint actions fail, the most common causes are a missing `NEXT_PUBLIC_LLM21_ORIGIN_ID`, missing `ARC_API_KEY`, missing `OVERLAY_URL` or overlay connectivity, or missing `APP_PAYMENT_KEY`.

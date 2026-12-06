@@ -8,9 +8,7 @@
     "local:logs": "node scripts/local-with-logs.mjs",
     "format": "biome format --write .",
     "knip": "knip",
-    "deps:circular": "madge --circular --extensions ts,tsx --exclude '^(node_modules|\\.next|\\.sst)' .",
-    "sst:dev": "sst dev",
-    "sst:deploy": "sst deploy",
+    "deps:circular": "madge --circular --extensions ts,tsx --exclude '^(node_modules|\\.next)' .",
     "lint": "eslint .",
     "lint:biome": "biome lint .",
     "lint:biome:fix": "biome lint --write .",
@@ -54,7 +52,6 @@
     "remark-math": "^6.0.0",
     "scrypt-ord": "^1.0.17",
     "scrypt-ts": "^1.4.3",
-    "sst": "^4.2.7",
     "tailwind-merge": "^2.5.5",
     "tailwindcss-animate": "^1.0.7",
     "thinking-orbs": "^0.1.1"

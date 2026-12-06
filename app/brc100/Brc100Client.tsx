@@ -112,6 +112,13 @@ type ParsedLockOutput = {
   instructions: unknown
 }
 
+const BAD_LOCK_TOKEN_IDS = new Set(
+  (process.env.NEXT_PUBLIC_BAD_LOCK_TOKEN_ID ?? '')
+    .split(',')
+    .map((id) => id.trim().toLowerCase())
+    .filter(Boolean)
+)
+
 function parseCustomInstructions(raw?: string): unknown {
   if (!raw) return null
   try {
@@ -119,6 +126,29 @@ function parseCustomInstructions(raw?: string): unknown {
   } catch {
     return raw
   }
+}
+
+function isBadLockOutput(output: WalletOutput, instructions: unknown): boolean {
+  if (BAD_LOCK_TOKEN_IDS.size === 0) return false
+  if (
+    instructions &&
+    typeof instructions === 'object' &&
+    'tokenId' in instructions
+  ) {
+    const tokenId = String(
+      (instructions as { tokenId?: unknown }).tokenId ?? ''
+    )
+      .trim()
+      .toLowerCase()
+    if (tokenId && BAD_LOCK_TOKEN_IDS.has(tokenId)) return true
+  }
+  for (const tag of output.tags ?? []) {
+    const match = /^token:(.+)$/i.exec(tag)
+    if (match && BAD_LOCK_TOKEN_IDS.has(match[1].trim().toLowerCase())) {
+      return true
+    }
+  }
+  return false
 }
 
 function parseUnlockHeight(
@@ -576,9 +606,9 @@ export default function Brc100Client() {
 
   const { unlockableLocks, stillLockedLocks, unlockableSats, stillLockedSats } =
     useMemo(() => {
-      const classified = (baskets.locks?.outputs ?? []).map((output) =>
-        classifyLockOutput(output, blockHeight)
-      )
+      const classified = (baskets.locks?.outputs ?? [])
+        .map((output) => classifyLockOutput(output, blockHeight))
+        .filter((item) => !isBadLockOutput(item.output, item.instructions))
 
       const unlockable = classified
         .filter((item) => item.isUnlockable)

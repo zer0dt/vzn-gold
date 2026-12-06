@@ -60,7 +60,7 @@ const getCachedBlockHeightInner = unstable_cache(
 )
 
 /**
- * Shared server-cached chain tip height (OpenNext S3/DynamoDB incremental cache, 10s TTL).
+ * Shared server-cached chain tip height (Next.js data cache, 30s revalidate).
  */
 export async function getCachedBlockHeight(): Promise<number> {
   return getCachedBlockHeightInner()

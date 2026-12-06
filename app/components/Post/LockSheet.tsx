@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { Check, Cpu, Lock, Loader2, LogIn } from 'lucide-react';
+import { Check, ChevronDown, Cpu, Lock, Loader2, LogIn } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Dialog,
@@ -113,6 +113,7 @@ export const LockSheet = ({
   const [mintDurationMs, setMintDurationMs] = useState<number | null>(null);
   const [view, setView] = useState<LockView>('form');
   const [successTxid, setSuccessTxid] = useState<string | null>(null);
+  const [showFeeDetails, setShowFeeDetails] = useState(false);
   const reduceMotion = useReducedMotion();
   const { toast } = useToast();
   const { user } = useAuth();
@@ -202,6 +203,7 @@ export const LockSheet = ({
       setView('form');
       setSuccessTxid(null);
       setMintDurationMs(null);
+      setShowFeeDetails(false);
     }
 
     void ensureLlmArtifactPrefetch().catch((error) => {
@@ -363,13 +365,15 @@ export const LockSheet = ({
                     </div>
 
                     {(contractCreatorFeeSats !== null || contractPlatformFeeSats !== null) && (
-                      <div className="vzn-liquid-glass-inset overflow-hidden rounded-2xl px-3.5 py-3 sm:px-4">
-                        <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                          Fee recipients
-                        </div>
-                        <div className="space-y-2">
-                          {contractCreatorFeeSats !== null && contractCreatorFeeSats > 0 && (
-                            <div className="flex items-center justify-between gap-2">
+                      <div className="vzn-liquid-glass-inset overflow-hidden rounded-2xl px-3.5 py-2.5 sm:px-4">
+                        <button
+                          type="button"
+                          onClick={() => setShowFeeDetails((prev) => !prev)}
+                          aria-expanded={showFeeDetails}
+                          className="flex w-full items-center justify-between gap-2 text-left focus-visible:outline-none"
+                        >
+                          {contractCreatorFeeSats !== null && contractCreatorFeeSats > 0 ? (
+                            <>
                               <div className="flex min-w-0 items-center gap-2">
                                 {creatorAvatarUrl ? (
                                   <img
@@ -387,61 +391,94 @@ export const LockSheet = ({
                                   <span className="font-medium">{creatorLabel}</span>
                                 </div>
                               </div>
-                              <div className="shrink-0 text-right font-post-mono text-xs tabular-nums text-foreground">
+                              <div className="flex shrink-0 items-center gap-1.5 text-right font-post-mono text-xs tabular-nums text-foreground">
                                 <span>{contractCreatorFeeSats.toLocaleString()} sats</span>
                                 {!isPriceError && bsvPrice ? (
-                                  <span className="ml-1.5 text-[11px] text-muted-foreground">
+                                  <span className="hidden text-[11px] text-muted-foreground sm:inline">
                                     ({formatFeeUSD(contractCreatorFeeSats, bsvPrice)})
                                   </span>
                                 ) : null}
+                                <ChevronDown
+                                  className={`h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-300 ease-out motion-reduce:transition-none ${
+                                    showFeeDetails ? 'rotate-180' : ''
+                                  }`}
+                                />
                               </div>
-                            </div>
-                          )}
-
-                          {contractPlatformFeeSats !== null && contractPlatformFeeSats > 0 && (
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex min-w-0 items-center gap-2">
-                                <div className="flex h-5 w-5 shrink-0 items-center justify-center">
-                                  <ThinkingOrb
-                                    state="searching"
-                                    size={20}
-                                    speed={0.5}
-                                    aria-hidden="true"
-                                  />
-                                </div>
-                                <div className="min-w-0 truncate text-xs text-foreground">
-                                  <span className="text-muted-foreground">Platform · </span>
-                                  <span className="font-medium">VZN.gold</span>
-                                </div>
-                              </div>
-                              <div className="shrink-0 text-right font-post-mono text-xs tabular-nums text-foreground">
-                                <span>{contractPlatformFeeSats.toLocaleString()} sats</span>
-                                {!isPriceError && bsvPrice ? (
-                                  <span className="ml-1.5 text-[11px] text-muted-foreground">
-                                    ({formatFeeUSD(contractPlatformFeeSats, bsvPrice)})
-                                  </span>
-                                ) : null}
-                              </div>
-                            </div>
-                          )}
-
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex min-w-0 items-center gap-2">
-                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-foreground/10 bg-foreground/5 text-muted-foreground dark:border-white/10 dark:bg-white/5">
-                                <Cpu className="h-3 w-3" />
+                            </>
+                          ) : (
+                            <>
+                              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                                Platform & miner fees
                               </span>
-                              <div className="min-w-0 truncate text-xs text-foreground">
-                                <span className="text-muted-foreground">Miner · </span>
-                                <span className="font-medium">BSV Network</span>
-                              </div>
-                            </div>
-                            <div className="shrink-0 text-right font-post-mono text-xs tabular-nums text-foreground">
-                              <span>~{ESTIMATED_MINER_FEE_SATS.toLocaleString()} sats</span>
-                              {!isPriceError && bsvPrice ? (
-                                <span className="ml-1.5 text-[11px] text-muted-foreground">
-                                  ({formatFeeUSD(ESTIMATED_MINER_FEE_SATS, bsvPrice)})
+                              <div className="flex shrink-0 items-center gap-1.5 font-post-mono text-xs tabular-nums text-foreground">
+                                <span>
+                                  ~{((contractPlatformFeeSats ?? 0) + ESTIMATED_MINER_FEE_SATS).toLocaleString()} sats
                                 </span>
-                              ) : null}
+                                <ChevronDown
+                                  className={`h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-300 ease-out motion-reduce:transition-none ${
+                                    showFeeDetails ? 'rotate-180' : ''
+                                  }`}
+                                />
+                              </div>
+                            </>
+                          )}
+                        </button>
+
+                        <div
+                          aria-hidden={!showFeeDetails}
+                          inert={!showFeeDetails}
+                          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${
+                            showFeeDetails ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                          }`}
+                        >
+                          <div className="overflow-hidden">
+                            <div className="mt-2.5 space-y-2 border-t border-foreground/[0.08] pt-2.5 dark:border-white/[0.08]">
+                              {contractPlatformFeeSats !== null && contractPlatformFeeSats > 0 && (
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex min-w-0 items-center gap-2">
+                                    <div className="flex h-5 w-5 shrink-0 items-center justify-center">
+                                      <ThinkingOrb
+                                        state="searching"
+                                        size={20}
+                                        speed={0.5}
+                                        aria-hidden="true"
+                                      />
+                                    </div>
+                                    <div className="min-w-0 truncate text-xs text-foreground">
+                                      <span className="text-muted-foreground">Platform · </span>
+                                      <span className="font-medium">VZN.gold</span>
+                                    </div>
+                                  </div>
+                                  <div className="shrink-0 text-right font-post-mono text-xs tabular-nums text-foreground">
+                                    <span>{contractPlatformFeeSats.toLocaleString()} sats</span>
+                                    {!isPriceError && bsvPrice ? (
+                                      <span className="ml-1.5 text-[11px] text-muted-foreground">
+                                        ({formatFeeUSD(contractPlatformFeeSats, bsvPrice)})
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              )}
+
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-foreground/10 bg-foreground/5 text-muted-foreground dark:border-white/10 dark:bg-white/5">
+                                    <Cpu className="h-3 w-3" />
+                                  </span>
+                                  <div className="min-w-0 truncate text-xs text-foreground">
+                                    <span className="text-muted-foreground">Miner · </span>
+                                    <span className="font-medium">BSV Network</span>
+                                  </div>
+                                </div>
+                                <div className="shrink-0 text-right font-post-mono text-xs tabular-nums text-foreground">
+                                  <span>~{ESTIMATED_MINER_FEE_SATS.toLocaleString()} sats</span>
+                                  {!isPriceError && bsvPrice ? (
+                                    <span className="ml-1.5 text-[11px] text-muted-foreground">
+                                      ({formatFeeUSD(ESTIMATED_MINER_FEE_SATS, bsvPrice)})
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -449,20 +486,9 @@ export const LockSheet = ({
                     )}
 
                     <p className="px-1 text-xs text-foreground/70 dark:text-muted-foreground">
-                      {contractSats !== null && contractBlocks !== null ? (
-                        <>
-                          You are about to lock {contractSats.toLocaleString()} satoshis for{' '}
-                          {contractBlocks.toLocaleString()} blocks.
-                          <br />
-                          This action is irreversible. Fees apply.
-                        </>
-                      ) : (
-                        <>
-                          Loading the live contract lock amount and duration.
-                          <br />
-                          Fees apply.
-                        </>
-                      )}
+                      {contractSats !== null && contractBlocks !== null
+                        ? 'This action is irreversible. Fees apply.'
+                        : 'Loading live contract settings. Fees apply.'}
                     </p>
                   </div>
                 </motion.div>

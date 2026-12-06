@@ -533,11 +533,11 @@ body {
     overscroll-behavior: contain;
     background: linear-gradient(
       152deg,
-      rgba(255, 254, 250, 0.82) 0%,
-      rgba(250, 246, 238, 0.72) 52%,
-      rgba(255, 252, 244, 0.78) 100%
+      rgba(255, 254, 250, 0.91) 0%,
+      rgba(250, 246, 238, 0.86) 52%,
+      rgba(255, 252, 244, 0.9) 100%
     );
-    border: 1px solid rgba(255, 255, 255, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.88);
     box-shadow:
       inset 0 1px 0 0 rgba(255, 255, 255, 0.96),
       inset 1px 0 0 0 rgba(255, 255, 255, 0.68),
@@ -546,8 +546,8 @@ body {
       0 0 0 1px rgba(196, 146, 56, 0.18),
       0 28px 70px -20px rgba(32, 22, 8, 0.34),
       0 6px 18px -6px rgba(32, 22, 8, 0.14);
-    -webkit-backdrop-filter: blur(28px) saturate(180%) brightness(1.04);
-    backdrop-filter: blur(28px) saturate(180%) brightness(1.04);
+    -webkit-backdrop-filter: blur(32px) saturate(135%) brightness(1.05);
+    backdrop-filter: blur(32px) saturate(135%) brightness(1.05);
   }
 
   .vzn-liquid-glass-modal::after {
@@ -569,6 +569,19 @@ body {
       0 0 0 1px rgba(217, 152, 42, 0.24),
       0 30px 76px -20px rgba(32, 22, 8, 0.36),
       0 6px 18px -6px rgba(32, 22, 8, 0.16);
+  }
+
+  /* Floating menu without a full-screen scrim: higher light-theme opacity so feed images stay legible */
+  .vzn-liquid-glass-menu {
+    background: linear-gradient(
+      152deg,
+      rgba(255, 254, 250, 0.96) 0%,
+      rgba(250, 246, 238, 0.93) 52%,
+      rgba(255, 252, 244, 0.95) 100%
+    );
+    border-color: rgba(255, 255, 255, 0.92);
+    -webkit-backdrop-filter: blur(36px) saturate(125%) brightness(1.06);
+    backdrop-filter: blur(36px) saturate(125%) brightness(1.06);
   }
 
   .dark .vzn-liquid-glass {
@@ -686,6 +699,26 @@ body {
       0 1px 0 rgba(255, 255, 255, 0.72);
   }
 
+  .vzn-liquid-glass-modal .vzn-liquid-glass-inset {
+    background: linear-gradient(
+      180deg,
+      rgba(244, 238, 226, 0.72) 0%,
+      rgba(250, 246, 238, 0.58) 100%
+    );
+    border-color: rgba(112, 90, 56, 0.16);
+  }
+
+  .vzn-liquid-glass-menu .vzn-liquid-glass-inset {
+    background: linear-gradient(
+      180deg,
+      rgba(244, 238, 226, 0.86) 0%,
+      rgba(250, 246, 238, 0.78) 100%
+    );
+    border-color: rgba(112, 90, 56, 0.18);
+  }
+
+  .dark .vzn-liquid-glass-menu .vzn-liquid-glass-inset,
+  .dark .vzn-liquid-glass-modal .vzn-liquid-glass-inset,
   .dark .vzn-liquid-glass-inset {
     background: rgba(10, 8, 5, 0.48);
     border: 1px solid rgba(255, 242, 206, 0.12);

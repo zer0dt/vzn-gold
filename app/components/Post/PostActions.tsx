@@ -366,18 +366,13 @@ export const PostActions = React.memo(
                 sideOffset={8}
                 onClick={stopPropagation}
               >
-                <div className="flex items-center justify-between gap-3 border-b border-foreground/10 dark:border-white/10 px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <span className="relative flex h-2 w-2 flex-shrink-0">
-                      <span className="absolute inset-0 animate-ping rounded-full bg-amber-400/70" />
-                      <span className="relative h-2 w-2 rounded-full bg-amber-400" />
-                    </span>
-                    <span className="font-mono text-xs uppercase tracking-[0.18em] text-muted-foreground">
-                      Lock Terminal
-                    </span>
-                  </div>
-                  <span className="font-post-mono text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-300">
-                    {formatSatsAbbreviated(totalLockedSats)} sats
+                <div className="flex items-center gap-2 border-b border-foreground/10 dark:border-white/10 px-4 py-3">
+                  <span className="relative flex h-2 w-2 flex-shrink-0">
+                    <span className="absolute inset-0 animate-ping rounded-full bg-amber-400/70" />
+                    <span className="relative h-2 w-2 rounded-full bg-amber-400" />
+                  </span>
+                  <span className="font-mono text-xs uppercase tracking-[0.18em] text-muted-foreground">
+                    Lock Terminal
                   </span>
                 </div>
 

@@ -103,7 +103,7 @@ export default function SyncClient() {
               htmlFor="catchup-secret"
               className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground"
             >
-              Backfill secret
+              Overlay admin token
             </Label>
             <Input
               id="catchup-secret"
@@ -112,7 +112,7 @@ export default function SyncClient() {
               onChange={(event) => setSecret(event.target.value)}
               autoComplete="off"
               disabled={running !== null}
-              placeholder="Enter BACKFILL_SECRET"
+              placeholder="Enter OVERLAY_ADMIN_TOKEN"
               className="vzn-liquid-glass-input h-11 rounded-2xl px-3.5 text-foreground focus-visible:ring-2 focus-visible:ring-amber-400/30 focus-visible:ring-offset-0"
             />
           </div>

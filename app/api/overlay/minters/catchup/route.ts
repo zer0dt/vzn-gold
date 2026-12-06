@@ -18,15 +18,15 @@ function flag(value: string | null, fallback: boolean): boolean {
  * Catch the local BSV-21 overlay up to chain by following spends of the live minter frontier.
  * Streams NDJSON: one log event per line, then `{ "phase": "result", ... }`.
  *
- * Auth: Authorization: Bearer $BACKFILL_SECRET
+ * Auth: Authorization: Bearer $OVERLAY_ADMIN_TOKEN
  * Query: maxRounds (default 50), dryRun=1
  */
 export async function POST(request: Request) {
-  const secret = process.env.BACKFILL_SECRET?.trim()
-  if (!secret) {
-    return NextResponse.json({ error: 'BACKFILL_SECRET is not configured' }, { status: 503 })
+  const overlayAdminToken = process.env.OVERLAY_ADMIN_TOKEN?.trim()
+  if (!overlayAdminToken) {
+    return NextResponse.json({ error: 'OVERLAY_ADMIN_TOKEN is not configured' }, { status: 503 })
   }
-  if (readBearer(request) !== secret) {
+  if (readBearer(request) !== overlayAdminToken) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
@@ -53,7 +53,6 @@ export async function POST(request: Request) {
       }
 
       try {
-        const overlayAdminToken = process.env.OVERLAY_ADMIN_TOKEN?.trim() || secret
         const result = await catchUpMinterFrontier({
           originId,
           maxRounds,
