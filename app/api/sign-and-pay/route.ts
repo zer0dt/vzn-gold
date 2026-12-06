@@ -19,6 +19,10 @@ import {
     MAX_POST_IMAGE_BYTES,
 } from '@/app/lib/post-image-utils';
 import { ingestBsocialTransaction } from '@/app/lib/overlay/bsocial';
+import {
+    isServerWalletConfigured,
+    sponsorOpReturnAction,
+} from '@/app/lib/brc100/server-wallet';
 
 const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || DEFAULT_APP_NAME;
 
@@ -251,19 +255,6 @@ export async function POST(req: Request) {
             );
         }
 
-        // Get the app payment key from server-side environment (NOT NEXT_PUBLIC_)
-        const appPaymentKey = process.env.APP_PAYMENT_KEY;
-        if (!appPaymentKey) {
-            console.error('APP_PAYMENT_KEY is not configured on the server');
-            return NextResponse.json({ error: 'Server configuration error' }, { status: 500 });
-        }
-
-        // Create private key from WIF
-        const privateKey = PrivateKey.fromWif(appPaymentKey);
-        const address = privateKey.toAddress();
-
-        console.log(`[sign-and-pay] App wallet address: ${address}`);
-
         const unsignedOutputs = buildUnsignedBSocialOutputs({
             content: finalContent,
             appName: APP_NAME,
@@ -278,118 +269,149 @@ export async function POST(req: Request) {
         // Build the OP_RETURN script
         const opReturnScripts = signedOutputs.map(buildOpReturnScript);
 
-        // Estimate transaction size for fee calculation
-        // Base tx size + OP_RETURN outputs + P2PKH input + P2PKH change output
-        const opReturnOutputsSize = opReturnScripts.reduce(
-            (total, script) => total + (script.toHex().length / 2) + 9,
-            0
-        );
-        const estimatedTxSize = 10 + opReturnOutputsSize + 148 + 34; // overhead + opreturns + input + change
-        const txFee = Math.ceil(estimatedTxSize * FEE_RATE) + 1;
+        let broadcastTxid: string | null = null;
+        let signedTxHex: string | null = null;
 
-        console.log(`[sign-and-pay] Estimated tx size: ${estimatedTxSize}, fee: ${txFee}`);
+        if (isServerWalletConfigured()) {
+            console.log('[sign-and-pay] Sponsoring transaction via BRC-100 server wallet');
+            const sponsored = await sponsorOpReturnAction({
+                opReturnScripts,
+                description:
+                    postType === 'reply' ? 'VZN.gold BSocial reply' : 'VZN.gold BSocial post',
+            });
+            broadcastTxid = sponsored.txid;
+            signedTxHex = sponsored.rawTxHex;
+            console.log(`[sign-and-pay] BRC-100 server wallet broadcast txid: ${broadcastTxid}`);
+        } else {
+            // Fallback: legacy single-address APP_PAYMENT_KEY flow when SERVER_WALLET_PRIVATE_KEY is unset
+            const appPaymentKey = process.env.APP_PAYMENT_KEY;
+            if (!appPaymentKey) {
+                console.error('Neither SERVER_WALLET_PRIVATE_KEY nor APP_PAYMENT_KEY is configured on the server');
+                return NextResponse.json({ error: 'Server configuration error' }, { status: 500 });
+            }
 
-        // Get UTXOs for the transaction
-        const utxos = await getPaymentUTXOs(address, txFee);
-        console.log(`[sign-and-pay] Selected ${utxos.length} UTXOs`);
+            // Create private key from WIF
+            const privateKey = PrivateKey.fromWif(appPaymentKey);
+            const address = privateKey.toAddress();
 
-        if (!utxos.length) {
-            return NextResponse.json({ error: 'Insufficient funds in app wallet' }, { status: 500 });
-        }
+            console.log(`[sign-and-pay] App wallet address (legacy fallback): ${address}`);
 
-        // Create transaction
-        const tx = new Transaction();
+            // Estimate transaction size for fee calculation
+            // Base tx size + OP_RETURN outputs + P2PKH input + P2PKH change output
+            const opReturnOutputsSize = opReturnScripts.reduce(
+                (total, script) => total + (script.toHex().length / 2) + 9,
+                0
+            );
+            const estimatedTxSize = 10 + opReturnOutputsSize + 148 + 34; // overhead + opreturns + input + change
+            const txFee = Math.ceil(estimatedTxSize * FEE_RATE) + 1;
 
-        // Add inputs with source transactions
-        for (const utxo of utxos) {
-            // Fetch source transaction (1sat-stack BEEF first, then WOC/Bitails fallback)
-            const sourceTxHex = (await getRawTransactionHexForTxid(utxo.txid)).replace(/"/g, '');
-            const sourceTransaction = Transaction.fromHex(sourceTxHex);
+            console.log(`[sign-and-pay] Estimated tx size: ${estimatedTxSize}, fee: ${txFee}`);
 
-            // Create unlocking script template for P2PKH
-            const unlockingScriptTemplate = new P2PKH().unlock(
-                privateKey,
-                'all',
-                false,
-                utxo.satoshis,
-                sourceTransaction.outputs[utxo.vout].lockingScript
+            // Get UTXOs for the transaction
+            const utxos = await getPaymentUTXOs(address, txFee);
+            console.log(`[sign-and-pay] Selected ${utxos.length} UTXOs`);
+
+            if (!utxos.length) {
+                return NextResponse.json({ error: 'Insufficient funds in app wallet' }, { status: 500 });
+            }
+
+            // Create transaction
+            const tx = new Transaction();
+
+            // Add inputs with source transactions
+            for (const utxo of utxos) {
+                // Fetch source transaction (1sat-stack BEEF first, then WOC/Bitails fallback)
+                const sourceTxHex = (await getRawTransactionHexForTxid(utxo.txid)).replace(/"/g, '');
+                const sourceTransaction = Transaction.fromHex(sourceTxHex);
+
+                // Create unlocking script template for P2PKH
+                const unlockingScriptTemplate = new P2PKH().unlock(
+                    privateKey,
+                    'all',
+                    false,
+                    utxo.satoshis,
+                    sourceTransaction.outputs[utxo.vout].lockingScript
+                );
+
+                tx.addInput({
+                    sourceTransaction,
+                    sourceOutputIndex: utxo.vout,
+                    unlockingScriptTemplate,
+                    sequence: 0xffffffff
+                });
+            }
+
+            // Add OP_RETURN output(s)
+            for (const opReturnScript of opReturnScripts) {
+                tx.addOutput({
+                    lockingScript: opReturnScript,
+                    satoshis: 0
+                });
+            }
+
+            // Calculate total input satoshis
+            const inputSatoshis = utxos.reduce((t, e) => t + e.satoshis, 0);
+
+            // Add change output if needed
+            const changeAmount = inputSatoshis - txFee;
+            if (changeAmount > 0) {
+                tx.addOutput({
+                    lockingScript: new P2PKH().lock(address),
+                    satoshis: changeAmount,
+                    change: true
+                });
+            }
+
+            // Keep the manually calculated fee/change so posts match the lock mining fee.
+            await tx.sign();
+
+            const outputSatoshis = tx.outputs.reduce((total, output) => total + (output.satoshis ?? 0), 0);
+            const actualFee = inputSatoshis - outputSatoshis;
+            const txSizeBytes = tx.toHex().length / 2;
+            const actualFeeRate = txSizeBytes > 0 ? (actualFee * 1000) / txSizeBytes : 0;
+            console.log(
+                `[sign-and-pay] Final tx size: ${txSizeBytes} bytes, fee: ${actualFee} sats, fee rate: ${actualFeeRate.toFixed(3)} sat/kB`
             );
 
-            tx.addInput({
-                sourceTransaction,
-                sourceOutputIndex: utxo.vout,
-                unlockingScriptTemplate,
-                sequence: 0xffffffff
+            signedTxHex = tx.toHex();
+            console.log('[sign-and-pay] Transaction signed, broadcasting...');
+
+            // Broadcast the transaction
+            const broadcastResponse = await fetch('https://api.bitails.io/tx/broadcast', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ raw: signedTxHex })
             });
-        }
 
-        // Add OP_RETURN output(s)
-        for (const opReturnScript of opReturnScripts) {
-            tx.addOutput({
-                lockingScript: opReturnScript,
-                satoshis: 0
-            });
-        }
+            if (!broadcastResponse.ok) {
+                const errorBody = await broadcastResponse.text();
+                console.error('[sign-and-pay] Broadcast error:', errorBody);
+                try {
+                    const errorJson = JSON.parse(errorBody);
+                    const message = errorJson.message || errorJson.detail || errorJson.description || errorJson.error || errorBody;
+                    return NextResponse.json({ error: `Broadcast failed: ${message}` }, { status: 500 });
+                } catch (e) {
+                    return NextResponse.json({ error: `Broadcast failed: ${errorBody}` }, { status: 500 });
+                }
+            }
 
-        // Calculate total input satoshis
-        const inputSatoshis = utxos.reduce((t, e) => t + e.satoshis, 0);
+            const result = await broadcastResponse.json();
+            console.log('[sign-and-pay] Broadcast result:', result);
 
-        // Add change output if needed
-        const changeAmount = inputSatoshis - txFee;
-        if (changeAmount > 0) {
-            tx.addOutput({
-                lockingScript: new P2PKH().lock(address),
-                satoshis: changeAmount,
-                change: true
-            });
-        }
-
-        // Keep the manually calculated fee/change so posts match the lock mining fee.
-        await tx.sign();
-
-        const outputSatoshis = tx.outputs.reduce((total, output) => total + (output.satoshis ?? 0), 0);
-        const actualFee = inputSatoshis - outputSatoshis;
-        const txSizeBytes = tx.toHex().length / 2;
-        const actualFeeRate = txSizeBytes > 0 ? (actualFee * 1000) / txSizeBytes : 0;
-        console.log(
-            `[sign-and-pay] Final tx size: ${txSizeBytes} bytes, fee: ${actualFee} sats, fee rate: ${actualFeeRate.toFixed(3)} sat/kB`
-        );
-
-        const signedTxHex = tx.toHex();
-        console.log('[sign-and-pay] Transaction signed, broadcasting...');
-
-        // Broadcast the transaction
-        const broadcastResponse = await fetch('https://api.bitails.io/tx/broadcast', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ raw: signedTxHex })
-        });
-
-        if (!broadcastResponse.ok) {
-            const errorBody = await broadcastResponse.text();
-            console.error('[sign-and-pay] Broadcast error:', errorBody);
-            try {
-                const errorJson = JSON.parse(errorBody);
-                const message = errorJson.message || errorJson.detail || errorJson.description || errorJson.error || errorBody;
+            if (result && (result.error || result.message || result.description)) {
+                const message = result.error?.message || result.error || result.message || result.description || 'Unknown broadcast error';
                 return NextResponse.json({ error: `Broadcast failed: ${message}` }, { status: 500 });
-            } catch (e) {
-                return NextResponse.json({ error: `Broadcast failed: ${errorBody}` }, { status: 500 });
+            }
+
+            if (result && result.txid) {
+                broadcastTxid = result.txid;
+                console.log(`[sign-and-pay] Transaction broadcast successfully: ${broadcastTxid}`);
             }
         }
 
-        const result = await broadcastResponse.json();
-        console.log('[sign-and-pay] Broadcast result:', result);
-
-        if (result && (result.error || result.message || result.description)) {
-            const message = result.error?.message || result.error || result.message || result.description || 'Unknown broadcast error';
-            return NextResponse.json({ error: `Broadcast failed: ${message}` }, { status: 500 });
-        }
-
-        if (result && result.txid) {
-            console.log(`[sign-and-pay] Transaction broadcast successfully: ${result.txid}`);
-
+        if (broadcastTxid && signedTxHex) {
             // Index into the bsocial overlay immediately so the NEW feed and reply
             // threads see the tx before the next mined block.
             let ingested = false
@@ -397,7 +419,7 @@ export async function POST(req: Request) {
             for (let attempt = 0; attempt < 3 && !ingested; attempt++) {
                 try {
                     const ingestedTxid = await ingestBsocialTransaction(signedTxHex);
-                    console.log(`[sign-and-pay] Ingested into bsocial overlay: ${ingestedTxid || result.txid}`);
+                    console.log(`[sign-and-pay] Ingested into bsocial overlay: ${ingestedTxid || broadcastTxid}`);
                     ingested = true
                 } catch (error) {
                     ingestError = error
@@ -410,7 +432,7 @@ export async function POST(req: Request) {
                     return NextResponse.json(
                         {
                             error: 'Reply was broadcast, but the bsocial overlay did not accept it.',
-                            txid: result.txid,
+                            txid: broadcastTxid,
                         },
                         { status: 502 }
                     );
@@ -422,7 +444,7 @@ export async function POST(req: Request) {
                 revalidateTag('new-feed', { expire: 0 });
             }
 
-            return NextResponse.json({ txid: result.txid }, { status: 201 });
+            return NextResponse.json({ txid: broadcastTxid }, { status: 201 });
         }
 
         return NextResponse.json({ error: 'Unexpected broadcast response' }, { status: 502 });

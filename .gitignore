@@ -56,3 +56,6 @@ next-env.d.ts
 # local AI/editor metadata
 .agents
 .cursor
+
+# local server BRC-100 wallet SQLite storage
+/.data/

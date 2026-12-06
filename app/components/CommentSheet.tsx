@@ -27,7 +27,7 @@ import {
   formatProfileDisplayName,
   isBapIdLikeUsername,
 } from "@/app/lib/display-username";
-import { wocTxUrl } from "@/app/lib/explorer";
+import { bananaBlocksTxUrl } from "@/app/lib/explorer";
 import { profilePath } from "@/app/lib/profile-path";
 import {
   formatImageSize,
@@ -177,7 +177,7 @@ function ReplyItem({
             )}
             <span className="text-xs text-muted-foreground/80">·</span>
             <a
-              href={wocTxUrl(reply.txid)}
+              href={bananaBlocksTxUrl(reply.txid)}
               target="_blank"
               rel="noopener noreferrer"
               title={
@@ -193,11 +193,11 @@ function ReplyItem({
             </a>
           </div>
           <a
-            href={wocTxUrl(reply.txid)}
+            href={bananaBlocksTxUrl(reply.txid)}
             target="_blank"
             rel="noopener noreferrer"
             className="ml-2 flex-shrink-0 font-post-mono text-[11px] tabular-nums text-muted-foreground/70 transition-colors hover:text-amber-500 dark:hover:text-amber-300"
-            title={`View on Whatsonchain: ${reply.txid}`}
+            title={`View on BananaBlocks: ${reply.txid}`}
           >
             {formatShortTxid(reply.txid)}
           </a>

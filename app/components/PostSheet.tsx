@@ -11,7 +11,7 @@ import {
 } from "@/app/components/ui/dialog";
 import { Button } from "@/app/components/ui/button";
 import { Textarea } from "@/app/components/ui/textarea";
-import { ImagePlus, Loader2, X } from "lucide-react";
+import { Check, ImagePlus, Loader2, X } from "lucide-react";
 import { useToast } from "@/app/hooks/use-toast";
 import ReactMarkdown from "react-markdown";
 import remarkMath from "remark-math";
@@ -131,6 +131,44 @@ const DexScreenerEmbed = ({ url }: { url: string }) => {
   );
 };
 
+type PostStage = 'idle' | 'signing' | 'broadcasting' | 'publishing' | 'done';
+
+const POST_STAGE_STEPS: Array<{ id: Exclude<PostStage, 'idle' | 'done'>; label: string }> = [
+  { id: 'signing', label: 'Sign' },
+  { id: 'broadcasting', label: 'Broadcast' },
+  { id: 'publishing', label: 'Publish' },
+];
+
+const POST_STAGE_META: Record<
+  Exclude<PostStage, 'idle'>,
+  { status: string; buttonLabel: string; progress: number; stepIndex: number }
+> = {
+  signing: {
+    status: 'Signing with your wallet…',
+    buttonLabel: 'Signing…',
+    progress: 28,
+    stepIndex: 0,
+  },
+  broadcasting: {
+    status: 'Broadcasting & indexing on-chain…',
+    buttonLabel: 'Broadcasting…',
+    progress: 68,
+    stepIndex: 1,
+  },
+  publishing: {
+    status: 'Publishing to feed…',
+    buttonLabel: 'Publishing…',
+    progress: 92,
+    stepIndex: 2,
+  },
+  done: {
+    status: 'Posted!',
+    buttonLabel: 'Posted',
+    progress: 100,
+    stepIndex: 3,
+  },
+};
+
 function containsTwitterStatusUrl(value: string): boolean {
   return TWITTER_STATUS_URL_PATTERN.test(value);
 }
@@ -150,7 +188,7 @@ export default function PostSheet({
   const [isImageProcessing, setIsImageProcessing] = useState(false);
   const [selectedImage, setSelectedImage] = useState<PreparedPostImage | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
-  const [progress, setProgress] = useState(0);
+  const [postStage, setPostStage] = useState<PostStage>('idle');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const { toast } = useToast();
   const { user, isLoading: isAuthLoading } = useAuth();
@@ -183,7 +221,7 @@ export default function PostSheet({
     setIsImageProcessing(false);
     setSelectedImage(null);
     setImageError(null);
-    setProgress(0);
+    setPostStage('idle');
     setElapsedSeconds(0);
     if (imageInputRef.current) {
       imageInputRef.current.value = "";
@@ -308,11 +346,9 @@ export default function PostSheet({
     }
 
     setIsLoading(true);
-    setProgress(0);
+    setPostStage('signing');
 
     try {
-      setProgress(25);
-
       // Generate AIP signature via builtin WIF or BRC-100 wallet
       const aipData = await signContentWithActiveWallet(
         finalContent,
@@ -332,13 +368,13 @@ export default function PostSheet({
           description: "Could not sign with your wallet. Unlock or connect your wallet and try again.",
         });
         setIsLoading(false);
+        setPostStage('idle');
         return;
       }
 
-      setProgress(50);
+      setPostStage('broadcasting');
 
-      // Call server-side API to sign and broadcast the transaction
-      // This keeps the APP_PAYMENT_KEY secure on the server
+      // Call server-side API to fund, broadcast, and index the transaction
       const response = await fetch('/api/sign-and-pay', {
         method: 'POST',
         headers: {
@@ -353,8 +389,6 @@ export default function PostSheet({
         })
       });
 
-      setProgress(80);
-
       if (!response.ok) {
         const error = await response.json();
         console.error('Sign and pay error:', error);
@@ -363,7 +397,7 @@ export default function PostSheet({
 
       const { txid } = await response.json();
       console.log('Transaction broadcasted successfully via API:', txid);
-      setProgress(95);
+      setPostStage('publishing');
 
       // *** Optimistic Update: Add post to feed cache immediately ***
       try {
@@ -397,11 +431,11 @@ export default function PostSheet({
       }
       // *** End Optimistic Update ***
 
-      toast({ description: "Post created successfully!", duration: 1200 });
+      setPostStage('done');
+      toast({ description: "Post created successfully!", duration: 1500 });
+      await new Promise((resolve) => window.setTimeout(resolve, 450));
       resetState();
-      setTimeout(() => {
-        onClose();
-      }, 500);
+      onClose();
     } catch (error) {
       console.error("Error creating post:", error);
       toast({
@@ -409,9 +443,8 @@ export default function PostSheet({
         description:
           error instanceof Error ? error.message : "Failed to create post",
       });
-    } finally {
       setIsLoading(false);
-      setProgress(0);
+      setPostStage('idle');
     }
   };
 
@@ -589,6 +622,7 @@ export default function PostSheet({
                   fontSize: "16px"
                 }}
                 maxLength={2000}
+                disabled={isLoading}
                 autoComplete="off"
                 autoCorrect="off"
                 autoCapitalize="off"
@@ -643,14 +677,73 @@ export default function PostSheet({
           </div>
 
           <div className="space-y-3.5 border-t border-foreground/[0.08] pt-3.5 dark:border-white/[0.09]">
-            {isLoading && (
-              <div className="h-1.5 w-full overflow-hidden rounded-full border border-white/40 bg-foreground/[0.08] dark:border-white/10 dark:bg-black/35">
+            {isLoading && postStage !== 'idle' && (() => {
+              const stageMeta = POST_STAGE_META[postStage];
+              return (
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_12px_-2px_rgba(245,158,11,0.7)] transition-[width] duration-150"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-            )}
+                  role="status"
+                  aria-live="polite"
+                  className="vzn-liquid-glass-inset space-y-2.5 rounded-2xl px-3.5 py-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      {postStage === 'done' ? (
+                        <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                      ) : (
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-amber-600 dark:text-amber-300" />
+                      )}
+                      <span className="truncate text-xs font-medium text-foreground">
+                        {stageMeta.status}
+                      </span>
+                    </div>
+                    <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+                      {elapsedSeconds}s
+                    </span>
+                  </div>
+
+                  <div className="h-1.5 w-full overflow-hidden rounded-full border border-white/40 bg-foreground/[0.08] dark:border-white/10 dark:bg-black/35">
+                    <div
+                      className={cn(
+                        "h-full rounded-full transition-[width] duration-300 ease-out",
+                        postStage === 'done'
+                          ? "bg-gradient-to-r from-emerald-400 to-emerald-500 shadow-[0_0_12px_-2px_rgba(16,185,129,0.7)]"
+                          : "bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_12px_-2px_rgba(245,158,11,0.7)]"
+                      )}
+                      style={{ width: `${stageMeta.progress}%` }}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    {POST_STAGE_STEPS.map((step, index) => {
+                      const isComplete = stageMeta.stepIndex > index;
+                      const isCurrent = stageMeta.stepIndex === index;
+                      return (
+                        <div
+                          key={step.id}
+                          className={cn(
+                            "flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors",
+                            isComplete
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : isCurrent
+                                ? "text-amber-700 dark:text-amber-300"
+                                : "text-muted-foreground/60"
+                          )}
+                        >
+                          {isComplete ? (
+                            <Check className="h-3 w-3 shrink-0" />
+                          ) : isCurrent ? (
+                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500 animate-pulse" />
+                          ) : (
+                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-40" />
+                          )}
+                          <span>{step.label}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
@@ -659,7 +752,7 @@ export default function PostSheet({
                   size="sm"
                   onClick={() => setIsPreview(!isPreview)}
                   className="rounded-full font-mono text-[10px] uppercase tracking-[0.14em] text-foreground/75 hover:bg-white/60 hover:text-amber-700 dark:text-muted-foreground dark:hover:bg-white/[0.08] dark:hover:text-amber-300"
-                  disabled={!content.trim()}
+                  disabled={isLoading || !content.trim()}
                 >
                   {isPreview ? "Edit" : "Preview"}
                 </Button>
@@ -695,8 +788,15 @@ export default function PostSheet({
                 >
                   <span className="pointer-events-none absolute inset-0 bg-gradient-to-r from-amber-400/0 via-amber-400/10 to-amber-400/0 opacity-0 transition-opacity group-hover:opacity-100" />
                   <span className="relative flex items-center justify-center gap-2">
-                    {isLoading ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                    {isLoading && postStage !== 'idle' ? (
+                      <>
+                        {postStage === 'done' ? (
+                          <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        )}
+                        <span>{POST_STAGE_META[postStage].buttonLabel}</span>
+                      </>
                     ) : (
                       <span>Post</span>
                     )}

@@ -2,11 +2,10 @@
 
 import Image from "next/image"
 import {
-  formatProfileDisplayName,
   isBapIdLikeUsername,
+  shortenIdentifier,
 } from "@/app/lib/display-username"
 import { useBapMediaSrc } from "@/app/hooks/use-bap-media-src"
-import { shortenAddress } from "@/app/lib/overlay/address"
 import { formatSatsAbbreviated } from "@/app/lib/utils"
 
 type ProfileBadgeProps = {
@@ -35,28 +34,50 @@ function isAddressLikeLabel(value: string): boolean {
 function resolveBadgeLabel(
   profileUsername: string | null,
   fallbackUsername: string
-): { label: string; fullLabel: string } {
+): {
+  label: string
+  fullLabel: string
+  isIdentifierFallback: boolean
+  isDefaultBapId: boolean
+} {
   const candidate = (profileUsername || fallbackUsername || "User").trim()
   if (!candidate) {
-    return { label: "User", fullLabel: "User" }
+    return {
+      label: "User",
+      fullLabel: "User",
+      isIdentifierFallback: false,
+      isDefaultBapId: false,
+    }
   }
 
   if (isBapIdLikeUsername(candidate)) {
     return {
-      label: formatProfileDisplayName(candidate),
+      label: shortenIdentifier(candidate, 5, 4),
       fullLabel: candidate,
+      isIdentifierFallback: true,
+      isDefaultBapId: true,
     }
   }
 
   if (isAddressLikeLabel(candidate)) {
     const label =
       candidate.length > 16 || !/[.…]/.test(candidate)
-        ? shortenAddress(candidate)
+        ? shortenIdentifier(candidate, 5, 4)
         : candidate.replace(/\.{2,}/g, "…").replace(/…+/g, "…")
-    return { label, fullLabel: candidate }
+    return {
+      label,
+      fullLabel: candidate,
+      isIdentifierFallback: true,
+      isDefaultBapId: false,
+    }
   }
 
-  return { label: candidate, fullLabel: candidate }
+  return {
+    label: candidate,
+    fullLabel: candidate,
+    isIdentifierFallback: false,
+    isDefaultBapId: false,
+  }
 }
 
 export default function ProfileBadge({
@@ -72,7 +93,8 @@ export default function ProfileBadge({
 }: ProfileBadgeProps) {
   if (isAuthLoading) return null
 
-  const { label, fullLabel } = resolveBadgeLabel(profileUsername, fallbackUsername)
+  const { label, fullLabel, isIdentifierFallback, isDefaultBapId } =
+    resolveBadgeLabel(profileUsername, fallbackUsername)
   const avatarSrc = useBapMediaSrc(profileAvatarUrl)
   const hasLockedSats = typeof lockedSats === "number"
   const buttonTitle = hasLockedSats
@@ -128,19 +150,27 @@ export default function ProfileBadge({
             </div>
             <div className="flex flex-col items-start min-w-0 leading-tight">
               <div className="flex items-center gap-1.5 max-w-full">
-                <span className="font-nordwand text-[17px] font-bold tracking-tight truncate">
+                <span
+                  className={
+                    isIdentifierFallback
+                      ? "font-mono text-[13px] font-semibold tracking-tight whitespace-nowrap"
+                      : "font-nordwand text-[17px] font-bold tracking-tight truncate"
+                  }
+                >
                   {label}
                 </span>
-                <Image
-                  src="/icons/orange-verified.svg"
-                  alt="Verified"
-                  title="Verified"
-                  width={17}
-                  height={17}
-                  className="inline-block align-middle flex-shrink-0"
-                  loading="lazy"
-                  fetchPriority="low"
-                />
+                {!isDefaultBapId && (
+                  <Image
+                    src="/icons/orange-verified.svg"
+                    alt="Verified"
+                    title="Verified"
+                    width={17}
+                    height={17}
+                    className="inline-block align-middle flex-shrink-0"
+                    loading="lazy"
+                    fetchPriority="low"
+                  />
+                )}
               </div>
               {isLoadingLockedSats ? (
                 <span

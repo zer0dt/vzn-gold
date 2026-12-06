@@ -17,6 +17,7 @@ const nextConfig = async (phase: string, defaultConfig: NextConfig = {}): Promis
     },
     // Silence workspace-root inference warning by explicitly setting the tracing root
     outputFileTracingRoot: path.resolve(__dirname),
+    serverExternalPackages: ['@bsv/wallet-toolbox', 'better-sqlite3', 'knex'],
     transpilePackages: ['@1sat/actions', '@1sat/client', '@1sat/types'],
 
     images: {

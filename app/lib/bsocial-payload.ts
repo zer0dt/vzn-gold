@@ -140,13 +140,14 @@ export function appendAIPToOutputs(
   signerAddress: string,
   signature: string,
 ): BSocialOutput[] {
+  const signatureBytes = base64ToBytes(signature);
   return outputs.map((output) => [
     ...output,
     textChunk("|"),
     textChunk(AIP_PROTOCOL_ADDRESS),
     textChunk("BITCOIN_ECDSA"),
     textChunk(signerAddress),
-    textChunk(signature),
+    binaryChunk(signatureBytes),
   ]);
 }
 
@@ -155,18 +156,31 @@ export function buildAIPMessageBytes(outputs: BSocialOutput[]): number[] {
   // NOTE: do NOT use `array.push(...bytes)` here. Image chunks can be ~1MB,
   // and spreading that many elements as function arguments throws a
   // RangeError (especially on iOS Safari, which has a low argument limit).
+  //
+  // Matches the AIP spec and @1sat/actions / go-templates / bmap validators:
+  //   0x6a (OP_RETURN only, skipping OP_FALSE) || push-data chunks || 0x7c ('|')
   const segments: Uint8Array[] = [];
   let totalLength = 0;
 
   for (const output of outputs) {
-    const prefix = new Uint8Array([0x00, 0x6a]);
+    const prefix = new Uint8Array([0x6a]);
     segments.push(prefix);
     totalLength += prefix.length;
 
+    let hasContent = false;
     for (const chunk of output) {
       const bytes = chunkToBytes(chunk);
-      segments.push(bytes);
-      totalLength += bytes.length;
+      if (bytes.length > 0) {
+        segments.push(bytes);
+        totalLength += bytes.length;
+        hasContent = true;
+      }
+    }
+
+    if (hasContent) {
+      const separator = new Uint8Array([0x7c]);
+      segments.push(separator);
+      totalLength += separator.length;
     }
   }
 
