@@ -7,14 +7,26 @@ import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
 interface TotalValueLockedDisplayProps {
   totalSatsLocked: number;
   bsvPrice: number;
+  showUSD?: boolean;
+  onToggleCurrency?: () => void;
 }
 
-export function TotalValueLockedDisplay({ totalSatsLocked, bsvPrice }: TotalValueLockedDisplayProps) {
-  const [showUSD, setShowUSD] = useState(false);
+export function TotalValueLockedDisplay({
+  totalSatsLocked,
+  bsvPrice,
+  showUSD: controlledShowUSD,
+  onToggleCurrency,
+}: TotalValueLockedDisplayProps) {
+  const [internalShowUSD, setInternalShowUSD] = useState(false);
+  const showUSD = controlledShowUSD ?? internalShowUSD;
 
   const toggleDisplay = useCallback(() => {
-    setShowUSD(prev => !prev);
-  }, []);
+    if (onToggleCurrency) {
+      onToggleCurrency();
+    } else {
+      setInternalShowUSD(prev => !prev);
+    }
+  }, [onToggleCurrency]);
 
   return (
     <LiquidGlassCard

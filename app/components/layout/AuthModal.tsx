@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useAuth } from '@/app/contexts/AuthContext'
 import { useToast } from '@/app/hooks/use-toast'
 import {
@@ -136,6 +137,24 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
               <span className="pt-1">Private keys stay in your BRC-100 wallet</span>
             </li>
           </ul>
+
+          <div className="lg:hidden border-t border-foreground/10 dark:border-white/10 pt-3 text-center text-[11px] text-muted-foreground/80">
+            <Link
+              href="/terms"
+              className="hover:text-foreground transition-colors"
+              onClick={() => onOpenChange(false)}
+            >
+              Terms
+            </Link>
+            <span className="px-1.5">·</span>
+            <Link
+              href="/privacy"
+              className="hover:text-foreground transition-colors"
+              onClick={() => onOpenChange(false)}
+            >
+              Privacy
+            </Link>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

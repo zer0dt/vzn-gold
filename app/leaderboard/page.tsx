@@ -5,9 +5,8 @@ import { loadLockLeaderboard, type LockLeaderboardEntry } from '@/app/lib/overla
 import { SingleFlightCache } from '@/app/lib/overlay/single-flight-cache'
 import { Suspense } from 'react'
 import { ArrowLeft } from "lucide-react"
-import { TotalValueLockedDisplay } from './TotalValueLockedDisplay'
+import { LeaderboardContent } from './LeaderboardContent'
 import BackButton from '@/app/components/BackButton'
-import LeaderboardList from './LeaderboardList'
 import { LeaderboardSkeleton } from './LeaderboardSkeleton'
 
 export const dynamic = 'force-dynamic'
@@ -65,17 +64,11 @@ async function LeaderboardDisplay() {
   const { rankedProfiles, bsvPrice, totalSatsLocked } = await getLeaderboardData();
 
   return (
-    <div className="space-y-4">
-      <TotalValueLockedDisplay
-        totalSatsLocked={totalSatsLocked}
-        bsvPrice={bsvPrice}
-      />
-
-      <LeaderboardList
-        rankedProfiles={rankedProfiles}
-        bsvPrice={bsvPrice}
-      />
-    </div>
+    <LeaderboardContent
+      totalSatsLocked={totalSatsLocked}
+      rankedProfiles={rankedProfiles}
+      bsvPrice={bsvPrice}
+    />
   );
 }
 

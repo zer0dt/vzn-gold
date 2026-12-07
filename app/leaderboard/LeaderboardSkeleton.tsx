@@ -22,40 +22,32 @@ export function LeaderboardSkeleton() {
       </LiquidGlassCard>
 
       {/* Ranked locker rows — mirrors LeaderboardList */}
-      <div className="space-y-3">
+      <div className="space-y-2">
         {Array.from({ length: 7 }).map((_, index) => (
           <LiquidGlassCard
             key={index}
             interactive={false}
-            className="rounded-3xl p-4"
+            className="rounded-2xl px-3.5 py-2.5"
             style={
               index
                 ? ({ animationDelay: `${index * 80}ms` } as React.CSSProperties)
                 : undefined
             }
           >
-            <div className="flex items-center gap-4">
-              {/* Avatar */}
-              <Skeleton className="h-12 w-12 shrink-0 rounded-full ring-1 ring-foreground/10 dark:ring-white/15" />
+            <div className="flex items-center gap-3">
+              {/* Rank */}
+              <Skeleton className="h-5 w-6 shrink-0 rounded-full" />
 
-              {/* Name + active locks */}
+              {/* Avatar */}
+              <Skeleton className="h-9 w-9 shrink-0 rounded-full ring-1 ring-foreground/10 dark:ring-white/15" />
+
+              {/* Name */}
               <div className="min-w-0 flex-1">
                 <Skeleton className="h-4 w-28 rounded-full sm:w-36" />
-                <Skeleton className="mt-2 h-2.5 w-20 rounded-full" />
               </div>
 
-              {/* Sats & USD columns */}
-              <div className="flex items-center gap-4 md:gap-6">
-                <div className="min-w-[70px] md:min-w-[100px]">
-                  <Skeleton className="ml-auto h-4 w-14 rounded-full" />
-                </div>
-
-                <div className="h-8 w-px bg-foreground/10 dark:bg-white/10" />
-
-                <div className="min-w-[60px] md:min-w-[80px]">
-                  <Skeleton className="ml-auto h-4 w-12 rounded-full" />
-                </div>
-              </div>
+              {/* Amount pill */}
+              <Skeleton className="h-4 w-16 shrink-0 rounded-full" />
             </div>
           </LiquidGlassCard>
         ))}

@@ -281,24 +281,6 @@ export default function MobileAppBar() {
                       )}
                     </div>
                   </div>
-
-                  <div className="mt-2 border-t border-foreground/10 dark:border-white/10 pt-2 text-center text-[11px] text-muted-foreground/80">
-                    <Link
-                      href="/terms"
-                      className="hover:text-foreground transition-colors"
-                      onClick={() => setIsStatsOpen(false)}
-                    >
-                      Terms
-                    </Link>
-                    <span className="px-1.5">·</span>
-                    <Link
-                      href="/privacy"
-                      className="hover:text-foreground transition-colors"
-                      onClick={() => setIsStatsOpen(false)}
-                    >
-                      Privacy
-                    </Link>
-                  </div>
                 </DropdownMenuContent>
               </DropdownMenu>
 
@@ -371,6 +353,23 @@ export default function MobileAppBar() {
                         <LogOut className="mr-1 h-4 w-4" />
                         <span className="text-sm font-sans">Logout</span>
                       </DropdownMenuItem>
+                    </div>
+                    <div className="mt-2 border-t border-foreground/10 dark:border-white/10 pt-2 text-center text-[11px] text-muted-foreground/80">
+                      <Link
+                        href="/terms"
+                        className="hover:text-foreground transition-colors"
+                        onClick={() => setIsProfileMenuOpen(false)}
+                      >
+                        Terms
+                      </Link>
+                      <span className="px-1.5">·</span>
+                      <Link
+                        href="/privacy"
+                        className="hover:text-foreground transition-colors"
+                        onClick={() => setIsProfileMenuOpen(false)}
+                      >
+                        Privacy
+                      </Link>
                     </div>
                   </DropdownMenuContent>
                 </DropdownMenu>
