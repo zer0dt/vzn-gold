@@ -23,6 +23,7 @@ import {
 } from '@/app/lib/mint-funding';
 import { applyOptimisticNetworkStatsDelta } from '@/app/lib/network-stats-client';
 import { pollMinterHeadNow } from '@/app/hooks/useMinterStream';
+import { resolvePostCreatorAddress } from './postUtils';
 
 type ToastFunction = typeof import('@/app/hooks/use-toast').toast;
 
@@ -408,6 +409,16 @@ export async function handleConfirmLockAction(params: {
     return null;
   }
 
+  if (!resolvePostCreatorAddress(post)) {
+    toast({
+      variant: 'destructive',
+      title: 'Creator Address Missing',
+      description: 'This post has no verified creator address and cannot be lock-liked.',
+      duration: 3000,
+    });
+    return null;
+  }
+
   setIsProcessing(true);
   setProgress(25);
   let reservedFundingOutpointKeys: string[] = [];
@@ -692,6 +703,7 @@ export async function handleConfirmLockAction(params: {
     const rewardPkh = PubKeyHash(toByteString(ownerPkhHex));
 
     // For LockLikeMint1ColorParallel, resolve creatorPkh from the post author's address.
+    // Never fall back to the locker's own address — posts without a valid creator address cannot be lock-liked.
     const resolveCreatorPkhHex = (): string => {
       const candidates = [
         post.profiles?.payment_address,
@@ -707,7 +719,7 @@ export async function handleConfirmLockAction(params: {
           // try next candidate
         }
       }
-      return payPkhHex;
+      throw new Error('This post has no valid creator address and cannot be lock-liked.');
     };
     const creatorPkh = PubKeyHash(toByteString(resolveCreatorPkhHex()));
 

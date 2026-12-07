@@ -26,6 +26,9 @@ export default function BasketTokensTab({
   const [isLoadingUtxos, setIsLoadingUtxos] = useState(false)
   const [utxoError, setUtxoError] = useState<string | null>(null)
 
+  const canExpand = !isFetchingVznBalance && vznBalance > 0
+  const effectiveExpanded = canExpand && isExpanded
+
   const loadUnspent = useCallback(async () => {
     if (!ownerAddress) return
     setIsLoadingUtxos(true)
@@ -51,11 +54,11 @@ export default function BasketTokensTab({
   }, [ownerAddress])
 
   useEffect(() => {
-    if (!isExpanded || !ownerAddress) return
+    if (!effectiveExpanded || !ownerAddress) return
     if (utxos === null && !isLoadingUtxos) {
       void loadUnspent()
     }
-  }, [isExpanded, ownerAddress, utxos, isLoadingUtxos, loadUnspent])
+  }, [effectiveExpanded, ownerAddress, utxos, isLoadingUtxos, loadUnspent])
 
   const groupedByPost = useMemo(() => {
     if (!utxos) return []
@@ -84,54 +87,69 @@ export default function BasketTokensTab({
     })
   }, [utxos])
 
-  return (
-    <LiquidGlassCard className="rounded-3xl p-4 sm:p-5">
-      <button
-        type="button"
-        onClick={() => setIsExpanded((prev) => !prev)}
-        aria-expanded={isExpanded}
-        className="flex w-full items-center justify-between gap-3 text-left focus-visible:outline-none"
-      >
-        <div className="flex min-w-0 items-center space-x-3">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center">
-            <ThinkingOrb
-              state="searching"
-              size={64}
-              speed={0.7}
-              aria-label="Vision"
-            />
-          </div>
-          <div className="flex items-center gap-1.5">
-            <h3 className="font-nordwand text-base sm:text-lg font-bold tracking-tight text-foreground whitespace-nowrap">
-              Vision
-            </h3>
-            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
-              ({ticker})
-            </span>
+  const headerContent = (
+    <>
+      <div className="flex min-w-0 items-center space-x-3">
+        <div className="flex h-16 w-16 shrink-0 items-center justify-center">
+          <ThinkingOrb
+            state="searching"
+            size={64}
+            speed={0.7}
+            aria-label="Vision"
+          />
+        </div>
+        <div className="flex items-center gap-1.5">
+          <h3 className="font-nordwand text-base sm:text-lg font-bold tracking-tight text-foreground whitespace-nowrap">
+            Vision
+          </h3>
+          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+            ({ticker})
+          </span>
+          {canExpand && (
             <ChevronDown
-              className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out motion-reduce:transition-none ${isExpanded ? 'rotate-180' : ''
+              className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out motion-reduce:transition-none ${effectiveExpanded ? 'rotate-180' : ''
                 }`}
             />
-          </div>
-        </div>
-
-        <div className="shrink-0 text-right">
-          {isFetchingVznBalance ? (
-            <Loader2 className="h-4 w-4 animate-spin text-amber-500 dark:text-amber-400" />
-          ) : (
-            <p className="font-bitcount text-xl sm:text-2xl font-normal tabular-nums text-foreground">
-              {vznBalance.toLocaleString()}
-            </p>
           )}
         </div>
-      </button>
+      </div>
 
-      <div
-        aria-hidden={!isExpanded}
-        inert={!isExpanded}
-        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
-          }`}
-      >
+      <div className="shrink-0 text-right">
+        {isFetchingVznBalance ? (
+          <Loader2 className="h-4 w-4 animate-spin text-amber-500 dark:text-amber-400" />
+        ) : (
+          <p className="font-bitcount text-xl sm:text-2xl font-normal tabular-nums text-foreground">
+            {vznBalance.toLocaleString()}
+          </p>
+        )}
+      </div>
+    </>
+  )
+
+  return (
+    <LiquidGlassCard className="rounded-3xl p-4 sm:p-5">
+      {canExpand ? (
+        <button
+          type="button"
+          onClick={() => setIsExpanded((prev) => !prev)}
+          aria-expanded={effectiveExpanded}
+          className="flex w-full items-center justify-between gap-3 text-left focus-visible:outline-none"
+        >
+          {headerContent}
+        </button>
+      ) : (
+        <div className="flex w-full items-center justify-between gap-3 text-left">
+          {headerContent}
+        </div>
+      )}
+
+      {canExpand && (
+        <div
+          aria-hidden={!effectiveExpanded}
+          inert={!effectiveExpanded}
+          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${effectiveExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+            }`}
+        >
         <div className="overflow-hidden">
           <div className="mt-3.5 border-t border-foreground/[0.08] pt-3.5 dark:border-white/[0.08]">
             {isLoadingUtxos && utxos === null ? (
@@ -205,7 +223,8 @@ export default function BasketTokensTab({
             )}
           </div>
         </div>
-      </div>
+        </div>
+      )}
     </LiquidGlassCard>
   )
 }

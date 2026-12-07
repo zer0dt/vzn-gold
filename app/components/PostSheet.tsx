@@ -11,7 +11,7 @@ import {
 } from "@/app/components/ui/dialog";
 import { Button } from "@/app/components/ui/button";
 import { Textarea } from "@/app/components/ui/textarea";
-import { Check, ImagePlus, Loader2, X } from "lucide-react";
+import { Check, ImagePlus, Loader2, User, X } from "lucide-react";
 import { useToast } from "@/app/hooks/use-toast";
 import ReactMarkdown from "react-markdown";
 import remarkMath from "remark-math";
@@ -187,13 +187,14 @@ export default function PostSheet({
   const [isLoading, setIsLoading] = useState(false);
   const [isImageProcessing, setIsImageProcessing] = useState(false);
   const [selectedImage, setSelectedImage] = useState<PreparedPostImage | null>(null);
+  const [isRemovingImage, setIsRemovingImage] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const [postStage, setPostStage] = useState<PostStage>('idle');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const { toast } = useToast();
   const { user, isLoading: isAuthLoading } = useAuth();
   const queryClient = useQueryClient();
-  
+
   const {
     ownerAddress,
     calculateUSDValue,
@@ -208,10 +209,29 @@ export default function PostSheet({
   );
 
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const removeImageTimerRef = useRef<number | null>(null);
   const previousIsOpenRef = useRef(false);
+
+  // Auto-grow textarea height smoothly as content or image state changes
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!isOpen || !el || isPreview) return;
+    const _len = content.length;
+    const hasVisibleImage = Boolean(selectedImage && !isRemovingImage);
+    el.style.height = "auto";
+    const minHeight = hasVisibleImage ? 52 : 120;
+    const maxHeight = hasVisibleImage ? 220 : 320;
+    const nextHeight = _len === 0 ? minHeight : Math.min(Math.max(el.scrollHeight, minHeight), maxHeight);
+    el.style.height = `${nextHeight}px`;
+  }, [content, selectedImage, isRemovingImage, isPreview, isOpen]);
 
   // Function to reset component state
   const resetState = () => {
+    if (removeImageTimerRef.current !== null) {
+      window.clearTimeout(removeImageTimerRef.current);
+      removeImageTimerRef.current = null;
+    }
     if (selectedImage?.previewUrl) {
       URL.revokeObjectURL(selectedImage.previewUrl);
     }
@@ -219,6 +239,7 @@ export default function PostSheet({
     setIsPreview(false);
     setIsLoading(false);
     setIsImageProcessing(false);
+    setIsRemovingImage(false);
     setSelectedImage(null);
     setImageError(null);
     setPostStage('idle');
@@ -263,6 +284,9 @@ export default function PostSheet({
 
   useEffect(() => {
     return () => {
+      if (removeImageTimerRef.current !== null) {
+        window.clearTimeout(removeImageTimerRef.current);
+      }
       if (selectedImage?.previewUrl) {
         URL.revokeObjectURL(selectedImage.previewUrl);
       }
@@ -275,6 +299,11 @@ export default function PostSheet({
       return;
     }
 
+    if (removeImageTimerRef.current !== null) {
+      window.clearTimeout(removeImageTimerRef.current);
+      removeImageTimerRef.current = null;
+    }
+    setIsRemovingImage(false);
     setImageError(null);
     setIsImageProcessing(true);
 
@@ -297,14 +326,21 @@ export default function PostSheet({
   };
 
   const handleRemoveImage = () => {
-    if (selectedImage?.previewUrl) {
-      URL.revokeObjectURL(selectedImage.previewUrl);
-    }
-    setSelectedImage(null);
+    if (!selectedImage || isRemovingImage) return;
+    setIsRemovingImage(true);
     setImageError(null);
     if (imageInputRef.current) {
       imageInputRef.current.value = "";
     }
+    const urlToRevoke = selectedImage.previewUrl;
+    removeImageTimerRef.current = window.setTimeout(() => {
+      removeImageTimerRef.current = null;
+      if (urlToRevoke) {
+        URL.revokeObjectURL(urlToRevoke);
+      }
+      setSelectedImage(null);
+      setIsRemovingImage(false);
+    }, 220);
   };
 
   const handlePost = async () => {
@@ -331,10 +367,10 @@ export default function PostSheet({
     const finalContent = content.trim();
     const imagePayload = selectedImage
       ? {
-          dataBase64: selectedImage.dataBase64,
-          mediaType: selectedImage.mediaType,
-          size: selectedImage.size,
-        }
+        dataBase64: selectedImage.dataBase64,
+        mediaType: selectedImage.mediaType,
+        size: selectedImage.size,
+      }
       : undefined;
 
     if (!finalContent && !imagePayload) {
@@ -475,339 +511,362 @@ export default function PostSheet({
         className="gap-0 w-[calc(100%-1.5rem)] max-w-xl p-0"
       >
         <div className="relative max-h-[88dvh] overflow-y-auto p-5 sm:p-6">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -top-24 left-1/2 h-44 w-56 -translate-x-1/2 rounded-full bg-amber-400/15 blur-3xl"
-        />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -top-24 left-1/2 h-44 w-56 -translate-x-1/2 rounded-full bg-amber-400/15 blur-3xl"
+          />
 
-        <DialogHeader className="relative text-left pr-8">
-          <DialogTitle className="font-nordwand text-xl font-bold tracking-tight sm:text-2xl">
-            New Post
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            Create a new post. Add text, markdown, links, or an image.
-          </DialogDescription>
-        </DialogHeader>
+          <DialogHeader className="sr-only">
+            <DialogTitle>New Post</DialogTitle>
+            <DialogDescription>
+              Create a new post. Add text, markdown, links, or an image.
+            </DialogDescription>
+          </DialogHeader>
 
-        <div className="relative mt-4 space-y-4">
-          {/* Content Input */}
-          <div className="animate-in fade-in duration-300 ease-out">
-          {isPreview ? (
-            <div
-              className="vzn-liquid-glass-inset prose prose-sm dark:prose-invert max-w-none min-h-[160px] max-h-[55dvh] overflow-y-auto rounded-2xl p-3.5 transition-colors hover:border-amber-500/45"
-              onClick={() => setIsPreview(false)}
-            >
-              <ReactMarkdown
-                remarkPlugins={[remarkMath]}
-                rehypePlugins={[rehypeKatex]}
-                components={{
-                  a: ({ node, href, children, ...props }) => {
-                    if (
-                      href &&
-                      (TWITTER_PATTERN.test(href) ||
-                        YOUTUBE_PATTERN.test(href) ||
-                        DEXSCREENER_PATTERN.test(href))
-                    ) {
-                      return (
-                        <a
-                          {...props}
-                          href={href}
-                          className="text-amber-600 hover:underline dark:text-amber-300"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {children}
-                        </a>
-                      );
-                    }
+          <div className="relative space-y-4">
+            {/* Unified Twitter-style Composer */}
+            <div className="flex items-start gap-3 pr-8 pt-1">
+              <div className="shrink-0 pt-0.5">
+                {profileAvatarUrl ? (
+                  <Image
+                    src={profileAvatarUrl}
+                    alt={profileUsername || "Your avatar"}
+                    width={40}
+                    height={40}
+                    unoptimized
+                    className="h-10 w-10 rounded-full object-cover ring-1 ring-foreground/10 dark:ring-white/15"
+                  />
+                ) : (
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full border border-foreground/10 bg-foreground/[0.05] text-muted-foreground dark:border-white/15 dark:bg-white/[0.06]">
+                    <User className="h-4 w-4" />
+                  </div>
+                )}
+              </div>
 
-                    if (
-                      href &&
-                      !href.startsWith("/") &&
-                      !href.startsWith("#")
-                    ) {
-                      return <LinkCard href={href}>{children}</LinkCard>;
-                    }
+              <div className="min-w-0 flex-1 space-y-3">
+                {/* Content Input */}
+                <div className="animate-in fade-in duration-300 ease-out">
+                  {isPreview ? (
+                    <div
+                      className="vzn-liquid-glass-inset prose prose-sm dark:prose-invert max-w-none min-h-[120px] max-h-[55dvh] overflow-y-auto rounded-2xl p-3.5 transition-colors hover:border-amber-500/45"
+                      onClick={() => setIsPreview(false)}
+                    >
+                  <ReactMarkdown
+                    remarkPlugins={[remarkMath]}
+                    rehypePlugins={[rehypeKatex]}
+                    components={{
+                      a: ({ node, href, children, ...props }) => {
+                        if (
+                          href &&
+                          (TWITTER_PATTERN.test(href) ||
+                            YOUTUBE_PATTERN.test(href) ||
+                            DEXSCREENER_PATTERN.test(href))
+                        ) {
+                          return (
+                            <a
+                              {...props}
+                              href={href}
+                              className="text-amber-600 hover:underline dark:text-amber-300"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              {children}
+                            </a>
+                          );
+                        }
 
-                    return (
-                      <a
-                        {...props}
-                        href={href}
-                        className="text-amber-600 hover:underline dark:text-amber-300"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {children}
-                      </a>
+                        if (
+                          href &&
+                          !href.startsWith("/") &&
+                          !href.startsWith("#")
+                        ) {
+                          return <LinkCard href={href}>{children}</LinkCard>;
+                        }
+
+                        return (
+                          <a
+                            {...props}
+                            href={href}
+                            className="text-amber-600 hover:underline dark:text-amber-300"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {children}
+                          </a>
+                        );
+                      },
+                    }}
+                  >
+                    {previewContent}
+                  </ReactMarkdown>
+
+                  {/* Twitter embed handling - Extract from both formats */}
+                  {(() => {
+                    const match = content.match(
+                      /(?:twitter|x)\.com\/[^/]+\/status\/(\d+)/
                     );
-                  },
-                }}
-              >
-                {previewContent}
-              </ReactMarkdown>
+                    const tweetId = match?.[1];
 
-              {/* Twitter embed handling - Extract from both formats */}
-              {(() => {
-                const match = content.match(
-                  /(?:twitter|x)\.com\/[^/]+\/status\/(\d+)/
-                );
-                const tweetId = match?.[1];
+                    // If no valid ID found, don't render
+                    if (!tweetId) return null;
 
-                // If no valid ID found, don't render
-                if (!tweetId) return null;
+                    // Render the tweet with the ID
+                    return (
+                      <div className={`${tweetEmbedClassName} mt-4`}>
+                        <SafeTweet id={tweetId} components={tweetComponents} />
+                      </div>
+                    );
+                  })()}
 
-                // Render the tweet with the ID
+                  {/* YouTube embed */}
+                  {Array.from(content.matchAll(YOUTUBE_PATTERN))[0] && (
+                    <YouTubeEmbed
+                      url={
+                        Array.from(content.matchAll(YOUTUBE_PATTERN))[0][0].split(
+                          "&"
+                        )[0]
+                      }
+                    />
+                  )}
+
+                  {/* DexScreener embed */}
+                  {Array.from(content.matchAll(DEXSCREENER_PATTERN))[0] && (
+                    <DexScreenerEmbed
+                      url={Array.from(content.matchAll(DEXSCREENER_PATTERN))[0][0]}
+                    />
+                  )}
+
+                  {/* Generic link embeds */}
+                  {previewLinkUrls.length > 0 && (
+                    <div className="mt-2 space-y-2">
+                      {previewLinkUrls.map((url) => (
+                        <LinkCard key={url} href={url}>
+                          {url}
+                        </LinkCard>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                  ) : (
+                    <div className="relative">
+                      <Textarea
+                        ref={textareaRef}
+                        placeholder="What's happening?"
+                        value={content}
+                        onChange={(e) => {
+                          const nextValue = e.target.value;
+                          setContent(nextValue);
+                          if (containsTwitterStatusUrl(nextValue)) {
+                            setIsPreview(true);
+                          }
+                        }}
+                        onPaste={(e) => {
+                          const pastedText = e.clipboardData.getData('text');
+                          if (containsTwitterStatusUrl(pastedText)) {
+                            window.setTimeout(() => {
+                              setIsPreview(true);
+                            }, 0);
+                          }
+                        }}
+                        rows={selectedImage && !isRemovingImage ? 2 : 4}
+                        className="w-full resize-none border-0 bg-transparent px-0 py-1 font-nordwand text-[17px] leading-relaxed font-normal text-foreground shadow-none transition-[height] duration-200 ease-out placeholder:text-muted-foreground/75 focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 motion-reduce:transition-none"
+                        style={{
+                          WebkitAppearance: "none",
+                          WebkitTapHighlightColor: "transparent",
+                          fontSize: "17px",
+                        }}
+                        maxLength={2000}
+                        disabled={isLoading}
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="off"
+                        spellCheck={false}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept={POST_IMAGE_INPUT_ACCEPT}
+                  className="hidden"
+                  onChange={handleImageSelect}
+                  disabled={isLoading || isImageProcessing}
+                />
+
+                {selectedImage && (
+                  <div
+                    className={cn(
+                      "grid transition-[grid-template-rows,opacity,transform] duration-200 ease-out motion-reduce:transition-none",
+                      isRemovingImage
+                        ? "grid-rows-[0fr] opacity-0 scale-[0.97]"
+                        : "grid-rows-[1fr] opacity-100 scale-100 animate-in fade-in zoom-in-[0.98] duration-200"
+                    )}
+                  >
+                    <div className="overflow-hidden">
+                      <div className="relative inline-block max-w-full overflow-hidden rounded-2xl ring-1 ring-black/10 dark:ring-white/15 shadow-sm">
+                        <Image
+                          src={selectedImage.previewUrl}
+                          alt="Selected post attachment"
+                          width={selectedImage.width}
+                          height={selectedImage.height}
+                          className="block h-auto max-h-[340px] w-auto max-w-full object-contain"
+                          unoptimized
+                        />
+                        <button
+                          type="button"
+                          onClick={handleRemoveImage}
+                          className="absolute right-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-md transition-colors hover:bg-black/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 disabled:pointer-events-none disabled:opacity-50"
+                          aria-label="Remove selected image"
+                          disabled={isLoading || isRemovingImage}
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                        <span className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-full bg-black/65 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-white/90 backdrop-blur-md">
+                          {selectedImage.mediaType.replace("image/", "")} · {formatImageSize(selectedImage.size)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {imageError && (
+                  <p className="text-sm text-destructive">{imageError}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-3.5 border-t border-foreground/[0.08] pt-3.5 dark:border-white/[0.09]">
+              {isLoading && postStage !== 'idle' && (() => {
+                const stageMeta = POST_STAGE_META[postStage];
                 return (
-                  <div className={`${tweetEmbedClassName} mt-4`}>
-                    <SafeTweet id={tweetId} components={tweetComponents} />
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="vzn-liquid-glass-inset space-y-2.5 rounded-2xl px-3.5 py-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        {postStage === 'done' ? (
+                          <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-amber-600 dark:text-amber-300" />
+                        )}
+                        <span className="truncate text-xs font-medium text-foreground">
+                          {stageMeta.status}
+                        </span>
+                      </div>
+                      <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+                        {elapsedSeconds}s
+                      </span>
+                    </div>
+
+                    <div className="h-1.5 w-full overflow-hidden rounded-full border border-white/40 bg-foreground/[0.08] dark:border-white/10 dark:bg-black/35">
+                      <div
+                        className={cn(
+                          "h-full rounded-full transition-[width] duration-300 ease-out",
+                          postStage === 'done'
+                            ? "bg-gradient-to-r from-emerald-400 to-emerald-500 shadow-[0_0_12px_-2px_rgba(16,185,129,0.7)]"
+                            : "bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_12px_-2px_rgba(245,158,11,0.7)]"
+                        )}
+                        style={{ width: `${stageMeta.progress}%` }}
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      {POST_STAGE_STEPS.map((step, index) => {
+                        const isComplete = stageMeta.stepIndex > index;
+                        const isCurrent = stageMeta.stepIndex === index;
+                        return (
+                          <div
+                            key={step.id}
+                            className={cn(
+                              "flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors",
+                              isComplete
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : isCurrent
+                                  ? "text-amber-700 dark:text-amber-300"
+                                  : "text-muted-foreground/60"
+                            )}
+                          >
+                            {isComplete ? (
+                              <Check className="h-3 w-3 shrink-0" />
+                            ) : isCurrent ? (
+                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500 animate-pulse" />
+                            ) : (
+                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-40" />
+                            )}
+                            <span>{step.label}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 );
               })()}
 
-              {/* YouTube embed */}
-              {Array.from(content.matchAll(YOUTUBE_PATTERN))[0] && (
-                <YouTubeEmbed
-                  url={
-                    Array.from(content.matchAll(YOUTUBE_PATTERN))[0][0].split(
-                      "&"
-                    )[0]
-                  }
-                />
-              )}
-
-              {/* DexScreener embed */}
-              {Array.from(content.matchAll(DEXSCREENER_PATTERN))[0] && (
-                <DexScreenerEmbed
-                  url={Array.from(content.matchAll(DEXSCREENER_PATTERN))[0][0]}
-                />
-              )}
-
-              {/* Generic link embeds */}
-              {previewLinkUrls.length > 0 && (
-                <div className="mt-2 space-y-2">
-                  {previewLinkUrls.map((url) => (
-                    <LinkCard key={url} href={url}>
-                      {url}
-                    </LinkCard>
-                  ))}
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsPreview(!isPreview)}
+                    className="rounded-full font-mono text-[10px] uppercase tracking-[0.14em] text-foreground/75 hover:bg-white/60 hover:text-amber-700 dark:text-muted-foreground dark:hover:bg-white/[0.08] dark:hover:text-amber-300"
+                    disabled={isLoading || !content.trim()}
+                  >
+                    {isPreview ? "Edit" : "Preview"}
+                  </Button>
+                  <span className="font-mono tabular-nums text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                    {content.length}/2000
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => imageInputRef.current?.click()}
+                    className="h-9 w-9 shrink-0 rounded-full text-foreground/75 hover:bg-white/60 hover:text-amber-700 dark:text-muted-foreground dark:hover:bg-white/[0.08] dark:hover:text-amber-300"
+                    disabled={isLoading || isImageProcessing}
+                    aria-label="Add image"
+                    title="Add image"
+                  >
+                    {isImageProcessing ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <ImagePlus className="h-4 w-4" />
+                    )}
+                  </Button>
                 </div>
-              )}
-            </div>
-          ) : (
-            <div className="relative">
-              <Textarea
-                placeholder={selectedImage ? "Add a caption…" : "What's happening?"}
-                value={content}
-                onChange={(e) => {
-                  const nextValue = e.target.value;
-                  setContent(nextValue);
-                  if (containsTwitterStatusUrl(nextValue)) {
-                    setIsPreview(true);
-                  }
-                }}
-                onPaste={(e) => {
-                  const pastedText = e.clipboardData.getData('text');
-                  if (containsTwitterStatusUrl(pastedText)) {
-                    window.setTimeout(() => {
-                      setIsPreview(true);
-                    }, 0);
-                  }
-                }}
-                className="vzn-liquid-glass-input min-h-[150px] sm:min-h-[170px] resize-none relative z-10 font-nordwand font-normal text-base
-                  rounded-2xl px-3.5 py-3 text-foreground placeholder:text-muted-foreground/80
-                  focus-visible:ring-2 focus-visible:ring-amber-400/30
-                  focus-visible:outline-none focus-visible:ring-offset-0
-                  transition-all duration-200"
-                style={{
-                  WebkitAppearance: "none",
-                  WebkitTapHighlightColor: "transparent",
-                  fontSize: "16px"
-                }}
-                maxLength={2000}
-                disabled={isLoading}
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="off"
-                spellCheck={false}
-              />
-            </div>
-          )}
-          </div>
 
-          <div className="space-y-2">
-            <input
-              ref={imageInputRef}
-              type="file"
-              accept={POST_IMAGE_INPUT_ACCEPT}
-              className="hidden"
-              onChange={handleImageSelect}
-              disabled={isLoading || isImageProcessing}
-            />
-
-            {selectedImage && (
-              <div className="vzn-liquid-glass-inset relative overflow-hidden rounded-2xl">
-                <div className="relative flex max-h-60 items-center justify-center bg-foreground/[0.03] dark:bg-black/20 p-2">
-                  <Image
-                    src={selectedImage.previewUrl}
-                    alt="Selected post attachment"
-                    width={selectedImage.width}
-                    height={selectedImage.height}
-                    className="block h-auto max-h-56 w-auto max-w-full rounded-xl ring-1 ring-black/10 drop-shadow-[0_2px_10px_rgba(0,0,0,0.18)]"
-                    unoptimized
-                  />
-                </div>
-                <span className="absolute right-2.5 top-2.5">
+                <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
-                    onClick={handleRemoveImage}
-                    className="vzn-liquid-glass-btn inline-flex h-7 w-7 items-center justify-center rounded-full text-foreground/80 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 disabled:pointer-events-none disabled:opacity-50"
-                    aria-label="Remove selected image"
-                    disabled={isLoading}
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </span>
-                <div className="border-t border-foreground/[0.08] dark:border-white/[0.09] px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                  {selectedImage.mediaType.replace("image/", "")} · {formatImageSize(selectedImage.size)} / 1 MB
-                </div>
-              </div>
-            )}
-
-            {imageError && (
-              <p className="text-sm text-destructive">{imageError}</p>
-            )}
-          </div>
-
-          <div className="space-y-3.5 border-t border-foreground/[0.08] pt-3.5 dark:border-white/[0.09]">
-            {isLoading && postStage !== 'idle' && (() => {
-              const stageMeta = POST_STAGE_META[postStage];
-              return (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="vzn-liquid-glass-inset space-y-2.5 rounded-2xl px-3.5 py-2.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      {postStage === 'done' ? (
-                        <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      ) : (
-                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-amber-600 dark:text-amber-300" />
-                      )}
-                      <span className="truncate text-xs font-medium text-foreground">
-                        {stageMeta.status}
-                      </span>
-                    </div>
-                    <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
-                      {elapsedSeconds}s
-                    </span>
-                  </div>
-
-                  <div className="h-1.5 w-full overflow-hidden rounded-full border border-white/40 bg-foreground/[0.08] dark:border-white/10 dark:bg-black/35">
-                    <div
-                      className={cn(
-                        "h-full rounded-full transition-[width] duration-300 ease-out",
-                        postStage === 'done'
-                          ? "bg-gradient-to-r from-emerald-400 to-emerald-500 shadow-[0_0_12px_-2px_rgba(16,185,129,0.7)]"
-                          : "bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_12px_-2px_rgba(245,158,11,0.7)]"
-                      )}
-                      style={{ width: `${stageMeta.progress}%` }}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    {POST_STAGE_STEPS.map((step, index) => {
-                      const isComplete = stageMeta.stepIndex > index;
-                      const isCurrent = stageMeta.stepIndex === index;
-                      return (
-                        <div
-                          key={step.id}
-                          className={cn(
-                            "flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors",
-                            isComplete
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : isCurrent
-                                ? "text-amber-700 dark:text-amber-300"
-                                : "text-muted-foreground/60"
-                          )}
-                        >
-                          {isComplete ? (
-                            <Check className="h-3 w-3 shrink-0" />
-                          ) : isCurrent ? (
-                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500 animate-pulse" />
-                          ) : (
-                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-40" />
-                          )}
-                          <span>{step.label}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })()}
-
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setIsPreview(!isPreview)}
-                  className="rounded-full font-mono text-[10px] uppercase tracking-[0.14em] text-foreground/75 hover:bg-white/60 hover:text-amber-700 dark:text-muted-foreground dark:hover:bg-white/[0.08] dark:hover:text-amber-300"
-                  disabled={isLoading || !content.trim()}
-                >
-                  {isPreview ? "Edit" : "Preview"}
-                </Button>
-                <span className="font-mono tabular-nums text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                  {content.length}/2000
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => imageInputRef.current?.click()}
-                  className="h-9 w-9 shrink-0 rounded-full text-foreground/75 hover:bg-white/60 hover:text-amber-700 dark:text-muted-foreground dark:hover:bg-white/[0.08] dark:hover:text-amber-300"
-                  disabled={isLoading || isImageProcessing}
-                  aria-label="Add image"
-                  title="Add image"
-                >
-                  {isImageProcessing ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <ImagePlus className="h-4 w-4" />
-                  )}
-                </Button>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handlePost}
-                  disabled={isLoading || isImageProcessing || !isWalletReady || (!content.trim() && !selectedImage)}
-                  className={cn(
-                    "vzn-liquid-glass-btn vzn-liquid-glass-btn-active group inline-flex min-w-[116px] items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-amber-800 hover:text-amber-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 dark:text-amber-300 dark:hover:text-amber-200 sm:min-w-[152px] sm:px-6",
-                    "disabled:pointer-events-none disabled:opacity-55"
-                  )}
-                >
-                  <span className="pointer-events-none absolute inset-0 bg-gradient-to-r from-amber-400/0 via-amber-400/10 to-amber-400/0 opacity-0 transition-opacity group-hover:opacity-100" />
-                  <span className="relative flex items-center justify-center gap-2">
-                    {isLoading && postStage !== 'idle' ? (
-                      <>
-                        {postStage === 'done' ? (
-                          <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                        ) : (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        )}
-                        <span>{POST_STAGE_META[postStage].buttonLabel}</span>
-                      </>
-                    ) : (
-                      <span>Post</span>
+                    onClick={handlePost}
+                    disabled={isLoading || isImageProcessing || !isWalletReady || (!content.trim() && !selectedImage)}
+                    className={cn(
+                      "vzn-liquid-glass-btn vzn-liquid-glass-btn-active group inline-flex min-w-[116px] items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-amber-800 hover:text-amber-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 dark:text-amber-300 dark:hover:text-amber-200 sm:min-w-[152px] sm:px-6",
+                      "disabled:pointer-events-none disabled:opacity-55"
                     )}
-                  </span>
-                </button>
+                  >
+                    <span className="pointer-events-none absolute inset-0 bg-gradient-to-r from-amber-400/0 via-amber-400/10 to-amber-400/0 opacity-0 transition-opacity group-hover:opacity-100" />
+                    <span className="relative flex items-center justify-center gap-2">
+                      {isLoading && postStage !== 'idle' ? (
+                        <>
+                          {postStage === 'done' ? (
+                            <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          )}
+                          <span>{POST_STAGE_META[postStage].buttonLabel}</span>
+                        </>
+                      ) : (
+                        <span>Post</span>
+                      )}
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
         </div>
       </DialogContent>
     </Dialog>

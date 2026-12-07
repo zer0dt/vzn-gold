@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { Check, ChevronDown, Cpu, Lock, Loader2, LogIn } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, Cpu, ExternalLink, Lock, Loader2, LogIn } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Dialog,
@@ -18,10 +18,12 @@ import { useVznContractConfig } from '@/app/hooks/use-vzn-contract-config';
 import { formatTokenTicker } from '@/app/lib/formatTokenTicker';
 import { ensureLlmArtifactPrefetch, startLockMintPrefetch } from '@/app/lib/mint-prefetch';
 import { formatProgressElapsedTime, getTransactionProgressLabel } from '@/app/lib/transaction-progress';
+import { isLikelyP2pkhAddress } from './postUtils';
 
 type LockSheetProps = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
+  postTxid: string;
   bsvPrice: number | null;
   isPriceError: boolean;
   isLocking: boolean;
@@ -74,6 +76,7 @@ function ContractValueSpinner({ label }: { label: string }) {
 export const LockSheet = ({
   isOpen,
   onOpenChange,
+  postTxid,
   bsvPrice,
   isPriceError,
   isLocking,
@@ -96,6 +99,7 @@ export const LockSheet = ({
     isLoading: isContractConfigLoading,
     isError: isContractConfigError,
   } = useVznContractConfig(isOpen);
+  const hasCreatorAddress = isLikelyP2pkhAddress(creatorAddress);
   const creatorLabel = formatProfileDisplayName(creatorName, {
     bapId: creatorBapId,
     fallback:
@@ -136,6 +140,10 @@ export const LockSheet = ({
       toast({ variant: "default", title: "Basket Required", description: "Connect a basket to lock satoshis", duration: 2000 });
       return false;
     }
+    if (!hasCreatorAddress) {
+      toast({ variant: "destructive", title: "Creator Address Missing", description: "This post has no verified creator address and cannot be lock-liked.", duration: 3000 });
+      return false;
+    }
     if (isContractConfigLoading || contractSats === null || contractBlocks === null) {
       toast({ variant: "default", title: "Loading Contract", description: "Fetching live lock settings from the contract.", duration: 2000 });
       return false;
@@ -145,7 +153,7 @@ export const LockSheet = ({
       return false;
     }
     return true;
-  }, [bsvPrice, isPriceError, toast, user, isWalletReady, isContractConfigLoading, contractSats, contractBlocks, isContractConfigError]);
+  }, [bsvPrice, isPriceError, toast, user, isWalletReady, hasCreatorAddress, isContractConfigLoading, contractSats, contractBlocks, isContractConfigError]);
 
   const handleConfirmClick = async () => {
     if (mintInFlight.current || !validateInput()) return;
@@ -210,7 +218,7 @@ export const LockSheet = ({
       console.warn('[mint-prefetch] artifact failed', error);
     });
 
-    if (!user || !isWalletReady) {
+    if (!user || !isWalletReady || !hasCreatorAddress) {
       return;
     }
 
@@ -220,7 +228,7 @@ export const LockSheet = ({
       contractSats,
       serviceFeeSats: contractServiceFeeSats,
     });
-  }, [contractSats, contractServiceFeeSats, isOpen, isWalletReady, user, walletAddress]);
+  }, [contractSats, contractServiceFeeSats, hasCreatorAddress, isOpen, isWalletReady, user, walletAddress]);
 
   const handleLoginClick = () => {
     handleOpenChange(false);
@@ -229,6 +237,7 @@ export const LockSheet = ({
 
   const confirmDisabled =
     isLocking ||
+    !hasCreatorAddress ||
     !bsvPrice ||
     isPriceError ||
     isContractConfigLoading ||
@@ -260,17 +269,15 @@ export const LockSheet = ({
           className="pointer-events-none absolute -top-24 left-1/2 h-48 w-56 -translate-x-1/2 rounded-full bg-amber-400/15 blur-3xl"
         />
 
-        <DialogHeader className="relative text-left pr-8">
-          <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight sm:text-3xl">
-            Lock Like <span>Mint</span>
-          </DialogTitle>
-          <DialogDescription className="sr-only">
+        <DialogHeader className="sr-only">
+          <DialogTitle>Lock Like Mint</DialogTitle>
+          <DialogDescription>
             Confirm locking satoshis to mint tokens for this post.
           </DialogDescription>
         </DialogHeader>
 
         {!user ? (
-          <div className="relative mt-6 font-post-sans">
+          <div className="relative pt-6 font-post-sans">
             <div className="vzn-liquid-glass-inset relative overflow-hidden rounded-2xl p-6 text-center">
               <div
                 aria-hidden
@@ -301,7 +308,7 @@ export const LockSheet = ({
             </div>
           </div>
         ) : (
-          <div className="relative mt-6 font-post-sans">
+          <div className="relative font-post-sans">
             <AnimatePresence initial={false}>
               {view !== 'success' ? (
                 <motion.div
@@ -317,54 +324,113 @@ export const LockSheet = ({
                   className="overflow-hidden"
                 >
                   <div className="space-y-4 pb-4">
-                    <div className="vzn-liquid-glass-inset overflow-hidden rounded-2xl p-3.5 sm:p-4">
-                      <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                        <div className="space-y-1">
-                          <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                            Amount
-                          </div>
-                          <div className="text-right font-post-mono text-base sm:text-lg font-semibold tabular-nums whitespace-nowrap text-foreground">
-                            {contractSats !== null ? (
-                              <>
-                                {contractSats.toLocaleString()}
-                                <span> sats</span>
-                              </>
-                            ) : (
-                              <ContractValueSpinner label="Loading" />
-                            )}
-                          </div>
-                          {!isPriceError && bsvPrice && contractSats !== null && (
-                            <div className="h-4 text-right text-xs text-muted-foreground">
-                              {formatUSD(contractSats, bsvPrice)}
+                    <div className="space-y-2">
+                      <h3 className="pr-8 font-nordwand text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                        Lock
+                      </h3>
+                      <div className="vzn-liquid-glass-inset overflow-hidden rounded-2xl p-3.5 sm:p-4">
+                        <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                          <div className="space-y-1">
+                            <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                              Amount
                             </div>
-                          )}
-                          {isPriceError && <div className="h-4 text-right text-xs text-destructive">Price Error</div>}
-                          {!isPriceError && (!bsvPrice || contractSats === null) && <div className="h-4" />}
-                        </div>
-                        <div className="space-y-1 border-l border-foreground/[0.1] pl-3 sm:pl-4 dark:border-white/[0.1]">
-                          <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                            Duration
-                          </div>
-                          <div className="text-right font-post-mono text-base sm:text-lg font-semibold tabular-nums whitespace-nowrap text-foreground">
-                            {contractBlocks !== null ? (
-                              <>
-                                {contractBlocks.toLocaleString()}
-                                <span> blocks</span>
-                              </>
-                            ) : (
-                              <ContractValueSpinner label="Loading" />
+                            <div className="text-right font-post-mono text-base sm:text-lg font-semibold tabular-nums whitespace-nowrap text-foreground">
+                              {contractSats !== null ? (
+                                <>
+                                  {contractSats.toLocaleString()}
+                                  <span> sats</span>
+                                </>
+                              ) : (
+                                <ContractValueSpinner label="Loading" />
+                              )}
+                            </div>
+                            {!isPriceError && bsvPrice && contractSats !== null && (
+                              <div className="h-4 text-right text-xs text-muted-foreground">
+                                {formatUSD(contractSats, bsvPrice)}
+                              </div>
                             )}
+                            {isPriceError && <div className="h-4 text-right text-xs text-destructive">Price Error</div>}
+                            {!isPriceError && (!bsvPrice || contractSats === null) && <div className="h-4" />}
                           </div>
-                          <div className="h-4 text-right text-xs text-muted-foreground">
-                            {contractBlocks !== null
-                              ? formatBlocksToTime(contractBlocks).replace('≈', '').replace('d', ' days').replace('w', ' weeks')
-                              : isContractConfigLoading ? 'Fetching from contract…' : ''}
+                          <div className="space-y-1 border-l border-foreground/[0.1] pl-3 sm:pl-4 dark:border-white/[0.1]">
+                            <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                              Duration
+                            </div>
+                            <div className="text-right font-post-mono text-base sm:text-lg font-semibold tabular-nums whitespace-nowrap text-foreground">
+                              {contractBlocks !== null ? (
+                                <>
+                                  {contractBlocks.toLocaleString()}
+                                  <span> blocks</span>
+                                </>
+                              ) : (
+                                <ContractValueSpinner label="Loading" />
+                              )}
+                            </div>
+                            <div className="h-4 text-right text-xs text-muted-foreground">
+                              {contractBlocks !== null
+                                ? formatBlocksToTime(contractBlocks).replace('≈', '').replace('d', ' days').replace('w', ' weeks')
+                                : isContractConfigLoading ? 'Fetching from contract…' : ''}
+                            </div>
                           </div>
                         </div>
                       </div>
                     </div>
 
-                    {(contractCreatorFeeSats !== null || contractPlatformFeeSats !== null) && (
+                    {!hasCreatorAddress ? (
+                      <div className="space-y-2">
+                        <h3 className="font-nordwand text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                          Like
+                        </h3>
+                        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-xs text-amber-900 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-200">
+                          <div className="flex items-start gap-2.5">
+                            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
+                            <p className="leading-relaxed">
+                              This post has no verified creator address, so creator rewards cannot be paid and lock-like minting is disabled.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    ) : contractCreatorFeeSats !== null && contractCreatorFeeSats > 0 && (
+                      <div className="space-y-2">
+                        <h3 className="font-nordwand text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                          Like
+                        </h3>
+                        <div className="vzn-liquid-glass-inset overflow-hidden rounded-2xl px-3.5 py-2.5 sm:px-4">
+                          <div className="flex w-full items-center justify-between gap-2 text-left">
+                            <div className="flex min-w-0 items-center gap-2">
+                              {creatorAvatarUrl ? (
+                                <img
+                                  src={creatorAvatarUrl}
+                                  alt={creatorLabel}
+                                  className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-foreground/10 dark:ring-white/15"
+                                />
+                              ) : (
+                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/15 font-mono text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                                  {creatorInitial}
+                                </span>
+                              )}
+                              <div className="min-w-0 truncate text-xs text-foreground">
+                                <span className="text-muted-foreground">Creator · </span>
+                                <span className="font-medium">{creatorLabel}</span>
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5 text-right font-post-mono text-xs tabular-nums text-foreground">
+                              <span>{contractCreatorFeeSats.toLocaleString()} sats</span>
+                              {!isPriceError && bsvPrice ? (
+                                <span className="hidden text-[11px] text-muted-foreground sm:inline">
+                                  ({formatFeeUSD(contractCreatorFeeSats, bsvPrice)})
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      <h3 className="font-nordwand text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                        Mint
+                      </h3>
                       <div className="vzn-liquid-glass-inset overflow-hidden rounded-2xl px-3.5 py-2.5 sm:px-4">
                         <button
                           type="button"
@@ -372,56 +438,36 @@ export const LockSheet = ({
                           aria-expanded={showFeeDetails}
                           className="flex w-full items-center justify-between gap-2 text-left focus-visible:outline-none"
                         >
-                          {contractCreatorFeeSats !== null && contractCreatorFeeSats > 0 ? (
-                            <>
-                              <div className="flex min-w-0 items-center gap-2">
-                                {creatorAvatarUrl ? (
-                                  <img
-                                    src={creatorAvatarUrl}
-                                    alt={creatorLabel}
-                                    className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-foreground/10 dark:ring-white/15"
-                                  />
-                                ) : (
-                                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/15 font-mono text-[10px] font-semibold text-amber-800 dark:text-amber-300">
-                                    {creatorInitial}
-                                  </span>
-                                )}
-                                <div className="min-w-0 truncate text-xs text-foreground">
-                                  <span className="text-muted-foreground">Creator · </span>
-                                  <span className="font-medium">{creatorLabel}</span>
-                                </div>
-                              </div>
-                              <div className="flex shrink-0 items-center gap-1.5 text-right font-post-mono text-xs tabular-nums text-foreground">
-                                <span>{contractCreatorFeeSats.toLocaleString()} sats</span>
-                                {!isPriceError && bsvPrice ? (
-                                  <span className="hidden text-[11px] text-muted-foreground sm:inline">
-                                    ({formatFeeUSD(contractCreatorFeeSats, bsvPrice)})
-                                  </span>
-                                ) : null}
-                                <ChevronDown
-                                  className={`h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-300 ease-out motion-reduce:transition-none ${
-                                    showFeeDetails ? 'rotate-180' : ''
-                                  }`}
-                                />
-                              </div>
-                            </>
-                          ) : (
-                            <>
-                              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                                Platform & miner fees
+                          <div className="flex min-w-0 items-center gap-2">
+                            <div className="flex h-5 w-5 shrink-0 items-center justify-center">
+                              <ThinkingOrb
+                                state="searching"
+                                size={20}
+                                speed={0.5}
+                                aria-hidden="true"
+                              />
+                            </div>
+                            <div className="min-w-0 truncate text-xs text-foreground">
+                              <span className="font-medium">Vision</span>
+                              <span className="ml-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+                                ({formatTokenTicker(tokenSymbol)})
                               </span>
-                              <div className="flex shrink-0 items-center gap-1.5 font-post-mono text-xs tabular-nums text-foreground">
-                                <span>
-                                  ~{((contractPlatformFeeSats ?? 0) + ESTIMATED_MINER_FEE_SATS).toLocaleString()} sats
-                                </span>
-                                <ChevronDown
-                                  className={`h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-300 ease-out motion-reduce:transition-none ${
-                                    showFeeDetails ? 'rotate-180' : ''
-                                  }`}
-                                />
-                              </div>
-                            </>
-                          )}
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5 text-right font-post-mono text-xs font-semibold tabular-nums text-amber-800 dark:text-amber-300">
+                            {isContractConfigLoading ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" aria-hidden />
+                            ) : (
+                              <span>
+                                +{mintTokenAmount.toLocaleString()} {formatTokenTicker(tokenSymbol)}
+                              </span>
+                            )}
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-300 ease-out motion-reduce:transition-none ${
+                                showFeeDetails ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </div>
                         </button>
 
                         <div
@@ -433,6 +479,9 @@ export const LockSheet = ({
                         >
                           <div className="overflow-hidden">
                             <div className="mt-2.5 space-y-2 border-t border-foreground/[0.08] pt-2.5 dark:border-white/[0.08]">
+                              <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                                Fees
+                              </div>
                               {contractPlatformFeeSats !== null && contractPlatformFeeSats > 0 && (
                                 <div className="flex items-center justify-between gap-2">
                                   <div className="flex min-w-0 items-center gap-2">
@@ -483,7 +532,7 @@ export const LockSheet = ({
                           </div>
                         </div>
                       </div>
-                    )}
+                    </div>
 
                     <p className="px-1 text-xs text-foreground/70 dark:text-muted-foreground">
                       {contractSats !== null && contractBlocks !== null
@@ -600,17 +649,13 @@ export const LockSheet = ({
                     type="button"
                     onClick={handleConfirmClick}
                     disabled={confirmDisabled}
-                    className={`${PRIMARY_CTA} min-w-[180px]`}
+                    className={`${PRIMARY_CTA} min-w-[120px]`}
                   >
                     <span className={PRIMARY_CTA_HOVER_OVERLAY} />
                     <span className="relative flex items-center justify-center gap-2">
-                      {isContractConfigLoading ? (
-                        <>
-                          <span>{`Mint ${mintTokenAmount.toLocaleString()}`}</span>
-                          <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden />
-                        </>
-                      ) : (
-                        <span>{`Mint ${mintTokenAmount.toLocaleString()} ${formatTokenTicker(tokenSymbol)}`}</span>
+                      <span>Run It</span>
+                      {isContractConfigLoading && (
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden />
                       )}
                     </span>
                   </button>

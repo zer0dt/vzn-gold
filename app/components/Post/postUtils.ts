@@ -67,4 +67,35 @@ export const extractTweetId = (url: string | null): string | null => {
     if (!url) return null;
     const match = url.match(/(?:twitter|x)\.com\/(?:#!\/)?(\w+)\/status(?:es)?\/(\d+)/i);
     return match?.[2] || null;
-}; 
+};
+
+const MAINNET_P2PKH_ADDRESS_PATTERN = /^1[1-9A-HJ-NP-Za-km-z]{25,34}$/;
+
+/** Lightweight format check for mainnet P2PKH addresses (full checksum runs in lockActions). */
+export const isLikelyP2pkhAddress = (value: string | null | undefined): value is string => {
+    if (typeof value !== 'string') return false;
+    return MAINNET_P2PKH_ADDRESS_PATTERN.test(value.trim());
+};
+
+/**
+ * Returns the first valid creator payout address on a post, or null when the
+ * post has no resolvable author/creator address (e.g. unsigned BSocial post).
+ */
+export const resolvePostCreatorAddress = (post: {
+    profiles?: { payment_address?: string | null; owner_address?: string | null } | null;
+    author_address?: string | null;
+    wallet_address?: string | null;
+}): string | null => {
+    const candidates = [
+        post.profiles?.payment_address,
+        post.profiles?.owner_address,
+        post.author_address,
+        post.wallet_address,
+    ];
+    for (const candidate of candidates) {
+        if (isLikelyP2pkhAddress(candidate)) {
+            return candidate.trim();
+        }
+    }
+    return null;
+};

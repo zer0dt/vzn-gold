@@ -26,6 +26,7 @@ import { wocAddressUrl } from '@/app/lib/explorer'
 import { appAvatarUrl } from '@/app/lib/overlay/app-avatar'
 import { profilePath } from '@/app/lib/profile-path'
 import { getPostMediaUrl } from '@/app/lib/post-image-utils'
+import { resolvePostCreatorAddress } from './postUtils'
 import { Avatar, AvatarImage, AvatarFallback } from "@/app/components/ui/avatar";
 
 const DynamicLockSheet = dynamic(
@@ -251,6 +252,7 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
         <DynamicLockSheet
           isOpen={isLockSheetOpen}
           onOpenChange={handleLockSheetOpenChange}
+          postTxid={post.txid}
           bsvPrice={bsvPrice}
           isPriceError={isPriceError}
           isLocking={isProcessing}
@@ -258,13 +260,7 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
           creatorName={post.profiles?.username || post.profile?.username || null}
           creatorBapId={post.profiles?.bap_id || post.profile?.bap_id || null}
           creatorAvatarUrl={post.profiles?.avatar_url || post.profile?.avatar_url || null}
-          creatorAddress={
-            post.profiles?.payment_address ||
-            post.profiles?.owner_address ||
-            post.author_address ||
-            post.wallet_address ||
-            null
-          }
+          creatorAddress={resolvePostCreatorAddress(post)}
           onConfirmLock={handleConfirmLock}
           onRequestLogin={() => setShowAuthModal(true)}
         />
