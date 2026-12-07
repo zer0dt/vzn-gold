@@ -15,20 +15,12 @@ function normalizeBsv21OriginId(raw: string): string {
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
-  const rawAddress = searchParams.get('address')?.trim() ?? ''
-  const addresses = Array.from(
-    new Set(
-      rawAddress
-        .split(',')
-        .map((a) => a.trim())
-        .filter(Boolean)
-    )
-  ).slice(0, 10)
+  const address = searchParams.get('address')?.trim()
   const originIdParam = searchParams.get('originId')?.trim()
   const originIdEnv = process.env.NEXT_PUBLIC_LLM21_ORIGIN_ID?.trim()
   const originId = normalizeBsv21OriginId(originIdParam || originIdEnv || '')
 
-  if (addresses.length === 0) {
+  if (!address) {
     return NextResponse.json({ error: 'Missing address' }, { status: 400 })
   }
 
@@ -38,59 +30,37 @@ export async function GET(request: Request) {
 
   try {
     const stackUrl = getOneSatStackUrl()
-    const results = await Promise.all(
-      addresses.map(async (addr) => {
-        const upstreamUrl = `${stackUrl}/1sat/bsv21/${encodeURIComponent(
-          originId
-        )}/p2pkh/${encodeURIComponent(addr)}/balance`
+    const upstreamUrl = `${stackUrl}/1sat/bsv21/${encodeURIComponent(
+      originId
+    )}/p2pkh/${encodeURIComponent(address)}/balance`
 
-        const upstream = await fetch(upstreamUrl, {
-          method: 'GET',
-          cache: 'no-store',
-          headers: overlayUpstreamHeaders(stackUrl, { accept: 'application/json' }),
-        })
-
-        const text = await upstream.text()
-        let payload: unknown
-        try {
-          payload = JSON.parse(text)
-        } catch {
-          payload = { raw: text }
-        }
-
-        if (!upstream.ok) {
-          throw Object.assign(new Error('Overlay balance lookup failed'), {
-            status: upstream.status,
-            overlay: payload,
-          })
-        }
-
-        const data = payload as OverlayBalanceResponse
-        return {
-          balance: typeof data.balance === 'number' ? data.balance : 0,
-          utxoCount: typeof data.utxoCount === 'number' ? data.utxoCount : 0,
-        }
-      })
-    )
-
-    const balance = results.reduce((sum, r) => sum + r.balance, 0)
-    const utxoCount = results.reduce((sum, r) => sum + r.utxoCount, 0)
-
-    return NextResponse.json({
-      balance,
-      utxoCount,
-      originId,
-      address: addresses[0],
-      addresses,
+    const upstream = await fetch(upstreamUrl, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: overlayUpstreamHeaders(stackUrl, { accept: 'application/json' }),
     })
-  } catch (error) {
-    const errObj = error as { status?: number; overlay?: unknown; message?: string }
-    if (typeof errObj?.status === 'number') {
+
+    const text = await upstream.text()
+    let payload: unknown
+    try {
+      payload = JSON.parse(text)
+    } catch {
+      payload = { raw: text }
+    }
+
+    if (!upstream.ok) {
       return NextResponse.json(
-        { error: 'Overlay balance lookup failed', status: errObj.status, overlay: errObj.overlay },
-        { status: errObj.status }
+        { error: 'Overlay balance lookup failed', status: upstream.status, overlay: payload },
+        { status: upstream.status }
       )
     }
+
+    const data = payload as OverlayBalanceResponse
+    const balance = typeof data.balance === 'number' ? data.balance : 0
+    const utxoCount = typeof data.utxoCount === 'number' ? data.utxoCount : 0
+
+    return NextResponse.json({ balance, utxoCount, originId, address })
+  } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     return NextResponse.json({ error: `Overlay balance lookup unreachable: ${message}` }, { status: 502 })
   }
