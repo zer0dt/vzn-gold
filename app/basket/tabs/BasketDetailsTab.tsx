@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card";
 
@@ -76,10 +76,9 @@ export default function BasketDetailsTab(props: BasketDetailsTabProps) {
             <Link
               href="/basket/details"
               onClick={(e) => e.stopPropagation()}
-              className="inline-flex items-center gap-1 rounded-full border border-foreground/[0.08] bg-white/45 px-3 py-1 text-xs text-muted-foreground hover:text-amber-700 hover:border-amber-400/40 dark:border-white/[0.08] dark:bg-white/[0.05] dark:hover:text-amber-300 transition-colors"
+              className="vzn-liquid-glass-btn mt-1 inline-flex items-center rounded-full px-3.5 py-1.5 font-sans text-xs font-medium text-foreground/85 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45"
             >
-              <span>Inspect basket</span>
-              <ArrowUpRight className="h-3 w-3" />
+              Inspect basket
             </Link>
           </div>
         </div>

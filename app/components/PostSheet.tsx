@@ -213,16 +213,18 @@ export default function PostSheet({
   const removeImageTimerRef = useRef<number | null>(null);
   const previousIsOpenRef = useRef(false);
 
-  // Auto-grow textarea height smoothly as content or image state changes
+  // Auto-grow textarea height only once content exceeds the baseline min-height
   useEffect(() => {
     const el = textareaRef.current;
     if (!isOpen || !el || isPreview) return;
-    const _len = content.length;
     const hasVisibleImage = Boolean(selectedImage && !isRemovingImage);
-    el.style.height = "auto";
     const minHeight = hasVisibleImage ? 52 : 120;
     const maxHeight = hasVisibleImage ? 220 : 320;
-    const nextHeight = _len === 0 ? minHeight : Math.min(Math.max(el.scrollHeight, minHeight), maxHeight);
+    el.style.height = "auto";
+    const nextHeight =
+      content.length === 0
+        ? minHeight
+        : Math.min(Math.max(el.scrollHeight, minHeight), maxHeight);
     el.style.height = `${nextHeight}px`;
   }, [content, selectedImage, isRemovingImage, isPreview, isOpen]);
 
@@ -668,8 +670,11 @@ export default function PostSheet({
                             }, 0);
                           }
                         }}
-                        rows={selectedImage && !isRemovingImage ? 2 : 4}
-                        className="w-full resize-none border-0 bg-transparent px-0 py-1 font-nordwand text-[17px] leading-relaxed font-normal text-foreground shadow-none transition-[height] duration-200 ease-out placeholder:text-muted-foreground/75 focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 motion-reduce:transition-none"
+                        rows={1}
+                        className={cn(
+                          "w-full resize-none border-0 bg-transparent px-0 py-1 font-nordwand text-[17px] leading-relaxed font-normal text-foreground shadow-none placeholder:text-muted-foreground/75 focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0",
+                          selectedImage && !isRemovingImage ? "min-h-[52px]" : "min-h-[120px]"
+                        )}
                         style={{
                           WebkitAppearance: "none",
                           WebkitTapHighlightColor: "transparent",
@@ -817,7 +822,7 @@ export default function PostSheet({
                   >
                     {isPreview ? "Edit" : "Preview"}
                   </Button>
-                  <span className="font-mono tabular-nums text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                  <span className="min-w-[68px] font-mono tabular-nums text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                     {content.length}/2000
                   </span>
                   <Button

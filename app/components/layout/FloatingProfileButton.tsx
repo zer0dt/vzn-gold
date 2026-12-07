@@ -28,7 +28,7 @@ import { VznGoldBarLogo } from "@/app/components/layout/VznGoldBarLogo"
 import { useNetworkStats } from "@/app/hooks/use-network-stats"
 
 export default function FloatingProfileButton() {
-  const { user, logout, isLoading: isAuthLoading } = useAuth();
+  const { user, logout } = useAuth();
   const { blockHeight } = useBlockHeightContext();
   const { bsvPrice, isLoading: isPriceLoading } = useBSVPrice();
   const router = useRouter()
@@ -47,11 +47,6 @@ export default function FloatingProfileButton() {
     networkStats && !isNetworkStatsLoading ? formatTokenTicker(networkStats.symbol) : '';
 
   const {
-    isWalletInitialized,
-    ownerAddress,
-    walletAddress,
-    profileOwnerAddress,
-    profilePaymentAddress,
     profileAvatarUrl,
     isFetchingProfile,
   } = useWallet();
@@ -90,31 +85,6 @@ export default function FloatingProfileButton() {
       setIsMenuOpen(false);
     }
   }, [isAnyAuthModalOpen]);
-
-  let badgeColor = '';
-
-  if (isAuthLoading) {
-    badgeColor = '';
-  } else if (!user) {
-    badgeColor = 'red';
-  } else if (isFetchingProfile) {
-    badgeColor = '';
-  } else {
-    if (!profileOwnerAddress) {
-      badgeColor = 'red';
-    } else {
-      const localWalletMatchesProfile =
-        isWalletInitialized &&
-        ownerAddress === profileOwnerAddress &&
-        walletAddress === profilePaymentAddress;
-
-      if (localWalletMatchesProfile) {
-        badgeColor = 'green';
-      } else {
-        badgeColor = 'red';
-      }
-    }
-  }
 
   const ownProfileHref = user ? profilePath({ bap_id: user.bapId }) : null;
   const isFeedActive = pathname === '/';
@@ -161,17 +131,6 @@ export default function FloatingProfileButton() {
                   <AvatarFallback className="bg-gray-200 dark:bg-gray-700 animate-pulse" />
                 </Avatar>
               </span>
-              {/* Notification Badge */}
-              {badgeColor && (
-                <span
-                  className={`pointer-events-none absolute -top-0.5 -right-0.5 z-10 h-4 w-4 rounded-full border-2 border-background ${badgeColor === 'red' ? 'bg-red-500 shadow-[0_0_10px_2px_rgba(239,68,68,0.5)]' : 'bg-emerald-500 shadow-[0_0_10px_2px_rgba(16,185,129,0.5)]'} ${badgeColor === 'green' ? 'animate-pulse' : ''}`}
-                  title={
-                    !user ? 'Please log in' :
-                    badgeColor === 'red' ? 'Basket needs attention' :
-                    'Basket connected'
-                  }
-                />
-              )}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -227,7 +186,7 @@ export default function FloatingProfileButton() {
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="inline-block h-1.5 w-1.5 rounded-full bg-orange-500/80 shadow-[0_0_8px_rgba(249,115,22,0.55)] animate-pulse" />
-                      <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground whitespace-nowrap">Minted Supply</span>
+                      <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground whitespace-nowrap">Supply</span>
                     </div>
                     <span className="font-mono tabular-nums text-xs text-foreground/90 whitespace-nowrap">
                       {networkStats.mintedPercentage.toFixed(2)}%
@@ -276,25 +235,11 @@ export default function FloatingProfileButton() {
                   onClick={() => router.push('/basket')}
                   className={`${navItemClass(isBasketActive)} flex items-center`}
                 >
-                  {/* Icon Wrapper for Badge Positioning */}
                   <span className="relative mr-1">
                     {isFetchingProfile ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
-                      <>
-                        <Wallet className={`h-4 w-4 ${isBasketActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
-                        {/* Notification Badge */}
-                        {badgeColor && (
-                          <span
-                            className={`absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full border border-background ${badgeColor === 'red' ? 'bg-red-500' : 'bg-emerald-500'}`}
-                            title={
-                              !user ? 'Please log in' :
-                              badgeColor === 'red' ? 'Basket needs attention' :
-                              'Basket connected'
-                            }
-                          />
-                        )}
-                      </>
+                      <Wallet className={`h-4 w-4 ${isBasketActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
                     )}
                   </span>
                   <span className="text-sm font-sans">Basket</span>

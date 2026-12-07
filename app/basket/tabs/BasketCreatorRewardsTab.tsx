@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ChevronDown, ExternalLink, Loader2, Sparkles } from 'lucide-react'
 import { Button } from '@/app/components/ui/button'
 import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
+import { Skeleton } from '@/app/components/ui/skeleton'
 import { useToast } from '@/app/hooks/use-toast'
 import { formatProfileDisplayName } from '@/app/lib/display-username'
 import {
@@ -144,9 +145,18 @@ export default function BasketCreatorRewardsTab({
         </div>
         <div className="mt-1 flex min-h-7 sm:min-h-8 items-center">
           {isLoading && !summary ? (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-500 dark:text-amber-400" />
-              <span>Loading…</span>
+            <div
+              role="status"
+              aria-busy="true"
+              aria-label="Loading creator rewards"
+              className="flex flex-col sm:flex-row sm:items-center sm:gap-2"
+            >
+              <span className="sr-only">Loading creator rewards…</span>
+              <div className="flex items-center gap-1.5">
+                <Skeleton className="h-5 sm:h-6 w-20 rounded-full" />
+                <Skeleton className="h-3 w-8 rounded-full" />
+              </div>
+              <Skeleton className="mt-1.5 h-3 w-12 rounded-full sm:mt-0" />
             </div>
           ) : (
             <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-1.5">

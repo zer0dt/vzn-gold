@@ -126,21 +126,11 @@ export default function SidebarNavigation() {
                 }`}
                 onClick={() => router.push('/basket')}
               >
-                {/* Icon Wrapper for Badge Positioning */}
                 <span className="relative mr-3">
                   {isFetchingProfile ? (
                     <Loader2 className="h-5 w-5 animate-spin" />
                   ) : (
-                    <>
-                      <WalletIcon className={`h-5 w-5 ${isBasketActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
-                      {/* Notification Badge */}
-                      {badgeColor && (
-                        <span
-                          className={`absolute -top-1 -right-1 h-3 w-3 rounded-full animate-pulse border-2 border-card ${badgeColor === 'red' ? 'bg-red-500' : 'bg-green-500'}`}
-                          title={badgeColor === 'red' ? 'Basket needs attention' : 'Basket connected'}
-                        />
-                      )}
-                    </>
+                    <WalletIcon className={`h-5 w-5 ${isBasketActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
                   )}
                 </span>
                 <span className="text-base font-sans">Basket</span>

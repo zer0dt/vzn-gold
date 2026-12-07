@@ -9,7 +9,8 @@ import { usePathname } from 'next/navigation';
 import NetworkStatsPanel from "./NetworkStatsPanel";
 import SidebarNavigation from "./SidebarNavigation";
 import HeaderActions from "./HeaderActions";
-import FloatingProfileButton from "./FloatingProfileButton";
+import MobileAppBar from "./MobileAppBar";
+// Kept available in ./FloatingProfileButton if we want to switch back to the floating profile FAB
 import { VznGoldBarLogo } from "./VznGoldBarLogo";
 import { GoldDripOverlay, type GoldDripHandle } from "./GoldDripOverlay";
 
@@ -66,7 +67,7 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
           </aside>
 
           {/* Main content - with fixed width on desktop */}
-          <main className="flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0 lg:pt-0 lg:w-[600px] lg:min-w-[600px] lg:max-w-[600px] lg:ml-6 min-w-0">
+          <main className="flex-1 pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0 lg:pt-0 lg:w-[600px] lg:min-w-[600px] lg:max-w-[600px] lg:ml-6 min-w-0">
             {/* No wrapper elements - let Feed component handle its own sticky header */}
             {children}
           </main>
@@ -83,9 +84,9 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
         </div >
       </div >
 
-      {/* Mobile FAB — fixed bottom-right with safe-area lift */}
-      <div className="fixed right-6 z-[100] lg:hidden bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px))]">
-        <FloatingProfileButton />
+      {/* Mobile App Bar — fixed bottom with safe-area + BSV Browser address-bar lift (48px + 12px gap) */}
+      <div className="fixed inset-x-0 z-[100] lg:hidden bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px))] px-3 pointer-events-none">
+        <MobileAppBar />
       </div>
 
       <GoldDripOverlay ref={goldDripRef} />

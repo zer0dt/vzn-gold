@@ -39,13 +39,40 @@ function NetworkStatsPanelContent() {
   return (
     <div className="sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto pb-12">
       {/* Network info section - Liquid Glass card */}
-      <LiquidGlassCard className="rounded-3xl">
+      <LiquidGlassCard className="rounded-3xl p-2.5">
 
-        <div className="grid grid-cols-2 gap-0.5 p-1">
+        <div className="grid grid-cols-2 gap-2.5">
+          {/* Supply */}
+          <div className="vzn-liquid-glass-inset col-span-2 flex flex-col rounded-2xl px-3.5 py-2.5">
+            <div className="flex items-center justify-center mb-1">
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Supply</span>
+            </div>
+            {isMintedSupplyLoading && data === null ? (
+              <div className="flex items-center justify-center h-10">
+                <Loader2 className="h-4 w-4 animate-spin text-amber-500/80" />
+              </div>
+            ) : data ? (
+              <>
+                <span className="text-sm font-mono tabular-nums text-center text-foreground">
+                  {formatCompactSupply(data.mintedTokens)} / {formatCompactSupply(data.totalTokens)}
+                  {tokenTicker ? ` ${tokenTicker}` : ''}
+                </span>
+                <span className="mt-0.5 text-center font-mono tabular-nums text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                  {data.mintedPercentage.toFixed(2)}% minted
+                </span>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full border border-white/50 dark:border-white/10 bg-foreground/[0.08] dark:bg-black/35 backdrop-blur-sm">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_12px_-2px_rgba(245,158,11,0.7)] transition-[width] duration-500"
+                    style={{ width: `${Math.min(data.mintedPercentage, 100)}%` }}
+                  />
+                </div>
+              </>
+            ) : null}
+          </div>
+
           {/* Block Height */}
-          <div className="flex flex-col p-3 rounded-2xl">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500/80 shadow-[0_0_8px_rgba(16,185,129,0.5)] animate-pulse" />
+          <div className="vzn-liquid-glass-inset flex flex-col justify-center rounded-2xl px-3 py-2.5">
+            <div className="flex items-center justify-center mb-1">
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Block Height</span>
             </div>
             {blockHeight ? (
@@ -60,9 +87,8 @@ function NetworkStatsPanelContent() {
           </div>
 
           {/* Satoshi Price */}
-          <div className="flex flex-col p-3 rounded-2xl">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400/90 shadow-[0_0_8px_rgba(245,158,11,0.55)] animate-pulse" />
+          <div className="vzn-liquid-glass-inset flex flex-col justify-center rounded-2xl px-3 py-2.5">
+            <div className="flex items-center justify-center mb-1">
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">sat price</span>
             </div>
             {bsvPrice ? (
@@ -74,34 +100,6 @@ function NetworkStatsPanelContent() {
                 <Loader2 className="h-4 w-4 animate-spin text-amber-500/80" />
               </div>
             )}
-          </div>
-
-          <div className="col-span-2 flex flex-col px-3 pb-3 pt-1 rounded-2xl">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400/90 shadow-[0_0_8px_rgba(245,158,11,0.55)] animate-pulse" />
-              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Minted Supply</span>
-            </div>
-            {isMintedSupplyLoading && data === null ? (
-              <div className="flex items-center justify-center h-12">
-                <Loader2 className="h-4 w-4 animate-spin text-amber-500/80" />
-              </div>
-            ) : data ? (
-              <>
-                <span className="text-sm font-mono tabular-nums text-center text-foreground">
-                  {formatCompactSupply(data.mintedTokens)} / {formatCompactSupply(data.totalTokens)}
-                  {tokenTicker ? ` ${tokenTicker}` : ''}
-                </span>
-                <span className="mt-1 text-center font-mono tabular-nums text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                  {data.mintedPercentage.toFixed(2)}% minted
-                </span>
-                <div className="mt-3 h-1.5 overflow-hidden rounded-full border border-white/50 dark:border-white/10 bg-foreground/[0.08] dark:bg-black/35 backdrop-blur-sm">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_12px_-2px_rgba(245,158,11,0.7)] transition-[width] duration-500"
-                    style={{ width: `${Math.min(data.mintedPercentage, 100)}%` }}
-                  />
-                </div>
-              </>
-            ) : null}
           </div>
 
           {/* Commented out for potential future use */}

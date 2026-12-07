@@ -370,7 +370,7 @@ export const LockSheet = ({
                               </div>
                               <div className="font-post-mono text-xs tabular-nums text-muted-foreground">
                                 {!isPriceError && bsvPrice ? (
-                                  formatUSD(contractSats, bsvPrice)
+                                  `~${formatUSD(contractSats, bsvPrice)}`
                                 ) : isPriceError ? (
                                   <span className="text-destructive">Price Error</span>
                                 ) : (
@@ -511,12 +511,13 @@ export const LockSheet = ({
                           <span>Mint Reward</span>
                         </div>
                         <div className="flex items-center justify-between gap-3">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <div className="flex h-5 w-5 shrink-0 items-center justify-center">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center">
                               <ThinkingOrb
                                 state="searching"
-                                size={20}
+                                size={64}
                                 speed={0.5}
+                                style={{ width: 32, height: 32 }}
                                 aria-hidden="true"
                               />
                             </div>
