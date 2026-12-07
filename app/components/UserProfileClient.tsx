@@ -9,7 +9,7 @@ import { EditProfileDialog } from "@/app/components/EditProfileDialog"
 import { ProfileFeed } from "@/app/components/ProfileFeed" // Keep ProfileFeed here if it needs client interactivity or state
 import { ScrollToTop } from "@/app/components/ScrollToTop"
 import Image from 'next/image' // Import Image component
-import { Copy, Pencil, X } from "lucide-react"
+import { Copy, LogOut, Pencil, X } from "lucide-react"
 import { useAuth } from '@/app/contexts/AuthContext'
 import { useBapMedia } from '@/app/hooks/use-bap-media-src'
 import { useToast } from '@/app/hooks/use-toast'
@@ -23,7 +23,7 @@ interface UserProfileClientProps {
 
 export function UserProfileClient({ profile }: UserProfileClientProps) {
   const router = useRouter()
-  const { user } = useAuth()
+  const { user, logout } = useAuth()
   const { toast } = useToast()
   const [currentProfile, setCurrentProfile] = useState<Profile>(profile)
   const [isEditOpen, setIsEditOpen] = useState(false)
@@ -166,16 +166,32 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
               </div>
 
               {isOwnProfile ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsEditOpen(true)}
-                  className="vzn-liquid-glass-btn mb-2 gap-1.5 rounded-full font-sans font-semibold focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground hover:text-foreground"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  Edit Profile
-                </Button>
+                <div className="mb-2 flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsEditOpen(true)}
+                    className="vzn-liquid-glass-btn gap-1.5 rounded-full font-sans font-semibold focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground hover:text-foreground"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit Profile
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="Logout"
+                    title="Logout"
+                    onClick={async () => {
+                      await logout()
+                      router.push('/')
+                    }}
+                    className="vzn-liquid-glass-btn lg:hidden h-9 w-9 rounded-full focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground/85 hover:text-foreground"
+                  >
+                    <LogOut className="h-4 w-4" />
+                  </Button>
+                </div>
               ) : null}
             </div>
 

@@ -2,17 +2,15 @@
 
 import { useEffect, useRef, useState } from "react"
 import {
-  Camera,
   Wallet,
   Newspaper,
   Loader2,
   Trophy,
-  LogOut,
   Plus,
   Activity,
   LogIn,
 } from "lucide-react"
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { Avatar, AvatarImage, AvatarFallback } from "@/app/components/ui/avatar"
 import { ModeToggle } from '@/app/components/ui/mode-toggle'
@@ -25,7 +23,6 @@ import { useBSVPrice } from "@/app/hooks/use-bsv-price"
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/app/components/ui/dropdown-menu"
 import { formatCompactSupply } from "@/app/lib/formatCompactSupply"
@@ -35,15 +32,13 @@ import { VznGoldBarLogo } from "@/app/components/layout/VznGoldBarLogo"
 import { useNetworkStats } from "@/app/hooks/use-network-stats"
 
 export default function MobileAppBar() {
-  const { user, logout, isLoading: isAuthLoading } = useAuth();
+  const { user, isLoading: isAuthLoading } = useAuth();
   const { blockHeight } = useBlockHeightContext();
   const { bsvPrice, isLoading: isPriceLoading } = useBSVPrice();
-  const router = useRouter();
   const pathname = usePathname();
   const postButtonRef = useRef<HTMLButtonElement>(null);
   const [showPostSheet, setShowPostSheet] = useState(false);
   const [isStatsOpen, setIsStatsOpen] = useState(false);
-  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [isAnyAuthModalOpen, setIsAnyAuthModalOpen] = useState(false);
 
@@ -65,15 +60,6 @@ export default function MobileAppBar() {
     }, 50);
   };
 
-  const handleLogout = async () => {
-    setIsProfileMenuOpen(false);
-    await logout();
-
-    if (pathname === '/profile' || pathname === '/basket') {
-      router.push('/');
-    }
-  };
-
   useEffect(() => {
     const syncAuthModalVisibility = () => {
       setIsAnyAuthModalOpen(document.body.dataset.authModalOpen === 'true');
@@ -90,7 +76,6 @@ export default function MobileAppBar() {
   useEffect(() => {
     if (isAnyAuthModalOpen) {
       setIsStatsOpen(false);
-      setIsProfileMenuOpen(false);
     }
   }, [isAnyAuthModalOpen]);
 
@@ -103,17 +88,9 @@ export default function MobileAppBar() {
   const isLeaderboardActive = pathname === '/leaderboard';
 
   const iconBtnClass = (active: boolean) =>
-    `relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 active:scale-95 ${
-      active
-        ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active text-amber-600 dark:text-amber-400'
-        : 'text-foreground/80 hover:text-foreground hover:bg-foreground/[0.06] dark:text-foreground/75 dark:hover:text-foreground dark:hover:bg-white/[0.08]'
-    }`;
-
-  const menuItemClass = (active = false) =>
-    `rounded-full px-3 py-2 cursor-pointer transition-all duration-200 ${
-      active
-        ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active font-semibold text-foreground focus:text-foreground'
-        : 'text-foreground/90 hover:bg-foreground/[0.06] hover:text-foreground focus:bg-foreground/[0.06] focus:text-foreground dark:text-foreground/85 dark:hover:bg-white/10 dark:focus:bg-white/10'
+    `relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 active:scale-95 ${active
+      ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active text-amber-600 dark:text-amber-400'
+      : 'text-foreground/80 hover:text-foreground hover:bg-foreground/[0.06] dark:text-foreground/75 dark:hover:text-foreground dark:hover:bg-white/[0.08]'
     }`;
 
   return (
@@ -281,6 +258,24 @@ export default function MobileAppBar() {
                       )}
                     </div>
                   </div>
+
+                  <div className="mt-2 border-t border-foreground/10 dark:border-white/10 pt-2 text-center text-[11px] text-muted-foreground/80">
+                    <Link
+                      href="/terms"
+                      className="hover:text-foreground transition-colors"
+                      onClick={() => setIsStatsOpen(false)}
+                    >
+                      Terms
+                    </Link>
+                    <span className="px-1.5">·</span>
+                    <Link
+                      href="/privacy"
+                      className="hover:text-foreground transition-colors"
+                      onClick={() => setIsStatsOpen(false)}
+                    >
+                      Privacy
+                    </Link>
+                  </div>
                 </DropdownMenuContent>
               </DropdownMenu>
 
@@ -291,88 +286,34 @@ export default function MobileAppBar() {
                 className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground/80 hover:text-foreground hover:bg-foreground/[0.06] dark:text-foreground/75 dark:hover:text-foreground dark:hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 active:scale-95 transition-all [&_svg]:h-[22px] [&_svg]:w-[22px]"
               />
 
-              {/* Profile avatar (signed in) — opens compact Profile / Logout popover */}
+              {/* Profile avatar (signed in) — direct link to own profile */}
               {user && (
-                <DropdownMenu open={isProfileMenuOpen} onOpenChange={setIsProfileMenuOpen}>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="Account menu"
-                      title="Profile & Logout"
-                      className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full p-[3px] transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 active:scale-95 ${
-                        isProfileActive || isProfileMenuOpen
-                          ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active'
-                          : 'hover:bg-foreground/[0.06] dark:hover:bg-white/[0.08]'
-                      }`}
-                    >
-                      <Avatar
-                        className={`h-9 w-9 bg-muted ${
-                          isProfileActive || isProfileMenuOpen
-                            ? 'ring-2 ring-amber-500/90 dark:ring-amber-400/90'
-                            : 'ring-1 ring-white/70 dark:ring-white/20'
-                        }`}
-                      >
-                        {profileAvatarUrl ? (
-                          <AvatarImage src={profileAvatarUrl} alt="" />
-                        ) : (
-                          <AvatarImage src="/default-avy.png" alt="" />
-                        )}
-                        <AvatarFallback className="bg-gray-200 dark:bg-gray-700 animate-pulse" />
-                      </Avatar>
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    liquidGlass
-                    align="end"
-                    side="top"
-                    className="vzn-liquid-glass-menu w-44 mb-2 p-2"
-                    collisionPadding={16}
-                    style={{ zIndex: 105 }}
-                    sideOffset={14}
-                    onCloseAutoFocus={(e) => e.preventDefault()}
+                <Link
+                  href={ownProfileHref ?? '/profile'}
+                  aria-label="Profile"
+                  title="Profile"
+                  aria-current={isProfileActive ? 'page' : undefined}
+                  className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full p-[3px] transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 active:scale-95 ${
+                    isProfileActive
+                      ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active'
+                      : 'hover:bg-foreground/[0.06] dark:hover:bg-white/[0.08]'
+                  }`}
+                >
+                  <Avatar
+                    className={`h-9 w-9 bg-muted ${
+                      isProfileActive
+                        ? 'ring-2 ring-amber-500/90 dark:ring-amber-400/90'
+                        : 'ring-1 ring-white/70 dark:ring-white/20'
+                    }`}
                   >
-                    <div className="space-y-1">
-                      <DropdownMenuItem
-                        onClick={() => {
-                          setIsProfileMenuOpen(false);
-                          router.push(ownProfileHref ?? '/profile');
-                        }}
-                        className={menuItemClass(isProfileActive)}
-                      >
-                        <Camera
-                          className={`mr-1 h-4 w-4 ${
-                            isProfileActive ? 'text-amber-600 dark:text-amber-400' : ''
-                          }`}
-                        />
-                        <span className="text-sm font-sans">Profile</span>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={handleLogout}
-                        className={menuItemClass(false)}
-                      >
-                        <LogOut className="mr-1 h-4 w-4" />
-                        <span className="text-sm font-sans">Logout</span>
-                      </DropdownMenuItem>
-                    </div>
-                    <div className="mt-2 border-t border-foreground/10 dark:border-white/10 pt-2 text-center text-[11px] text-muted-foreground/80">
-                      <Link
-                        href="/terms"
-                        className="hover:text-foreground transition-colors"
-                        onClick={() => setIsProfileMenuOpen(false)}
-                      >
-                        Terms
-                      </Link>
-                      <span className="px-1.5">·</span>
-                      <Link
-                        href="/privacy"
-                        className="hover:text-foreground transition-colors"
-                        onClick={() => setIsProfileMenuOpen(false)}
-                      >
-                        Privacy
-                      </Link>
-                    </div>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                    {profileAvatarUrl ? (
+                      <AvatarImage src={profileAvatarUrl} alt="" />
+                    ) : (
+                      <AvatarImage src="/default-avy.png" alt="" />
+                    )}
+                    <AvatarFallback className="bg-gray-200 dark:bg-gray-700 animate-pulse" />
+                  </Avatar>
+                </Link>
               )}
             </div>
           </div>

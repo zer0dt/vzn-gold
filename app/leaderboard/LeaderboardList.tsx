@@ -71,13 +71,7 @@ export default function LeaderboardList({
           >
             <LiquidGlassCard className="group rounded-2xl px-3.5 py-2.5">
               <div className="flex items-center gap-3">
-                <span
-                  className={`flex h-6 min-w-[24px] shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold tabular-nums ${
-                    index === 0
-                      ? "bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-black shadow-[0_6px_16px_-6px_rgba(245,158,11,0.65)]"
-                      : "text-muted-foreground"
-                  }`}
-                >
+                <span className="flex h-6 min-w-[24px] shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold tabular-nums text-muted-foreground">
                   {index + 1}
                 </span>
 
