@@ -96,8 +96,9 @@ async function deriveKeyInfo(
 
 /**
  * Resolves all BRC-100 derived addresses that may receive creator-fee payouts
- * for the signed-in user's posts (`identity-0`, current rotated BAP signing key,
- * and mint-funding key).
+ * or $VZN tokens for the signed-in user: the full BAP rotation chain
+ * (`identity-0` .. `identity-N` up to the current active signing key) plus the
+ * mint-funding key.
  */
 export async function getBrc100CreatorKeys(): Promise<Map<string, DerivedCreatorKey>> {
   const wallet = getBrc100WalletClient()
@@ -105,13 +106,22 @@ export async function getBrc100CreatorKeys(): Promise<Map<string, DerivedCreator
   await wallet.waitForAuthentication({})
 
   const currentBapKeyId = await resolveBapSigningKeyId()
-  const derivations: Array<Promise<DerivedCreatorKey | null>> = [
-    deriveKeyInfo(BRC100_BAP_PROTOCOL_ID, BRC100_BAP_KEY_ID),
-  ]
-  if (currentBapKeyId && currentBapKeyId !== BRC100_BAP_KEY_ID) {
-    derivations.push(deriveKeyInfo(BRC100_BAP_PROTOCOL_ID, currentBapKeyId))
+  const bapKeyIds = new Set<string>([BRC100_BAP_KEY_ID])
+  const match = /^identity-(\d+)$/.exec(currentBapKeyId)
+  if (match) {
+    const maxIndex = Math.min(Number(match[1]), 20)
+    for (let i = 0; i <= maxIndex; i += 1) {
+      bapKeyIds.add(`identity-${i}`)
+    }
   }
-  derivations.push(deriveKeyInfo(BRC100_FUNDING_PROTOCOL_ID, BRC100_FUNDING_KEY_ID))
+  if (currentBapKeyId) {
+    bapKeyIds.add(currentBapKeyId)
+  }
+
+  const derivations: Array<Promise<DerivedCreatorKey | null>> = [
+    ...Array.from(bapKeyIds).map((keyId) => deriveKeyInfo(BRC100_BAP_PROTOCOL_ID, keyId)),
+    deriveKeyInfo(BRC100_FUNDING_PROTOCOL_ID, BRC100_FUNDING_KEY_ID),
+  ]
 
   const results = await Promise.all(derivations)
   const map = new Map<string, DerivedCreatorKey>()

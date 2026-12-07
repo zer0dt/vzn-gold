@@ -4,12 +4,10 @@ import { Beef, Transaction, type InternalizeOutput } from '@bsv/sdk'
 import { bsv } from 'scrypt-ts'
 import type { Bsv21UnspentUtxo } from '@/app/api/overlay/bsv21/unspent/route'
 import { getBrc100WalletClient } from '@/app/lib/brc100/client'
-import {
-  BRC100_BAP_KEY_ID,
-  BRC100_BAP_PROTOCOL_ID,
-  BRC100_TOKENS_BASKET,
-} from '@/app/lib/brc100/constants'
+import { BRC100_TOKENS_BASKET } from '@/app/lib/brc100/constants'
+import { getBrc100CreatorKeys } from '@/app/lib/brc100/creator-rewards'
 import { relinquishBasketOutputs } from '@/app/lib/brc100/internalize'
+import { resolveBapSigningKeyId } from '@/app/lib/brc100/onesat-context'
 import { BRC162_TAG_HEX } from '@/app/lib/brc162'
 
 const SIGHASH_TYPE =
@@ -114,8 +112,8 @@ function rewardTags(originId: string, amt: number, sym: string): string[] {
   ]
 }
 
-function bsvTxFromSignableAtomicBeef(atomicBeef: number[]): bsv.Transaction {
-  const sdkTx = Transaction.fromAtomicBEEF(atomicBeef)
+function bsvTxFromSignableAtomicBeef(atomicBeef: number[] | Uint8Array): bsv.Transaction {
+  const sdkTx = Transaction.fromAtomicBEEF(Array.from(atomicBeef))
   const bsvTx = new bsv.Transaction(sdkTx.toHex())
   for (let i = 0; i < sdkTx.inputs.length; i += 1) {
     const input = sdkTx.inputs[i]
@@ -198,22 +196,24 @@ export async function sendVznTokens(params: {
   await wallet.connectToSubstrate()
   await wallet.waitForAuthentication({})
 
-  const { publicKey: ownerPubKeyHex } = await wallet.getPublicKey({
-    protocolID: BRC100_BAP_PROTOCOL_ID,
-    keyID: BRC100_BAP_KEY_ID,
-    counterparty: 'self',
-    forSelf: true,
-  })
-  if (!ownerPubKeyHex) {
-    throw new Error('Could not derive BAP owner key from BRC-100 wallet')
+  const [keyMap, currentBapKeyId] = await Promise.all([
+    getBrc100CreatorKeys(),
+    resolveBapSigningKeyId(),
+  ])
+  let changeAddress = cleanOwner
+  for (const info of keyMap.values()) {
+    if (info.keyID === currentBapKeyId) {
+      changeAddress = info.address
+      break
+    }
   }
-  const derivedOwnerAddress = bsv.PublicKey.fromString(ownerPubKeyHex)
-    .toAddress(bsv.Networks.mainnet)
-    .toString()
-  if (derivedOwnerAddress !== cleanOwner) {
-    throw new Error(
-      `Connected wallet owner address (${derivedOwnerAddress}) does not match profile (${cleanOwner})`
-    )
+  for (const tokenUtxo of selectedTokens) {
+    const addr = (tokenUtxo.address || cleanOwner).trim()
+    if (!keyMap.has(addr)) {
+      throw new Error(
+        `Connected wallet does not control token address ${addr.slice(0, 10)}…`
+      )
+    }
   }
 
   // Fetch and merge BEEF for each unique parent tx of our token inputs
@@ -255,7 +255,7 @@ export async function sendVznTokens(params: {
 
   if (tokenChange > 0) {
     outputs.push({
-      lockingScript: build1ColorP2pkhScriptHex(cleanOrigin, tokenChange, cleanOwner),
+      lockingScript: build1ColorP2pkhScriptHex(cleanOrigin, tokenChange, changeAddress),
       satoshis: 1,
       outputDescription: `${tokenChange.toLocaleString()} $${sym} change`,
       basket: BRC100_TOKENS_BASKET,
@@ -288,7 +288,7 @@ export async function sendVznTokens(params: {
     throw new Error('Wallet did not return a signable transaction')
   }
 
-  let signedTxBytes: number[] | undefined
+  let signedTxBytes: number[] | Uint8Array | undefined
   let signedTxid: string | undefined
 
   try {
@@ -296,11 +296,15 @@ export async function sendVznTokens(params: {
       `Signing ${selectedTokens.length} ${sym} input${selectedTokens.length === 1 ? '' : 's'}…`
     )
     const bsvTx = bsvTxFromSignableAtomicBeef(signable.tx)
-    const ownerPubKey = bsv.PublicKey.fromString(ownerPubKeyHex)
     const spends: Record<number, { unlockingScript: string }> = {}
 
     for (let i = 0; i < selectedTokens.length; i += 1) {
       const tokenUtxo = selectedTokens[i]
+      const tokenAddr = (tokenUtxo.address || cleanOwner).trim()
+      const keyInfo = keyMap.get(tokenAddr)
+      if (!keyInfo) {
+        throw new Error(`Missing derived key for token address ${tokenAddr}`)
+      }
       // Locate this token outpoint in the signable tx inputs (default wallet may reorder or append fee inputs)
       const inputIndex = bsvTx.inputs.findIndex(
         (inp) =>
@@ -311,7 +315,7 @@ export async function sendVznTokens(params: {
         throw new Error(`Token input ${tokenUtxo.outpoint} not found in signable transaction`)
       }
 
-      const prevScriptHex = build1ColorP2pkhScriptHex(cleanOrigin, tokenUtxo.amt, cleanOwner)
+      const prevScriptHex = build1ColorP2pkhScriptHex(cleanOrigin, tokenUtxo.amt, tokenAddr)
       const prevScript = bsv.Script.fromHex(prevScriptHex)
       const preimage = bsv.Transaction.Sighash.sighashPreimage(
         bsvTx,
@@ -321,23 +325,24 @@ export async function sendVznTokens(params: {
         bsv.crypto.BN.fromNumber(1)
       )
       const sighash = bsv.crypto.Hash.sha256sha256(preimage)
+      const pubKey = bsv.PublicKey.fromString(keyInfo.publicKeyHex)
 
       const { signature } = await wallet.createSignature({
-        protocolID: BRC100_BAP_PROTOCOL_ID,
-        keyID: BRC100_BAP_KEY_ID,
+        protocolID: keyInfo.protocolID,
+        keyID: keyInfo.keyID,
         counterparty: 'self',
         hashToDirectlySign: Array.from(sighash),
       })
 
       const derBuffer = Buffer.from(signature)
       const parsedSig = bsv.crypto.Signature.fromDER(derBuffer)
-      if (!bsv.crypto.ECDSA.verify(sighash, parsedSig, ownerPubKey)) {
+      if (!bsv.crypto.ECDSA.verify(sighash, parsedSig, pubKey)) {
         throw new Error(`Wallet signature verification failed on token input ${i}`)
       }
 
       const unlockingScript = bsv.Script.empty()
         .add(Buffer.concat([derBuffer, Buffer.from([SIGHASH_TYPE])]))
-        .add(ownerPubKey.toBuffer())
+        .add(pubKey.toBuffer())
         .toHex()
 
       spends[inputIndex] = { unlockingScript }
@@ -368,7 +373,7 @@ export async function sendVznTokens(params: {
     throw new Error('Wallet did not return signed transaction bytes')
   }
 
-  const finalSdkTx = Transaction.fromAtomicBEEF(signedTxBytes)
+  const finalSdkTx = Transaction.fromAtomicBEEF(Array.from(signedTxBytes))
   const rawtx = finalSdkTx.toHex()
   const overlayBsv21Parents = uniqueParentTxids.map((txid) => ({
     originId: cleanOrigin,
@@ -405,8 +410,10 @@ export async function sendVznTokens(params: {
   // Best-effort relinquish of spent $VZN outpoints from bsv21 basket
   try {
     await relinquishBasketOutputs(
-      BRC100_TOKENS_BASKET,
-      selectedTokens.map((u) => u.outpoint)
+      selectedTokens.map((u) => ({
+        basket: BRC100_TOKENS_BASKET,
+        outpoint: u.outpoint,
+      }))
     )
   } catch (basketErr) {
     console.warn('[vzn-transfer] post-broadcast basket relinquish warning:', basketErr)

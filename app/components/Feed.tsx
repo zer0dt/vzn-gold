@@ -217,6 +217,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
   const pullRafRef = useRef<number | null>(null);
   const pendingPullDistanceRef = useRef(0);
   const lastAppliedPullDistanceRef = useRef(0);
+  const tabSwitchCooldownUntilRef = useRef(0);
 
   const [isPulling, setIsPulling] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
@@ -228,11 +229,18 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
   const handleObserver = useCallback(
     (entries: IntersectionObserverEntry[]) => {
       const target = entries[0]
-      if (target.isIntersecting && hasNextPage && !isFetchingNextPage) {
+      if (Date.now() < tabSwitchCooldownUntilRef.current) return
+      if (
+        target.isIntersecting &&
+        hasNextPage &&
+        !isFetchingNextPage &&
+        !isLoading &&
+        posts.length > 0
+      ) {
         fetchNextPage()
       }
     },
-    [fetchNextPage, hasNextPage, isFetchingNextPage]
+    [fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, posts.length]
   )
 
   useEffect(() => {
@@ -431,6 +439,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
 
   const handleTabChange = (value: string) => {
     const newTab = value as FeedType
+    tabSwitchCooldownUntilRef.current = Date.now() + 500
     if (newTab === 'new' && activeTab !== 'new') {
       const hadPendingPosts = newPostsCount > 0
       setNewPostsCount(0)
@@ -847,12 +856,6 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
         <div ref={observerTarget} className="h-2 lg:h-6" />
 
         {isFetchingNextPage && (
-          <div className="py-4 flex justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
-        )}
-
-        {isFetching && !isFetchingNextPage && !showLoadingSkeleton && posts?.length > 0 && (
           <div className="py-4 flex justify-center">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
           </div>

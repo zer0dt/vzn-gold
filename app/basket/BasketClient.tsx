@@ -190,9 +190,10 @@ export default function BasketClient() {
   // --- State for VZN token balance ---
   const [vznBalance, setVznBalance] = useState<number>(0);
   const [vznUtxoCount, setVznUtxoCount] = useState<number | null>(null);
+  const [vznTokenAddresses, setVznTokenAddresses] = useState<string[]>([]);
   const [isFetchingVznBalance, setIsFetchingVznBalance] = useState(false);
 
-  // --- Function to fetch VZN balance ---
+  // --- Function to fetch VZN balance (covers both identity-0 and rotated BAP currentAddress) ---
   const fetchVznBalance = useCallback(async (opts?: { silent?: boolean }) => {
     if (!ownerAddress) return;
 
@@ -201,8 +202,21 @@ export default function BasketClient() {
       setIsFetchingVznBalance(true);
     }
     try {
+      let queryAddresses = [ownerAddress];
+      try {
+        const { getBrc100CreatorKeys } = await import('@/app/lib/brc100/creator-rewards');
+        const keyMap = await getBrc100CreatorKeys();
+        const derived = Array.from(keyMap.keys()).filter(Boolean);
+        if (derived.length > 0) {
+          queryAddresses = Array.from(new Set([ownerAddress, ...derived]));
+        }
+      } catch {
+        // Fallback to ownerAddress alone
+      }
+      setVznTokenAddresses(queryAddresses);
+
       const response = await fetch(
-        `/api/overlay/bsv21/balance?address=${encodeURIComponent(ownerAddress)}`,
+        `/api/overlay/bsv21/balance?address=${encodeURIComponent(queryAddresses.join(','))}`,
         { cache: 'no-store' }
       );
       if (!response.ok) {
@@ -564,6 +578,7 @@ export default function BasketClient() {
                 vznBalance={vznBalance}
                 vznUtxoCount={vznUtxoCount}
                 ownerAddress={ownerAddress}
+                tokenAddresses={vznTokenAddresses}
                 onTransferred={() => {
                   void fetchVznBalance();
                   void fetchDetailedBalance();

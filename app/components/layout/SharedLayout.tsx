@@ -66,7 +66,7 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
           </aside>
 
           {/* Main content - with fixed width on desktop */}
-          <main className="flex-1 lg:pt-0 lg:w-[600px] lg:min-w-[600px] lg:max-w-[600px] lg:ml-6 min-w-0">
+          <main className="flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0 lg:pt-0 lg:w-[600px] lg:min-w-[600px] lg:max-w-[600px] lg:ml-6 min-w-0">
             {/* No wrapper elements - let Feed component handle its own sticky header */}
             {children}
           </main>

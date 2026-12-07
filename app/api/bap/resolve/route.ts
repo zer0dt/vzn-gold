@@ -66,11 +66,10 @@ async function loadRegisteredVznBapProfiles(): Promise<BapRecipientMatch[]> {
 
   const addresses = new Set<string>()
   for (const post of posts) {
-    if (post.authorAddress?.trim()) addresses.add(post.authorAddress.trim())
+    if (post.address?.trim()) addresses.add(post.address.trim())
   }
   for (const like of lockLikes) {
     if (like.locker_address?.trim()) addresses.add(like.locker_address.trim())
-    if (like.creator_address?.trim()) addresses.add(like.creator_address.trim())
   }
 
   const authorByAddress = await resolveAuthorsByAddress(Array.from(addresses))

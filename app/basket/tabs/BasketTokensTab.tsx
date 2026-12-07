@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Check, ChevronDown, ExternalLink, Loader2, Search, Send, User, X } from 'lucide-react'
 import { ThinkingOrb } from 'thinking-orbs'
@@ -40,12 +40,14 @@ export default function BasketTokensTab({
   vznBalance,
   vznUtxoCount = null,
   ownerAddress,
+  tokenAddresses = [],
   onTransferred,
 }: {
   isFetchingVznBalance: boolean
   vznBalance: number
   vznUtxoCount?: number | null
   ownerAddress?: string | null
+  tokenAddresses?: string[]
   onTransferred?: () => void
 }) {
   const { toast } = useToast()
@@ -77,13 +79,26 @@ export default function BasketTokensTab({
   const [isSending, setIsSending] = useState(false)
   const [sendStatus, setSendStatus] = useState<string | null>(null)
 
+  const ownAddressSet = useMemo(() => {
+    return new Set([
+      ...(ownerAddress ? [ownerAddress] : []),
+      ...tokenAddresses.filter(Boolean),
+    ])
+  }, [ownerAddress, tokenAddresses])
+
+  const queryAddressesKey = useMemo(() => {
+    return Array.from(ownAddressSet).join(',')
+  }, [ownAddressSet])
+
+  const lastLoadedAddressesKeyRef = useRef<string | null>(null)
+
   const loadUnspent = useCallback(async (): Promise<Bsv21UnspentUtxo[] | null> => {
-    if (!ownerAddress) return null
+    if (!queryAddressesKey) return null
     setIsLoadingUtxos(true)
     setUtxoError(null)
     try {
       const res = await fetch(
-        `/api/overlay/bsv21/unspent?address=${encodeURIComponent(ownerAddress)}`,
+        `/api/overlay/bsv21/unspent?address=${encodeURIComponent(queryAddressesKey)}`,
         { cache: 'no-store' }
       )
       const body = (await res.json().catch(() => ({}))) as {
@@ -94,6 +109,7 @@ export default function BasketTokensTab({
         throw new Error(body.error || `Failed to load token UTXOs (${res.status})`)
       }
       const list = Array.isArray(body.utxos) ? body.utxos : []
+      lastLoadedAddressesKeyRef.current = queryAddressesKey
       setUtxos(list)
       return list
     } catch (err) {
@@ -102,7 +118,7 @@ export default function BasketTokensTab({
     } finally {
       setIsLoadingUtxos(false)
     }
-  }, [ownerAddress])
+  }, [queryAddressesKey])
 
   const loadWalletSync = useCallback(async () => {
     setIsCheckingSync(true)
@@ -125,8 +141,11 @@ export default function BasketTokensTab({
   }, [])
 
   useEffect(() => {
-    if (!isExpanded || !ownerAddress) return
-    if (utxos === null && !isLoadingUtxos) {
+    if (!isExpanded || !queryAddressesKey) return
+    if (
+      (utxos === null || lastLoadedAddressesKeyRef.current !== queryAddressesKey) &&
+      !isLoadingUtxos
+    ) {
       void loadUnspent()
     }
     if (walletOutpoints === null && !isCheckingSync && !syncError) {
@@ -134,7 +153,7 @@ export default function BasketTokensTab({
     }
   }, [
     isExpanded,
-    ownerAddress,
+    queryAddressesKey,
     utxos,
     isLoadingUtxos,
     walletOutpoints,
@@ -154,7 +173,7 @@ export default function BasketTokensTab({
       .then((body: { matches?: BapRecipientMatch[] }) => {
         if (cancelled) return
         const list = (Array.isArray(body.matches) ? body.matches : []).filter(
-          (p) => !ownerAddress || p.address !== ownerAddress
+          (p) => !ownAddressSet.has(p.address)
         )
         setRegisteredProfiles(list)
       })
@@ -167,7 +186,7 @@ export default function BasketTokensTab({
     return () => {
       cancelled = true
     }
-  }, [isSendOpen, ownerAddress])
+  }, [isSendOpen, ownAddressSet])
 
   // Debounced BAP profile filter/search inside dropdown
   useEffect(() => {
@@ -207,7 +226,7 @@ export default function BasketTokensTab({
         }
         if (!cancelled) {
           const list = (Array.isArray(body.matches) ? body.matches : []).filter(
-            (p) => !ownerAddress || p.address !== ownerAddress
+            (p) => !ownAddressSet.has(p.address)
           )
           setRecipientMatches(list)
         }
@@ -222,7 +241,7 @@ export default function BasketTokensTab({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [isSendOpen, isRecipientDropdownOpen, recipientQuery, registeredProfiles, ownerAddress])
+  }, [isSendOpen, isRecipientDropdownOpen, recipientQuery, registeredProfiles, ownAddressSet])
 
   const groupedByPost = useMemo(() => {
     if (!utxos) return []
