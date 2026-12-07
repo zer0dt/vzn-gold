@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import {
   Avatar,
@@ -9,7 +10,10 @@ import {
 import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card";
 import type { LockLeaderboardEntry } from "@/app/lib/overlay/lock-likes";
 import { wocAddressUrl } from "@/app/lib/explorer";
-import { formatProfileDisplayName } from "@/app/lib/display-username";
+import {
+  formatProfileDisplayName,
+  isBapIdLikeUsername,
+} from "@/app/lib/display-username";
 import { profilePath } from "@/app/lib/profile-path";
 import { formatSatsAbbreviated, formatUSD } from "@/app/lib/utils";
 
@@ -41,6 +45,10 @@ export default function LeaderboardList({
           bapId: profile.bap_id,
           fallback: fullName,
         });
+        const isVerified = Boolean(
+          profile.username &&
+            !isBapIdLikeUsername(profile.username, profile.bap_id)
+        );
         const bapHref = profilePath({ bap_id: profile.bap_id });
         return (
           <Link
@@ -75,11 +83,24 @@ export default function LeaderboardList({
                   </span>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div
-                    className="font-nordwand font-bold truncate text-foreground group-hover:text-amber-700 dark:group-hover:text-amber-300 transition-colors"
-                    title={fullName}
-                  >
-                    {displayName}
+                  <div className="flex items-center gap-1.5 max-w-full">
+                    <span
+                      className="font-nordwand font-bold truncate text-foreground group-hover:text-amber-700 dark:group-hover:text-amber-300 transition-colors"
+                      title={fullName}
+                    >
+                      {displayName}
+                    </span>
+                    {isVerified ? (
+                      <Image
+                        src="/icons/orange-verified.svg"
+                        alt="Verified"
+                        title="Verified"
+                        width={16}
+                        height={16}
+                        className="inline-block align-middle flex-shrink-0"
+                        loading="lazy"
+                      />
+                    ) : null}
                   </div>
                   <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                     {profile.activeLocksCount} active lock

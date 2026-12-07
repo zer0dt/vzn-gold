@@ -189,6 +189,7 @@ export default function BasketClient() {
 
   // --- State for VZN token balance ---
   const [vznBalance, setVznBalance] = useState<number>(0);
+  const [vznUtxoCount, setVznUtxoCount] = useState<number | null>(null);
   const [isFetchingVznBalance, setIsFetchingVznBalance] = useState(false);
 
   // --- Function to fetch VZN balance ---
@@ -210,6 +211,7 @@ export default function BasketClient() {
 
       const data = await response.json();
       setVznBalance(data.balance || 0);
+      setVznUtxoCount(typeof data.utxoCount === 'number' ? data.utxoCount : 0);
       console.log('VZN balance updated (overlay):', data.balance, '(utxos:', data.utxoCount, ')');
     } catch (error) {
       console.error('Error fetching VZN balance:', error);
@@ -560,6 +562,12 @@ export default function BasketClient() {
               <BasketTokensTab
                 isFetchingVznBalance={isFetchingVznBalance}
                 vznBalance={vznBalance}
+                vznUtxoCount={vznUtxoCount}
+                ownerAddress={ownerAddress}
+                onTransferred={() => {
+                  void fetchVznBalance();
+                  void fetchDetailedBalance();
+                }}
               />
 
               <BasketCreatorRewardsTab

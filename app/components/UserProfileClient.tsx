@@ -9,9 +9,10 @@ import { EditProfileDialog } from "@/app/components/EditProfileDialog"
 import { ProfileFeed } from "@/app/components/ProfileFeed" // Keep ProfileFeed here if it needs client interactivity or state
 import { ScrollToTop } from "@/app/components/ScrollToTop"
 import Image from 'next/image' // Import Image component
-import { Pencil, X } from "lucide-react"
+import { Copy, Pencil, X } from "lucide-react"
 import { useAuth } from '@/app/contexts/AuthContext'
 import { useBapMedia } from '@/app/hooks/use-bap-media-src'
+import { useToast } from '@/app/hooks/use-toast'
 import { formatProfileDisplayName, isBapIdLikeUsername } from '@/app/lib/display-username'
 import type { UpdateBapProfileResult } from '@/app/lib/brc100/update-bap-profile'
 import type { Profile } from '@/types'
@@ -23,6 +24,7 @@ interface UserProfileClientProps {
 export function UserProfileClient({ profile }: UserProfileClientProps) {
   const router = useRouter()
   const { user } = useAuth()
+  const { toast } = useToast()
   const [currentProfile, setCurrentProfile] = useState<Profile>(profile)
   const [isEditOpen, setIsEditOpen] = useState(false)
 
@@ -198,9 +200,23 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
                 ) : null}
               </div>
               {currentProfile.bap_id ? (
-                <div className="mt-1 font-mono text-[11px] text-muted-foreground">
-                  BAP {currentProfile.bap_id.slice(0, 8)}…{currentProfile.bap_id.slice(-4)}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const bapId = currentProfile.bap_id
+                    if (!bapId) return
+                    void navigator.clipboard.writeText(bapId).then(() => {
+                      toast({ description: 'BAP ID copied', duration: 1500 })
+                    })
+                  }}
+                  title={`Copy BAP ID (${currentProfile.bap_id})`}
+                  className="mt-1 inline-flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground transition-colors hover:text-amber-700 dark:hover:text-amber-300 cursor-pointer"
+                >
+                  <span>
+                    BAP {currentProfile.bap_id.slice(0, 8)}…{currentProfile.bap_id.slice(-4)}
+                  </span>
+                  <Copy className="h-3 w-3 opacity-70" />
+                </button>
               ) : null}
               {currentProfile.description ? (
                 <p className="mt-2 text-sm text-foreground/90 whitespace-pre-line">
