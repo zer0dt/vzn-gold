@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, Check, ChevronDown, Cpu, ExternalLink, Lock, Loader2, LogIn } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, Cpu, Heart, Lock, Loader2, LogIn, Sparkles } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Dialog,
@@ -14,6 +14,7 @@ import { useToast } from "@/app/hooks/use-toast";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { formatUSD, formatBlocksToTime, formatShortTxid } from '@/app/lib/utils';
 import { formatProfileDisplayName } from '@/app/lib/display-username';
+import { profilePath } from '@/app/lib/profile-path';
 import { useWallet } from "@/app/hooks/use-wallet";
 import { useVznContractConfig } from '@/app/hooks/use-vzn-contract-config';
 import { formatTokenTicker } from '@/app/lib/formatTokenTicker';
@@ -65,13 +66,9 @@ function formatFeeUSD(sats: number, bsvPrice: number): string {
 function formatApproxLockDuration(blocks: number): string {
   const days = (blocks * 10) / (60 * 24);
   if (days >= 1 && days < 30) {
-    const rounded = Math.round(days);
-    return `~${rounded} ${rounded === 1 ? 'day' : 'days'}`;
+    return `~${Math.round(days)}d`;
   }
-  return formatBlocksToTime(blocks)
-    .replace('≈', '~')
-    .replace('d', ' days')
-    .replace('w', ' weeks');
+  return formatBlocksToTime(blocks).replace('≈', '~');
 }
 
 function ContractValueSpinner({ label }: { label: string }) {
@@ -122,6 +119,7 @@ export const LockSheet = ({
         : 'Post creator'),
   });
   const creatorInitial = (creatorLabel.replace(/^@/, '')[0] || 'C').toUpperCase();
+  const creatorProfileLink = profilePath({ bap_id: creatorBapId });
   const parsedLim = contractLim ? Number(contractLim) : NaN;
   const mintTokenAmount = Number.isFinite(parsedLim) && parsedLim > 0 ? Math.floor(parsedLim) : 1000;
   const mintInFlight = useRef(false);
@@ -336,138 +334,185 @@ export const LockSheet = ({
                   }
                   className="overflow-hidden"
                 >
-                  <div className="space-y-4 pb-4">
-                    <div className="space-y-2">
-                      <h3 className="pr-8 font-nordwand text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                  <div className="space-y-3 pb-4">
+                    <div className="flex h-8 items-center pr-10">
+                      <h3 className="font-nordwand text-lg font-bold tracking-tight text-foreground sm:text-xl">
                         Lock
+                        <span className="mx-1.5 text-muted-foreground/45" aria-hidden="true">·</span>
+                        Like
+                        <span className="mx-1.5 text-muted-foreground/45" aria-hidden="true">·</span>
+                        Mint
                       </h3>
-                      <div className="vzn-liquid-glass-inset overflow-hidden rounded-2xl px-4 py-3 sm:py-3.5">
-                        <div className="flex w-full items-center justify-between gap-2 text-left">
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/15 text-amber-700 dark:border-amber-400/35 dark:text-amber-300">
-                              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                            </span>
-                            <div className="min-w-0 truncate text-sm sm:text-[15px] text-foreground">
-                              {contractBlocks !== null ? (
-                                <>
-                                  <span className="font-medium tabular-nums">
-                                    {contractBlocks.toLocaleString()} blocks
-                                  </span>
-                                  <span className="ml-1.5 text-xs sm:text-[13px] text-muted-foreground">
-                                    ({formatApproxLockDuration(contractBlocks)})
-                                  </span>
-                                </>
-                              ) : (
-                                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                                  <span>Loading…</span>
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1.5 text-right font-post-mono text-sm sm:text-[15px] tabular-nums text-foreground">
-                            {contractSats !== null ? (
-                              <>
-                                <span className="font-semibold">{contractSats.toLocaleString()} sats</span>
-                                {!isPriceError && bsvPrice ? (
-                                  <span className="hidden text-xs sm:inline text-muted-foreground">
-                                    ({formatUSD(contractSats, bsvPrice)})
-                                  </span>
-                                ) : isPriceError ? (
-                                  <span className="text-xs text-destructive">Price Error</span>
-                                ) : null}
-                              </>
-                            ) : (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" aria-hidden="true" />
-                            )}
-                          </div>
-                        </div>
-                      </div>
                     </div>
 
-                    {!hasCreatorAddress ? (
-                      <div className="space-y-2">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <h3 className="font-nordwand text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                            Like
-                          </h3>
-                          {postTxid ? (
-                            <Link
-                              href={`/tx/${postTxid}`}
-                              onClick={() => handleOpenChange(false)}
-                              title={postTxid}
-                              className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground hover:text-amber-600 dark:hover:text-amber-300 transition-colors"
-                            >
-                              <span>{formatShortTxid(postTxid, { headChars: 6, tailChars: 6 })}</span>
-                            </Link>
-                          ) : null}
+                    <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                      <div
+                        className={`vzn-liquid-glass-inset flex min-w-0 flex-col justify-between gap-3 rounded-2xl p-3.5 sm:p-4 ${hasCreatorAddress &&
+                          !isContractConfigLoading &&
+                          contractCreatorFeeSats === 0
+                          ? 'col-span-2'
+                          : ''
+                          }`}
+                      >
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                          <Lock
+                            className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+                            aria-hidden="true"
+                          />
+                          <span>Lock</span>
                         </div>
-                        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-xs text-amber-900 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-200">
-                          <div className="flex items-start gap-2.5">
-                            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
-                            <p className="leading-relaxed">
-                              This post has no verified creator address, so creator rewards cannot be paid and lock-like minting is disabled.
-                            </p>
-                          </div>
+
+                        <div className="min-w-0 space-y-0.5">
+                          {contractSats !== null ? (
+                            <>
+                              <div className="truncate font-post-mono text-sm font-semibold tabular-nums text-foreground sm:text-base">
+                                {contractSats.toLocaleString()} sats
+                              </div>
+                              <div className="font-post-mono text-xs tabular-nums text-muted-foreground">
+                                {!isPriceError && bsvPrice ? (
+                                  formatUSD(contractSats, bsvPrice)
+                                ) : isPriceError ? (
+                                  <span className="text-destructive">Price Error</span>
+                                ) : (
+                                  '—'
+                                )}
+                              </div>
+                            </>
+                          ) : (
+                            <div className="flex items-center gap-1.5 py-1 text-xs text-muted-foreground">
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                              <span>Loading…</span>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="truncate text-xs tabular-nums text-muted-foreground">
+                          {contractBlocks !== null ? (
+                            <>
+                              <span>{contractBlocks.toLocaleString()} blocks</span>
+                              <span className="ml-1 text-muted-foreground/80">
+                                ({formatApproxLockDuration(contractBlocks)})
+                              </span>
+                            </>
+                          ) : (
+                            <span>—</span>
+                          )}
                         </div>
                       </div>
-                    ) : contractCreatorFeeSats !== null && contractCreatorFeeSats > 0 && (
-                      <div className="space-y-2">
-                        <h3 className="font-nordwand text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                          Like
-                        </h3>
-                        <div className="vzn-liquid-glass-inset overflow-hidden rounded-2xl px-4 py-3 sm:py-3.5">
-                          <div className="flex w-full items-center justify-between gap-2 text-left">
-                            <div className="flex min-w-0 items-center gap-2.5">
+
+                      {!hasCreatorAddress ? (
+                        <div className="flex min-w-0 flex-col justify-between gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-amber-900 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-200 sm:p-4">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-800 dark:text-amber-300">
+                              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span>Like</span>
+                            </div>
+                            {postTxid ? (
+                              <Link
+                                href={`/tx/${postTxid}`}
+                                onClick={() => handleOpenChange(false)}
+                                title={postTxid}
+                                className="truncate font-mono text-[10px] text-amber-800/80 transition-colors hover:text-amber-950 dark:text-amber-200/80 dark:hover:text-amber-100"
+                              >
+                                {formatShortTxid(postTxid, { headChars: 4, tailChars: 4 })}
+                              </Link>
+                            ) : null}
+                          </div>
+                          <p className="text-xs leading-snug">
+                            No verified creator address. Lock-like minting is disabled.
+                          </p>
+                        </div>
+                      ) : isContractConfigLoading || contractCreatorFeeSats === null || contractCreatorFeeSats > 0 ? (
+                        <div className="vzn-liquid-glass-inset flex min-w-0 flex-col justify-between gap-3 rounded-2xl p-3.5 sm:p-4">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                            <Heart
+                              className="h-3.5 w-3.5 shrink-0 fill-rose-500/85 text-rose-500 dark:fill-rose-400/85 dark:text-rose-400"
+                              aria-hidden="true"
+                            />
+                            <span>Like</span>
+                          </div>
+
+                          <div className="min-w-0 space-y-0.5">
+                            {contractCreatorFeeSats !== null ? (
+                              <>
+                                <div className="truncate font-post-mono text-sm font-semibold tabular-nums text-foreground sm:text-base">
+                                  {contractCreatorFeeSats.toLocaleString()} sats
+                                </div>
+                                <div className="font-post-mono text-xs tabular-nums text-muted-foreground">
+                                  {!isPriceError && bsvPrice ? (
+                                    `~${formatFeeUSD(contractCreatorFeeSats, bsvPrice)}`
+                                  ) : isPriceError ? (
+                                    <span className="text-destructive">Price Error</span>
+                                  ) : (
+                                    '—'
+                                  )}
+                                </div>
+                              </>
+                            ) : (
+                              <div className="flex items-center gap-1.5 py-1 text-xs text-muted-foreground">
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                                <span>Loading…</span>
+                              </div>
+                            )}
+                          </div>
+
+                          {creatorProfileLink ? (
+                            <Link
+                              href={creatorProfileLink}
+                              onClick={() => handleOpenChange(false)}
+                              title={`View ${creatorLabel}'s profile`}
+                              className="group flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-amber-600 dark:hover:text-amber-300"
+                            >
                               {creatorAvatarUrl ? (
                                 <img
                                   src={creatorAvatarUrl}
                                   alt={creatorLabel}
-                                  className="h-6 w-6 shrink-0 rounded-full object-cover ring-1 ring-foreground/10 dark:ring-white/15"
+                                  className="h-4 w-4 shrink-0 rounded-full object-cover ring-1 ring-foreground/10 dark:ring-white/15"
                                 />
                               ) : (
-                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/15 font-mono text-xs font-semibold text-amber-800 dark:text-amber-300">
+                                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/15 font-mono text-[9px] font-semibold text-amber-800 dark:text-amber-300">
                                   {creatorInitial}
                                 </span>
                               )}
-                              <div className="flex min-w-0 items-center gap-1 text-sm sm:text-[15px] text-foreground">
-                                <span className="truncate font-medium">{creatorLabel}</span>
-                                {postTxid ? (
-                                  <>
-                                    <span className="shrink-0 text-muted-foreground">@</span>
-                                    <Link
-                                      href={`/tx/${postTxid}`}
-                                      onClick={() => handleOpenChange(false)}
-                                      title={postTxid}
-                                      className="shrink-0 font-mono text-xs sm:text-[13px] text-muted-foreground hover:text-amber-600 dark:hover:text-amber-300 transition-colors"
-                                    >
-                                      {formatShortTxid(postTxid, { headChars: 4, tailChars: 4 })}
-                                    </Link>
-                                  </>
-                                ) : null}
-                              </div>
-                            </div>
-                            <div className="flex shrink-0 items-center gap-1.5 text-right font-post-mono text-sm sm:text-[15px] tabular-nums text-foreground">
-                              <span className="font-semibold">{contractCreatorFeeSats.toLocaleString()} sats</span>
-                              {!isPriceError && bsvPrice ? (
-                                <span className="hidden text-xs text-muted-foreground sm:inline">
-                                  ({formatFeeUSD(contractCreatorFeeSats, bsvPrice)})
+                              <span className="truncate font-medium text-foreground/85 group-hover:text-amber-600 group-hover:underline dark:group-hover:text-amber-300">
+                                {creatorLabel}
+                              </span>
+                            </Link>
+                          ) : (
+                            <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                              {creatorAvatarUrl ? (
+                                <img
+                                  src={creatorAvatarUrl}
+                                  alt={creatorLabel}
+                                  className="h-4 w-4 shrink-0 rounded-full object-cover ring-1 ring-foreground/10 dark:ring-white/15"
+                                />
+                              ) : (
+                                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/15 font-mono text-[9px] font-semibold text-amber-800 dark:text-amber-300">
+                                  {creatorInitial}
                                 </span>
-                              ) : null}
+                              )}
+                              <span className="truncate font-medium text-foreground/85">
+                                {creatorLabel}
+                              </span>
                             </div>
-                          </div>
+                          )}
                         </div>
-                      </div>
-                    )}
+                      ) : null}
+                    </div>
 
-                    <div className="space-y-2">
-                      <h3 className="font-nordwand text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                        Mint
-                      </h3>
-                      <div className="vzn-liquid-glass-inset overflow-hidden rounded-2xl px-4 py-3 sm:py-3.5">
-                        <div className="flex w-full items-center justify-between gap-2 text-left">
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <div className="flex h-6 w-6 shrink-0 items-center justify-center">
+                    <div className="vzn-liquid-glass-inset relative overflow-hidden rounded-2xl border border-amber-500/25 p-3.5 dark:border-amber-400/20 sm:p-4">
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-amber-400/15 blur-2xl"
+                      />
+                      <div className="relative space-y-2">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-700/90 dark:text-amber-300/90">
+                          <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>Mint Reward</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <div className="flex h-5 w-5 shrink-0 items-center justify-center">
                               <ThinkingOrb
                                 state="searching"
                                 size={20}
@@ -475,14 +520,14 @@ export const LockSheet = ({
                                 aria-hidden="true"
                               />
                             </div>
-                            <div className="min-w-0 truncate text-sm sm:text-[15px] text-foreground">
+                            <div className="min-w-0 truncate text-sm text-foreground sm:text-[15px]">
                               <span className="font-medium">Vision</span>
-                              <span className="ml-1.5 font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground">
+                              <span className="ml-1.5 font-mono text-xs uppercase tracking-[0.1em] text-muted-foreground">
                                 ({formatTokenTicker(tokenSymbol)})
                               </span>
                             </div>
                           </div>
-                          <div className="flex shrink-0 items-center gap-1.5 text-right font-post-mono text-sm sm:text-[15px] font-semibold tabular-nums text-amber-800 dark:text-amber-300">
+                          <div className="flex shrink-0 items-center gap-1.5 text-right font-post-mono text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300 sm:text-base">
                             {isContractConfigLoading ? (
                               <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-hidden />
                             ) : (
@@ -495,24 +540,22 @@ export const LockSheet = ({
                       </div>
                     </div>
 
-                    <div className="space-y-2">
-                      <p className="px-1 text-xs text-foreground/70 dark:text-muted-foreground">
+                    <div className="space-y-2 pt-0.5">
+                      <p className="px-0.5 text-xs text-foreground/70 dark:text-muted-foreground">
                         {contractSats !== null && contractBlocks !== null
-                          ? 'This action is irreversible. '
-                          : 'Loading live contract settings. '}
+                          ? 'Irreversible · '
+                          : 'Loading live contract settings · '}
                         <button
                           type="button"
                           onClick={() => setShowFeeDetails((prev) => !prev)}
                           aria-expanded={showFeeDetails}
                           className="inline-flex items-center gap-0.5 font-medium text-foreground/85 underline decoration-foreground/25 underline-offset-2 hover:text-amber-700 hover:decoration-amber-500/60 dark:text-foreground/85 dark:hover:text-amber-300 transition-colors cursor-pointer focus-visible:outline-none"
                         >
-                          <span>Fees apply.</span>
-                          {showFeeDetails ? (
-                            <ChevronDown
-                              className="h-3 w-3 shrink-0 rotate-180"
-                              aria-hidden="true"
-                            />
-                          ) : null}
+                          <span>Fees apply</span>
+                          <ChevronDown
+                            className={`h-3 w-3 shrink-0 transition-transform duration-200 ${showFeeDetails ? 'rotate-180' : ''}`}
+                            aria-hidden="true"
+                          />
                         </button>
                       </p>
 
@@ -670,13 +713,13 @@ export const LockSheet = ({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  className="flex justify-end gap-2 pt-1"
+                  className="grid grid-cols-[2fr_3fr] gap-2.5 pt-1"
                 >
                   <button
                     type="button"
                     onClick={handleCancel}
                     autoFocus
-                    className={GHOST_PILL}
+                    className={`${GHOST_PILL} w-full`}
                   >
                     Cancel
                   </button>
@@ -684,11 +727,11 @@ export const LockSheet = ({
                     type="button"
                     onClick={handleConfirmClick}
                     disabled={confirmDisabled}
-                    className={`${PRIMARY_CTA} min-w-[120px]`}
+                    className={`${PRIMARY_CTA} w-full`}
                   >
                     <span className={PRIMARY_CTA_HOVER_OVERLAY} />
                     <span className="relative flex items-center justify-center gap-2">
-                      <span>Run It</span>
+                      <span>Send It</span>
                       {isContractConfigLoading && (
                         <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden />
                       )}
