@@ -11,6 +11,13 @@ import { useBSVPrice } from '@/app/hooks/use-bsv-price'
 import { useToast } from "@/app/hooks/use-toast"
 import { useWallet } from '@/app/hooks/use-wallet'
 import { useAuth } from '@/app/contexts/AuthContext'
+import { useVznContractConfig } from '@/app/hooks/use-vzn-contract-config'
+import {
+  acquireInstantMintSlot,
+  releaseInstantMintSlot,
+  useInstantMint,
+} from '@/app/hooks/use-instant-mint'
+import { ensureLlmArtifactPrefetch } from '@/app/lib/mint-prefetch'
 
 import type { PostProps } from './postTypes'
 
@@ -26,7 +33,7 @@ import { wocAddressUrl } from '@/app/lib/explorer'
 import { appAvatarUrl } from '@/app/lib/overlay/app-avatar'
 import { profilePath } from '@/app/lib/profile-path'
 import { getPostMediaUrl } from '@/app/lib/post-image-utils'
-import { resolvePostCreatorAddress } from './postUtils'
+import { isLikelyP2pkhAddress, resolvePostCreatorAddress } from './postUtils'
 import { Avatar, AvatarImage, AvatarFallback } from "@/app/components/ui/avatar";
 
 const DynamicLockSheet = dynamic(
@@ -69,6 +76,13 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
 
   const { user } = useAuth()
   const router = useRouter()
+  const { isInstantMintEnabled, consentedSats } = useInstantMint()
+  const {
+    contractSats,
+    contractBlocks,
+    isLoading: isContractConfigLoading,
+    isError: isContractConfigError,
+  } = useVznContractConfig(isInstantMintEnabled)
 
   // State for Sheets/Dialogs visibility
   const [isLockSheetOpen, setIsLockSheetOpen] = useState(false)
@@ -131,6 +145,80 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
       });
     },
     [post, blockHeight, queryClient, toast, walletContext, user]
+  );
+
+  const handleLockClick = useCallback(
+    async (event?: React.MouseEvent) => {
+      if (isProcessing) return;
+
+      const creatorAddress = resolvePostCreatorAddress(post);
+      const hasCreatorAddress = isLikelyP2pkhAddress(creatorAddress);
+      const needsCostReconfirmation =
+        consentedSats !== null &&
+        contractSats !== null &&
+        contractSats > consentedSats;
+
+      const canInstantMint =
+        isInstantMintEnabled &&
+        !event?.shiftKey &&
+        Boolean(user) &&
+        walletContext.isWalletReady &&
+        hasCreatorAddress &&
+        Boolean(bsvPrice) &&
+        !isPriceError &&
+        !isContractConfigLoading &&
+        !isContractConfigError &&
+        contractSats !== null &&
+        contractBlocks !== null &&
+        !needsCostReconfirmation;
+
+      if (!canInstantMint) {
+        handleLockSheetOpenChange(true);
+        return;
+      }
+
+      if (!acquireInstantMintSlot(post.txid)) {
+        toast({
+          description: 'Another mint is already in progress…',
+          duration: 2000,
+        });
+        return;
+      }
+
+      const startedAt = Date.now();
+      void ensureLlmArtifactPrefetch().catch(() => {});
+
+      try {
+        const txid = await handleConfirmLock(contractSats, contractBlocks);
+        if (txid) {
+          const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+          toast({
+            title: 'Mint successful',
+            description: `${contractSats.toLocaleString()} sats locked · ${seconds}s`,
+            duration: 3000,
+          });
+        }
+      } finally {
+        releaseInstantMintSlot(post.txid);
+      }
+    },
+    [
+      isProcessing,
+      post,
+      consentedSats,
+      contractSats,
+      contractBlocks,
+      isInstantMintEnabled,
+      user,
+      walletContext.isWalletReady,
+      bsvPrice,
+      isPriceError,
+      isContractConfigLoading,
+      isContractConfigError,
+      handleLockSheetOpenChange,
+      handleConfirmLock,
+      toast,
+    ]
   ); 
 
 
@@ -221,6 +309,8 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
             post={post}
             replyCount={replyCount}
             blockHeight={blockHeight || 0}
+            isLocking={isProcessing}
+            isInstantMintEnabled={isInstantMintEnabled}
             onShowComments={() => {
               if (disableCommentSheet) {
                 const el = document.getElementById('inline-reply-textarea') as HTMLTextAreaElement | null
@@ -232,7 +322,7 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
               }
               router.push(`/tx/${post.txid}`)
             }}
-            onShowLock={() => handleLockSheetOpenChange(true)}
+            onShowLock={handleLockClick}
           />
         </div>
       </div>

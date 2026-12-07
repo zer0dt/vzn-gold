@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, Check, ChevronDown, Cpu, Heart, Lock, Loader2, LogIn, Sparkles } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, Cpu, Heart, Lock, Loader2, LogIn, Sparkles, Zap } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Dialog,
@@ -17,6 +17,7 @@ import { formatProfileDisplayName } from '@/app/lib/display-username';
 import { profilePath } from '@/app/lib/profile-path';
 import { useWallet } from "@/app/hooks/use-wallet";
 import { useVznContractConfig } from '@/app/hooks/use-vzn-contract-config';
+import { useInstantMint } from '@/app/hooks/use-instant-mint';
 import { formatTokenTicker } from '@/app/lib/formatTokenTicker';
 import { ensureLlmArtifactPrefetch, startLockMintPrefetch } from '@/app/lib/mint-prefetch';
 import { formatProgressElapsedTime, getTransactionProgressLabel } from '@/app/lib/transaction-progress';
@@ -133,6 +134,7 @@ export const LockSheet = ({
   const { toast } = useToast();
   const { user } = useAuth();
   const { isWalletReady, walletAddress } = useWallet();
+  const { isInstantMintEnabled, setInstantMint } = useInstantMint();
 
   const handleOpenChange = (open: boolean) => {
     onOpenChange(open);
@@ -172,6 +174,9 @@ export const LockSheet = ({
     broadcastStartedAt.current = null;
     setElapsedSeconds(0);
     setMintDurationMs(null);
+    if (isInstantMintEnabled && contractSats !== null) {
+      setInstantMint(true, contractSats);
+    }
     setView('processing');
     try {
       const txid = await onConfirmLock(contractSats as number, contractBlocks as number);
@@ -714,30 +719,75 @@ export const LockSheet = ({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  className="grid grid-cols-[2fr_3fr] gap-2.5 pt-1"
+                  className="space-y-3 pt-1"
                 >
-                  <button
-                    type="button"
-                    onClick={handleCancel}
-                    autoFocus
-                    className={`${GHOST_PILL} w-full`}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleConfirmClick}
-                    disabled={confirmDisabled}
-                    className={`${PRIMARY_CTA} w-full`}
-                  >
-                    <span className={PRIMARY_CTA_HOVER_OVERLAY} />
-                    <span className="relative flex items-center justify-center gap-2">
-                      <span>Send It</span>
-                      {isContractConfigLoading && (
-                        <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden />
-                      )}
-                    </span>
-                  </button>
+                  {isWalletReady && (
+                    <div className="vzn-liquid-glass-inset flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                            isInstantMintEnabled
+                              ? 'border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                              : 'border-foreground/10 bg-foreground/[0.04] text-muted-foreground dark:border-white/10 dark:bg-white/[0.05]'
+                          }`}
+                        >
+                          <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-foreground">
+                            1-tap mint
+                          </div>
+                          <p className="truncate text-[11px] text-muted-foreground">
+                            Skip this modal next time · toggle anytime in Basket
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isInstantMintEnabled}
+                        aria-label="Enable 1-tap mint"
+                        onClick={() => setInstantMint(!isInstantMintEnabled, contractSats)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${
+                          isInstantMintEnabled
+                            ? 'border-amber-500/60 bg-amber-500/80 dark:border-amber-400/60 dark:bg-amber-400/80'
+                            : 'border-foreground/15 bg-foreground/10 dark:border-white/15 dark:bg-white/10'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`pointer-events-none block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                            isInstantMintEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-[2fr_3fr] gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleCancel}
+                      autoFocus
+                      className={`${GHOST_PILL} w-full`}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleConfirmClick}
+                      disabled={confirmDisabled}
+                      className={`${PRIMARY_CTA} w-full`}
+                    >
+                      <span className={PRIMARY_CTA_HOVER_OVERLAY} />
+                      <span className="relative flex items-center justify-center gap-2">
+                        <span>Send It</span>
+                        {isContractConfigLoading && (
+                          <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden />
+                        )}
+                      </span>
+                    </button>
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>

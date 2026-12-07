@@ -47,8 +47,10 @@ type PostActionsProps = {
   post: PostProps["post"];
   replyCount: number;
   blockHeight: number;
+  isLocking?: boolean;
+  isInstantMintEnabled?: boolean;
   onShowComments: () => void;
-  onShowLock: () => void;
+  onShowLock: (event?: React.MouseEvent) => void;
 };
 
 /**
@@ -60,6 +62,8 @@ export const PostActions = React.memo(
     post,
     replyCount,
     blockHeight,
+    isLocking = false,
+    isInstantMintEnabled = false,
     onShowComments,
     onShowLock,
   }: PostActionsProps) => {
@@ -207,7 +211,8 @@ export const PostActions = React.memo(
 
     const handleShowLockClick = (e: React.MouseEvent) => {
       e.stopPropagation();
-      onShowLock();
+      if (isLocking) return;
+      onShowLock(e);
     };
 
     const handleCopyLink = (e: React.MouseEvent) => {
@@ -297,6 +302,7 @@ export const PostActions = React.memo(
             <Button
               variant="ghost"
               size="icon"
+              disabled={isLocking}
               className={cn(
                 "h-6 w-6 rounded-full hover:bg-foreground/10 transition-colors group",
                 isReady && activeLocksCount > 0
@@ -305,24 +311,35 @@ export const PostActions = React.memo(
               )}
               onClick={handleShowLockClick}
               title={
-                !isReady
-                  ? "Loading active likes"
-                  : activeLocksCount > 0
-                    ? `View ${activeLocksCount} like${activeLocksCount === 1 ? "" : "s"}`
-                    : "Like with locked sats"
+                isLocking
+                  ? "Minting lock-like…"
+                  : isInstantMintEnabled
+                    ? "1-tap lock-like mint (Shift+click for details)"
+                    : !isReady
+                      ? "Loading active likes"
+                      : activeLocksCount > 0
+                        ? `View ${activeLocksCount} like${activeLocksCount === 1 ? "" : "s"}`
+                        : "Like with locked sats"
               }
             >
-              <ThinkingOrb
-                state="searching"
-                size={20}
-                speed={0.7}
-                theme="auto"
-                aria-label={
-                  isReady && totalLockedSats > 0
-                    ? `${totalLockedSats.toLocaleString()} sats locked`
-                    : "Like with locked sats"
-                }
-              />
+              {isLocking ? (
+                <Loader2
+                  className="h-4 w-4 animate-spin text-amber-500 dark:text-amber-400"
+                  aria-label="Minting lock-like"
+                />
+              ) : (
+                <ThinkingOrb
+                  state="searching"
+                  size={20}
+                  speed={0.7}
+                  theme="auto"
+                  aria-label={
+                    isReady && totalLockedSats > 0
+                      ? `${totalLockedSats.toLocaleString()} sats locked`
+                      : "Like with locked sats"
+                  }
+                />
+              )}
             </Button>
             <Popover open={isPopoverOpen} onOpenChange={setIsPopoverOpen}>
               <PopoverTrigger asChild>
@@ -386,187 +403,183 @@ export const PostActions = React.memo(
                       No active locks yet.
                     </div>
                   ) : (
-                    <div className="max-h-[360px] space-y-1.5 overflow-y-auto pr-1">
-                      {topLockers.map((entry, index, arr) => {
-                        const profile = entry.profile;
-                        const fullName =
-                          profile?.username ||
-                          profile?.bap_id ||
-                          `..${entry.lockerAddress.slice(-6)}`;
-                        const displayName = formatProfileDisplayName(profile?.username, {
-                          bapId: profile?.bap_id,
-                          fallback: fullName,
-                        });
-                        const isOp = opBapId
-                          ? profile?.bap_id === opBapId
-                          : opAddresses.has(entry.lockerAddress);
-                        const topSats = arr[0]?.sats ?? 1;
-                        const share = topSats > 0 ? (entry.sats / topSats) * 100 : 0;
+                    <div className="max-h-[360px] space-y-1 overflow-y-auto pr-1">
+                      {(() => {
+                        const totalAllLocksSats = topLockers.reduce(
+                          (sum, item) => sum + item.sats,
+                          0,
+                        );
+                        return topLockers.map((entry, index) => {
+                          const profile = entry.profile;
+                          const fullName =
+                            profile?.username ||
+                            profile?.bap_id ||
+                            `..${entry.lockerAddress.slice(-6)}`;
+                          const displayName = formatProfileDisplayName(profile?.username, {
+                            bapId: profile?.bap_id,
+                            fallback: fullName,
+                          });
+                          const isOp = opBapId
+                            ? profile?.bap_id === opBapId
+                            : opAddresses.has(entry.lockerAddress);
+                          const share =
+                            totalAllLocksSats > 0
+                              ? (entry.sats / totalAllLocksSats) * 100
+                              : 0;
+                          const shareRounded = Math.round(share);
 
-                        const profileHref = profilePath({ bap_id: profile?.bap_id });
+                          const profileHref = profilePath({ bap_id: profile?.bap_id });
 
-                        const isExpanded = Boolean(expandedLockers[entry.key]);
+                          const isExpanded = Boolean(expandedLockers[entry.key]);
 
-                        return (
-                          <div
-                            key={entry.key}
-                            className={cn(
-                              "rounded-2xl transition-colors",
-                              isExpanded && "vzn-liquid-glass-inset p-1",
-                            )}
-                          >
+                          return (
                             <div
-                              role="button"
-                              tabIndex={0}
-                              aria-expanded={isExpanded}
-                              onClick={() => toggleLocker(entry.key)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                  e.preventDefault();
-                                  toggleLocker(entry.key);
-                                }
-                              }}
-                              className="flex cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 select-none transition-colors hover:bg-foreground/5 dark:hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
+                              key={entry.key}
+                              className={cn(
+                                "rounded-2xl transition-colors",
+                                isExpanded && "vzn-liquid-glass-inset p-1",
+                              )}
                             >
-                              <span className="w-5 text-center font-post-mono text-xs tabular-nums text-muted-foreground">
-                                {index + 1}
-                              </span>
-                              {profileHref ? (
-                                <Link
-                                  href={profileHref}
-                                  onClick={stopPropagation}
-                                  title={`View ${fullName} profile`}
-                                  className="flex-shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
-                                >
-                                  <Avatar className="h-8 w-8 flex-shrink-0 cursor-pointer ring-1 ring-foreground/15 dark:ring-white/15 bg-muted transition-opacity hover:opacity-80">
-                                    {profile?.avatar_url ? (
-                                      <AvatarImage
-                                        src={profile.avatar_url}
-                                        alt={`${displayName} avatar`}
-                                      />
-                                    ) : (
-                                      <AvatarImage
-                                        src="/default-avy.png"
-                                        alt="default"
-                                      />
-                                    )}
+                              <div
+                                role="button"
+                                tabIndex={0}
+                                aria-expanded={isExpanded}
+                                onClick={() => toggleLocker(entry.key)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    toggleLocker(entry.key);
+                                  }
+                                }}
+                                title={`${fullName} · ${entry.sats.toLocaleString()} sats (${shareRounded}%) · ${entry.count} ${entry.count === 1 ? "lock" : "locks"}`}
+                                className="flex cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 select-none transition-colors hover:bg-foreground/5 dark:hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
+                              >
+                                <span className="w-4 flex-shrink-0 text-center font-post-mono text-[11px] tabular-nums text-muted-foreground">
+                                  {index + 1}
+                                </span>
+                                {profileHref ? (
+                                  <Link
+                                    href={profileHref}
+                                    onClick={stopPropagation}
+                                    title={`View ${fullName} profile`}
+                                    className="flex-shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
+                                  >
+                                    <Avatar className="h-7 w-7 flex-shrink-0 cursor-pointer ring-1 ring-foreground/15 dark:ring-white/15 bg-muted transition-opacity hover:opacity-80">
+                                      {profile?.avatar_url ? (
+                                        <AvatarImage
+                                          src={profile.avatar_url}
+                                          alt={`${displayName} avatar`}
+                                        />
+                                      ) : (
+                                        <AvatarImage
+                                          src="/default-avy.png"
+                                          alt="default"
+                                        />
+                                      )}
+                                      <AvatarFallback>
+                                        {displayName.charAt(0).toUpperCase()}
+                                      </AvatarFallback>
+                                    </Avatar>
+                                  </Link>
+                                ) : (
+                                  <Avatar className="h-7 w-7 flex-shrink-0 ring-1 ring-foreground/15 dark:ring-white/15 bg-muted">
+                                    <AvatarImage
+                                      src="/default-avy.png"
+                                      alt="default"
+                                    />
                                     <AvatarFallback>
                                       {displayName.charAt(0).toUpperCase()}
                                     </AvatarFallback>
                                   </Avatar>
-                                </Link>
-                              ) : (
-                                <Avatar className="h-8 w-8 flex-shrink-0 ring-1 ring-foreground/15 dark:ring-white/15 bg-muted">
-                                  <AvatarImage
-                                    src="/default-avy.png"
-                                    alt="default"
-                                  />
-                                  <AvatarFallback>
-                                    {displayName.charAt(0).toUpperCase()}
-                                  </AvatarFallback>
-                                </Avatar>
-                              )}
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span
-                                    className="flex min-w-0 items-center gap-1.5 truncate text-sm text-foreground"
-                                    title={fullName}
-                                  >
-                                    <span className="truncate font-nordwand font-bold">
-                                      {displayName}
-                                    </span>
-                                    {isOp && (
-                                      <span className="inline-flex flex-shrink-0 items-center rounded-full border border-amber-400/45 bg-amber-400/15 px-1.5 py-0 font-mono text-[9px] uppercase tracking-[0.12em] text-amber-700 dark:text-amber-300">
-                                        OP
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span
+                                      className="flex min-w-0 items-center gap-1.5 truncate text-xs text-foreground"
+                                      title={fullName}
+                                    >
+                                      <span className="truncate font-nordwand text-[13px] font-bold">
+                                        {displayName}
                                       </span>
-                                    )}
-                                  </span>
-                                  <span className="flex-shrink-0 font-post-mono text-xs font-semibold tabular-nums text-amber-700 dark:text-amber-300">
-                                    {formatSatsAbbreviated(entry.sats)} sats
-                                  </span>
-                                </div>
-                                <div className="relative mt-1.5 h-1.5 overflow-hidden rounded-full bg-foreground/10 dark:bg-white/10">
-                                  <div
-                                    className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-amber-500 to-amber-300"
-                                    style={{ width: `${share}%` }}
-                                  />
-                                </div>
-                                <div className="mt-1 flex items-center gap-1 font-post-mono text-[11px] tabular-nums text-muted-foreground">
-                                  <ChevronDown
-                                    aria-hidden="true"
-                                    className={cn(
-                                      "h-3 w-3 flex-shrink-0 transition-transform duration-200",
-                                      isExpanded && "rotate-180",
-                                    )}
-                                  />
-                                  <span>
-                                    {entry.count} lock
-                                    {entry.count === 1 ? "" : "s"}
-                                  </span>
+                                      {isOp && (
+                                        <span className="inline-flex flex-shrink-0 items-center rounded-full border border-amber-400/45 bg-amber-400/15 px-1.5 py-0 font-mono text-[9px] uppercase tracking-[0.12em] text-amber-700 dark:text-amber-300">
+                                          OP
+                                        </span>
+                                      )}
+                                    </span>
+                                    <div className="flex flex-shrink-0 items-center gap-1.5 font-post-mono text-xs tabular-nums">
+                                      <span className="font-semibold text-amber-700 dark:text-amber-300">
+                                        {formatSatsAbbreviated(entry.sats)} sats
+                                      </span>
+                                      <ChevronDown
+                                        aria-hidden="true"
+                                        className={cn(
+                                          "h-3 w-3 flex-shrink-0 text-muted-foreground transition-transform duration-200",
+                                          isExpanded && "rotate-180",
+                                        )}
+                                      />
+                                    </div>
+                                  </div>
+                                  <div className="relative mt-1 h-1 overflow-hidden rounded-full bg-foreground/10 dark:bg-white/10">
+                                    <div
+                                      className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-amber-500 to-amber-300 transition-[width] duration-300"
+                                      style={{ width: `${Math.min(Math.max(share, 0), 100)}%` }}
+                                    />
+                                  </div>
                                 </div>
                               </div>
-                            </div>
 
-                            <div
-                              className="lock-terminal-panel"
-                              data-open={isExpanded ? "true" : "false"}
-                              aria-hidden={!isExpanded}
-                              inert={!isExpanded ? true : undefined}
-                            >
-                              <div>
-                                <div className="mb-1.5 ml-8 mr-1.5 mt-1 space-y-1.5 border-l border-amber-500/35 pl-3">
-                                  {entry.locks.map((lock) => {
-                                    const blocksRemaining = Math.max(
-                                      0,
-                                      lock.unlock_height - blockHeight,
-                                    );
-                                    return (
-                                      <div
-                                        key={lock.txid}
-                                        className="rounded-xl border border-foreground/10 bg-white/55 px-3 py-2 dark:border-white/10 dark:bg-black/30"
-                                      >
-                                        <div className="flex items-center justify-between gap-2">
-                                          <span
-                                            className="font-post-mono text-xs font-semibold tabular-nums text-foreground"
-                                            title={`${lock.sats_amount.toLocaleString()} sats`}
-                                          >
+                              <div
+                                className="lock-terminal-panel"
+                                data-open={isExpanded ? "true" : "false"}
+                                aria-hidden={!isExpanded}
+                                inert={!isExpanded ? true : undefined}
+                              >
+                                <div>
+                                  <div className="mb-1.5 ml-7 mr-1.5 mt-1 space-y-1 border-l border-amber-500/35 pl-2.5">
+                                    {entry.locks.map((lock) => {
+                                      const blocksRemaining = Math.max(
+                                        0,
+                                        lock.unlock_height - blockHeight,
+                                      );
+                                      return (
+                                        <div
+                                          key={lock.txid}
+                                          title={`${lock.sats_amount.toLocaleString()} sats · ${blocksRemaining.toLocaleString()} ${blocksRemaining === 1 ? "block" : "blocks"} left · unlock #${lock.unlock_height.toLocaleString()}`}
+                                          className="flex items-center justify-between gap-2 rounded-lg border border-foreground/10 bg-white/55 px-2.5 py-1.5 font-post-mono text-[11px] tabular-nums dark:border-white/10 dark:bg-black/30"
+                                        >
+                                          <span className="shrink-0 font-semibold text-foreground">
                                             {formatSatsAbbreviated(lock.sats_amount)} sats
+                                          </span>
+                                          <span className="truncate text-muted-foreground">
+                                            {blocksRemaining.toLocaleString()} blks
                                           </span>
                                           <a
                                             href={`https://bananablocks.com/tx/${lock.txid}`}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             onClick={stopPropagation}
-                                            title={`View ${lock.txid} on BananaBlocks`}
-                                            className="inline-flex items-center gap-1 font-post-mono text-[11px] tabular-nums text-muted-foreground transition-colors hover:text-amber-700 dark:hover:text-amber-300"
+                                            title={`View ${lock.txid} on BananaBlocks (unlock #${lock.unlock_height.toLocaleString()})`}
+                                            className="inline-flex shrink-0 items-center gap-1 text-muted-foreground transition-colors hover:text-amber-700 dark:hover:text-amber-300"
                                           >
                                             <span>
                                               {formatShortTxid(lock.txid, {
-                                                headChars: 6,
-                                                tailChars: 6,
+                                                headChars: 4,
+                                                tailChars: 4,
                                               })}
                                             </span>
-                                            <ExternalLink className="h-3 w-3" />
+                                            <ExternalLink className="h-2.5 w-2.5" />
                                           </a>
                                         </div>
-                                        <div className="mt-1 flex items-center justify-between gap-2 font-post-mono text-[11px] tabular-nums text-muted-foreground">
-                                          <span>
-                                            {blocksRemaining.toLocaleString()}{" "}
-                                            {blocksRemaining === 1 ? "block" : "blocks"} left
-                                          </span>
-                                          <span>
-                                            unlock #{lock.unlock_height.toLocaleString()}
-                                          </span>
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
+                                      );
+                                    })}
+                                  </div>
                                 </div>
                               </div>
                             </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        });
+                      })()}
                     </div>
                   )}
                 </div>

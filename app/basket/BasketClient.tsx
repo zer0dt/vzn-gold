@@ -731,9 +731,7 @@ export default function BasketClient() {
                     </span>{' '}
                     UTXOs
                   </DialogTitle>
-                  <DialogDescription className="text-sm text-muted-foreground">
-                    Prepare pre-sized UTXOs for instant Lock Like Mints
-                  </DialogDescription>
+
                 </DialogHeader>
 
                 <div className="space-y-4">
@@ -963,8 +961,8 @@ export default function BasketClient() {
                           </span>
                           <span
                             className={`font-mono text-[10px] font-semibold uppercase tracking-[0.12em] ${isAllDone
-                                ? 'text-emerald-700 dark:text-emerald-300'
-                                : 'text-amber-700 dark:text-amber-300'
+                              ? 'text-emerald-700 dark:text-emerald-300'
+                              : 'text-amber-700 dark:text-amber-300'
                               }`}
                           >
                             {isAllDone
@@ -976,8 +974,8 @@ export default function BasketClient() {
                         <div className="h-1 w-full overflow-hidden rounded-full bg-foreground/[0.08] dark:bg-white/[0.08]">
                           <div
                             className={`h-full rounded-full transition-all duration-500 ease-out ${isAllDone
-                                ? 'bg-gradient-to-r from-emerald-500 to-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.45)]'
-                                : 'bg-gradient-to-r from-amber-500 to-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.45)]'
+                              ? 'bg-gradient-to-r from-emerald-500 to-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.45)]'
+                              : 'bg-gradient-to-r from-amber-500 to-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.45)]'
                               }`}
                             style={{ width: `${progressPct}%` }}
                           />
@@ -996,18 +994,18 @@ export default function BasketClient() {
                               <div
                                 key={step.stage}
                                 className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 backdrop-blur-md transition-all duration-300 ${isActive
-                                    ? 'border-amber-500/35 bg-gradient-to-r from-amber-400/[0.16] via-amber-300/[0.09] to-white/60 text-amber-900 shadow-[0_4px_14px_-6px_rgba(217,119,6,0.28),inset_0_1px_0_rgba(255,255,255,0.85)] dark:border-amber-400/30 dark:from-amber-400/[0.18] dark:via-amber-500/[0.08] dark:to-white/[0.03] dark:text-amber-200 dark:shadow-[0_4px_16px_-6px_rgba(251,191,36,0.22),inset_0_1px_0_rgba(255,246,222,0.14)]'
-                                    : isCompletedStep
-                                      ? 'border-emerald-500/25 bg-gradient-to-r from-emerald-500/[0.12] via-emerald-400/[0.06] to-white/50 text-emerald-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] dark:border-emerald-400/25 dark:from-emerald-500/[0.15] dark:via-emerald-400/[0.07] dark:to-white/[0.02] dark:text-emerald-200 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-                                      : 'border-foreground/[0.06] bg-white/30 text-muted-foreground/75 dark:border-white/[0.06] dark:bg-white/[0.02] dark:text-muted-foreground/60'
+                                  ? 'border-amber-500/35 bg-gradient-to-r from-amber-400/[0.16] via-amber-300/[0.09] to-white/60 text-amber-900 shadow-[0_4px_14px_-6px_rgba(217,119,6,0.28),inset_0_1px_0_rgba(255,255,255,0.85)] dark:border-amber-400/30 dark:from-amber-400/[0.18] dark:via-amber-500/[0.08] dark:to-white/[0.03] dark:text-amber-200 dark:shadow-[0_4px_16px_-6px_rgba(251,191,36,0.22),inset_0_1px_0_rgba(255,246,222,0.14)]'
+                                  : isCompletedStep
+                                    ? 'border-emerald-500/25 bg-gradient-to-r from-emerald-500/[0.12] via-emerald-400/[0.06] to-white/50 text-emerald-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] dark:border-emerald-400/25 dark:from-emerald-500/[0.15] dark:via-emerald-400/[0.07] dark:to-white/[0.02] dark:text-emerald-200 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+                                    : 'border-foreground/[0.06] bg-white/30 text-muted-foreground/75 dark:border-white/[0.06] dark:bg-white/[0.02] dark:text-muted-foreground/60'
                                   }`}
                               >
                                 <span
                                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-all ${isCompletedStep
-                                      ? 'border-emerald-500/40 bg-emerald-500/20 text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-400/20 dark:text-emerald-300'
-                                      : isActive
-                                        ? 'border-amber-500/45 bg-amber-400/20 text-amber-700 dark:border-amber-400/45 dark:bg-amber-400/20 dark:text-amber-300'
-                                        : 'border-foreground/15 bg-foreground/[0.04] dark:border-white/15 dark:bg-white/[0.04]'
+                                    ? 'border-emerald-500/40 bg-emerald-500/20 text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-400/20 dark:text-emerald-300'
+                                    : isActive
+                                      ? 'border-amber-500/45 bg-amber-400/20 text-amber-700 dark:border-amber-400/45 dark:bg-amber-400/20 dark:text-amber-300'
+                                      : 'border-foreground/15 bg-foreground/[0.04] dark:border-white/15 dark:bg-white/[0.04]'
                                     }`}
                                 >
                                   {isCompletedStep ? (
@@ -1208,18 +1206,18 @@ export default function BasketClient() {
                             <div
                               key={step.stage}
                               className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 backdrop-blur-md transition-all duration-300 ${isActive
-                                  ? 'border-amber-500/35 bg-gradient-to-r from-amber-400/[0.16] via-amber-300/[0.09] to-white/60 text-amber-900 shadow-[0_4px_14px_-6px_rgba(217,119,6,0.28),inset_0_1px_0_rgba(255,255,255,0.85)] dark:border-amber-400/30 dark:from-amber-400/[0.18] dark:via-amber-500/[0.08] dark:to-white/[0.03] dark:text-amber-200 dark:shadow-[0_4px_16px_-6px_rgba(251,191,36,0.22),inset_0_1px_0_rgba(255,246,222,0.14)]'
-                                  : isCompletedStep
-                                    ? 'border-emerald-500/25 bg-gradient-to-r from-emerald-500/[0.12] via-emerald-400/[0.06] to-white/50 text-emerald-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] dark:border-emerald-400/25 dark:from-emerald-500/[0.15] dark:via-emerald-400/[0.07] dark:to-white/[0.02] dark:text-emerald-200 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-                                    : 'border-foreground/[0.06] bg-white/30 text-muted-foreground/75 dark:border-white/[0.06] dark:bg-white/[0.02] dark:text-muted-foreground/60'
+                                ? 'border-amber-500/35 bg-gradient-to-r from-amber-400/[0.16] via-amber-300/[0.09] to-white/60 text-amber-900 shadow-[0_4px_14px_-6px_rgba(217,119,6,0.28),inset_0_1px_0_rgba(255,255,255,0.85)] dark:border-amber-400/30 dark:from-amber-400/[0.18] dark:via-amber-500/[0.08] dark:to-white/[0.03] dark:text-amber-200 dark:shadow-[0_4px_16px_-6px_rgba(251,191,36,0.22),inset_0_1px_0_rgba(255,246,222,0.14)]'
+                                : isCompletedStep
+                                  ? 'border-emerald-500/25 bg-gradient-to-r from-emerald-500/[0.12] via-emerald-400/[0.06] to-white/50 text-emerald-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] dark:border-emerald-400/25 dark:from-emerald-500/[0.15] dark:via-emerald-400/[0.07] dark:to-white/[0.02] dark:text-emerald-200 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+                                  : 'border-foreground/[0.06] bg-white/30 text-muted-foreground/75 dark:border-white/[0.06] dark:bg-white/[0.02] dark:text-muted-foreground/60'
                                 }`}
                             >
                               <span
                                 className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-all ${isCompletedStep
-                                    ? 'border-emerald-500/40 bg-emerald-500/20 text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-400/20 dark:text-emerald-300'
-                                    : isActive
-                                      ? 'border-amber-500/45 bg-amber-400/20 text-amber-700 dark:border-amber-400/45 dark:bg-amber-400/20 dark:text-amber-300'
-                                      : 'border-foreground/15 bg-foreground/[0.04] dark:border-white/15 dark:bg-white/[0.04]'
+                                  ? 'border-emerald-500/40 bg-emerald-500/20 text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-400/20 dark:text-emerald-300'
+                                  : isActive
+                                    ? 'border-amber-500/45 bg-amber-400/20 text-amber-700 dark:border-amber-400/45 dark:bg-amber-400/20 dark:text-amber-300'
+                                    : 'border-foreground/15 bg-foreground/[0.04] dark:border-white/15 dark:bg-white/[0.04]'
                                   }`}
                               >
                                 {isCompletedStep ? (
