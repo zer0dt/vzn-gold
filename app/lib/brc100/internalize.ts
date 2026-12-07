@@ -3,7 +3,12 @@
 import { P2PKH, Transaction } from '@bsv/sdk'
 import type { InternalizeOutput } from '@bsv/sdk'
 import { getBrc100WalletClient } from '@/app/lib/brc100/client'
-import { getBrc100FundingIdentity } from '@/app/lib/brc100/funding'
+import {
+  getBrc100FundingIdentity,
+  retryDirectSweepInternalize,
+  savePendingDirectSweep,
+  type PendingDirectSweepRecord,
+} from '@/app/lib/brc100/funding'
 import {
   BRC100_BAP_KEY_ID,
   BRC100_BAP_PROTOCOL_ID,
@@ -409,11 +414,22 @@ export type FinalizeBrc100UnlockParams = {
   spentLockOutpoints: string[]
   /** P2PKH receive output index (usually 0 for vault batch unlock). */
   receiveOutputIndex?: number
+  /**
+   * When provided, credit the main BRC-100 wallet via BRC-29 `wallet payment`
+   * instead of inserting unlocked sats into `vzn mint funding`.
+   */
+  walletPayment?: {
+    derivationPrefix: string
+    derivationSuffix: string
+    senderIdentityKey: string
+    beefHex?: string
+  }
 }
 
 /**
- * After a vault unlock: put unlocked sats back in `vzn mint funding` and drop
- * spent lockups from `vzn locks` so later Prepare / Sweep stay accurate.
+ * After a vault unlock: credit unlocked sats (to the main BRC-100 wallet via
+ * BRC-29 `wallet payment` when `walletPayment` is provided, or back into
+ * `vzn mint funding` otherwise) and drop spent lockups from `vzn locks`.
  */
 export async function finalizeBrc100Unlock(
   params: FinalizeBrc100UnlockParams
@@ -424,6 +440,7 @@ export async function finalizeBrc100Unlock(
   await wallet.connectToSubstrate()
 
   const sdkTx = Transaction.fromHex(params.rawtx)
+  const txid = sdkTx.id('hex')
   const receiveOutputIndex =
     typeof params.receiveOutputIndex === 'number' ? params.receiveOutputIndex : 0
 
@@ -432,37 +449,71 @@ export async function finalizeBrc100Unlock(
     receiveOutputIndex >= 0 &&
     receiveOutputIndex < sdkTx.outputs.length
   ) {
-    try {
-      const atomicBeef = await buildVerifiedAtomicBeef(
-        params.rawtx,
-        sdkTx.id('hex')
+    if (params.walletPayment) {
+      const outputSatoshis = Number(
+        sdkTx.outputs[receiveOutputIndex]?.satoshis ?? 0
       )
-      await wallet.internalizeAction({
-        description: 'VZN vault unlock',
-        tx: atomicBeef,
-        labels: ['vzn', 'unlock'],
-        outputs: [
+      const pendingRecord: PendingDirectSweepRecord = {
+        txid,
+        derivationPrefix: params.walletPayment.derivationPrefix,
+        derivationSuffix: params.walletPayment.derivationSuffix,
+        senderIdentityKey: params.walletPayment.senderIdentityKey,
+        satoshis: outputSatoshis,
+        createdAt: Date.now(),
+      }
+      // Persist derivation remittance BEFORE internalizing so a dismissed prompt never strands funds.
+      savePendingDirectSweep(pendingRecord)
+      try {
+        await retryDirectSweepInternalize(
+          pendingRecord,
+          params.walletPayment.beefHex,
+          'Sweep VZN unlocks to main wallet',
           {
+            labels: ['vzn', 'unlock', 'sweep'],
             outputIndex: receiveOutputIndex,
-            protocol: 'basket insertion',
-            insertionRemittance: {
-              basket: BRC100_FUNDING_BASKET,
-              customInstructions: fundingCustomInstructions(),
-              tags: ['unlock'],
+          }
+        )
+        internalized = true
+        console.log('[brc100] internalized unlock to main wallet', {
+          txid,
+          receiveOutputIndex,
+          outputSatoshis,
+        })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        errors.push(`internalizeAction: ${message}`)
+        console.warn('[brc100] unlock wallet payment internalizeAction failed:', error)
+      }
+    } else {
+      try {
+        const atomicBeef = await buildVerifiedAtomicBeef(params.rawtx, txid)
+        await wallet.internalizeAction({
+          description: 'VZN vault unlock',
+          tx: atomicBeef,
+          labels: ['vzn', 'unlock'],
+          outputs: [
+            {
+              outputIndex: receiveOutputIndex,
+              protocol: 'basket insertion',
+              insertionRemittance: {
+                basket: BRC100_FUNDING_BASKET,
+                customInstructions: fundingCustomInstructions(),
+                tags: ['unlock'],
+              },
             },
-          },
-        ],
-        seekPermission: true,
-      })
-      internalized = true
-      console.log('[brc100] internalized unlock receive', {
-        receiveOutputIndex,
-        atomicBeefBytes: atomicBeef.length,
-      })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      errors.push(`internalizeAction: ${message}`)
-      console.warn('[brc100] unlock internalizeAction failed:', error)
+          ],
+          seekPermission: true,
+        })
+        internalized = true
+        console.log('[brc100] internalized unlock receive', {
+          receiveOutputIndex,
+          atomicBeefBytes: atomicBeef.length,
+        })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        errors.push(`internalizeAction: ${message}`)
+        console.warn('[brc100] unlock internalizeAction failed:', error)
+      }
     }
   } else {
     errors.push(`Invalid receive output index ${receiveOutputIndex}`)

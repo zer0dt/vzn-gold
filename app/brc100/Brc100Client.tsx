@@ -1,11 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
-  Ban,
   CheckCircle2,
   ChevronDown,
   Copy,
@@ -20,8 +19,6 @@ import {
 } from 'lucide-react'
 import type { WalletOutput } from '@bsv/sdk'
 import { Button } from '@/app/components/ui/button'
-import { Input } from '@/app/components/ui/input'
-import { Label } from '@/app/components/ui/label'
 import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
 import { useToast } from '@/app/hooks/use-toast'
 import { useWallet } from '@/app/hooks/use-wallet'
@@ -38,26 +35,22 @@ import {
   BRC100_LOCKS_BASKET,
 } from '@/app/lib/brc100/constants'
 import {
-  abortBrc100Action,
+  deriveBrc29MainWalletDestination,
   directSweepWocUtxosToMainWallet,
   getPendingDirectSweepInternalizations,
-  listBrc100SweepActions,
   retryDirectSweepInternalize,
   type PendingDirectSweepRecord,
-  type SweepActionRecord,
 } from '@/app/lib/brc100/funding'
 import {
   findUnbroadcastBasketOutputs,
-  importMintByTxid,
   internalizeFundingOutputs,
   internalizeLockOnlyByTxid,
   relinquishBasketOutputs,
   relinquishStaleFundingOutputs,
   type AppBasketOutputEntry,
 } from '@/app/lib/brc100/internalize'
-import { wocTxUrl } from '@/app/lib/explorer'
+import { bananaBlocksTxUrl, wocTxUrl } from '@/app/lib/explorer'
 import {
-  formatBlocksToTime,
   formatSatsAbbreviated,
   formatShortTxid,
 } from '@/app/lib/utils'
@@ -228,220 +221,385 @@ function classifyLockOutput(
   }
 }
 
-function LockOutputRow({
+function useAnimatedTableExpand(showAll: boolean, previewCount = 5) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const [renderAll, setRenderAll] = useState(showAll)
+  const prevShowAllRef = useRef(showAll)
+  const pendingStartHeightRef = useRef<number | null>(null)
+
+  useLayoutEffect(() => {
+    if (prevShowAllRef.current === showAll) return
+    prevShowAllRef.current = showAll
+
+    const container = containerRef.current
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    if (!container || prefersReducedMotion) {
+      if (container) container.style.height = ''
+      setRenderAll(showAll)
+      return
+    }
+
+    const startHeight = container.getBoundingClientRect().height
+
+    if (showAll) {
+      pendingStartHeightRef.current = startHeight
+      setRenderAll(true)
+      return
+    }
+
+    // Collapsing: keep extra rows mounted while animating height down to previewCount rows.
+    const rows = container.querySelectorAll<HTMLTableRowElement>(
+      'tbody > tr[data-utxo-row]'
+    )
+    const boundaryRow = rows[previewCount]
+    if (!boundaryRow) {
+      container.style.height = ''
+      setRenderAll(false)
+      return
+    }
+
+    const targetHeight = Math.max(
+      0,
+      Math.round(
+        boundaryRow.getBoundingClientRect().top -
+          container.getBoundingClientRect().top
+      )
+    )
+
+    container.style.height = `${startHeight}px`
+    void container.offsetHeight
+    container.style.height = `${targetHeight}px`
+
+    let finished = false
+    const finish = () => {
+      if (finished) return
+      finished = true
+      container.removeEventListener('transitionend', onEnd)
+      container.style.height = ''
+      setRenderAll(false)
+    }
+    const onEnd = (event: TransitionEvent) => {
+      if (event.target === container && event.propertyName === 'height') {
+        finish()
+      }
+    }
+    container.addEventListener('transitionend', onEnd)
+    const timer = window.setTimeout(finish, 340)
+
+    return () => {
+      finished = true
+      window.clearTimeout(timer)
+      container.removeEventListener('transitionend', onEnd)
+    }
+  }, [showAll, previewCount])
+
+  useLayoutEffect(() => {
+    if (!renderAll || pendingStartHeightRef.current === null) return
+    const container = containerRef.current
+    const startHeight = pendingStartHeightRef.current
+    pendingStartHeightRef.current = null
+    if (!container) return
+
+    container.style.height = ''
+    const targetHeight = container.scrollHeight
+    container.style.height = `${startHeight}px`
+    void container.offsetHeight
+    container.style.height = `${targetHeight}px`
+
+    let finished = false
+    const finish = () => {
+      if (finished) return
+      finished = true
+      container.removeEventListener('transitionend', onEnd)
+      container.style.height = ''
+    }
+    const onEnd = (event: TransitionEvent) => {
+      if (event.target === container && event.propertyName === 'height') {
+        finish()
+      }
+    }
+    container.addEventListener('transitionend', onEnd)
+    const timer = window.setTimeout(finish, 340)
+
+    return () => {
+      finished = true
+      window.clearTimeout(timer)
+      container.removeEventListener('transitionend', onEnd)
+    }
+  }, [renderAll])
+
+  return { containerRef, renderAll }
+}
+
+function LockOutputTableRow({
   item,
-  onCopy,
-  onUnlock,
-  isUnlockingThis,
-  isAnyUnlocking,
+  mode,
 }: {
   item: ParsedLockOutput
-  onCopy: (text: string, label: string) => void
-  onUnlock?: (item: ParsedLockOutput) => void
-  isUnlockingThis?: boolean
-  isAnyUnlocking?: boolean
+  mode: 'unlockable' | 'locked'
 }) {
-  const { output, txid, vout, unlockHeight, blocksRemaining, isUnlockable, instructions } =
-    item
+  const { output, txid, vout, unlockHeight, blocksRemaining, instructions } = item
+  const [isOpen, setIsOpen] = useState(false)
 
   return (
-    <div className="rounded-2xl border border-foreground/[0.08] bg-white/45 p-3.5 space-y-2.5 backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.04]">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="font-mono text-sm font-semibold tabular-nums">
-              {output.satoshis.toLocaleString()}{' '}
-              <span className="text-[11px] font-sans font-medium text-muted-foreground">
-                sats
-              </span>
-            </p>
-            {isUnlockable ? (
-              <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-emerald-700 dark:text-emerald-300">
-                Ready to unlock
-              </span>
-            ) : typeof blocksRemaining === 'number' && blocksRemaining > 0 ? (
-              <span className="rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 font-mono text-[10px] tabular-nums text-amber-800 dark:text-amber-300">
-                {formatBlocksToTime(blocksRemaining)} · {blocksRemaining.toLocaleString()} blk
-                {blocksRemaining === 1 ? '' : 's'}
-              </span>
-            ) : typeof unlockHeight === 'number' ? (
-              <span className="rounded-full border border-foreground/10 bg-foreground/[0.05] px-2 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground dark:border-white/10 dark:bg-white/[0.06]">
-                Unlocks #{unlockHeight.toLocaleString()}
-              </span>
-            ) : null}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground">
-            {txid !== null && vout !== null ? (
-              <a
-                href={wocTxUrl(txid)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-mono hover:text-amber-600 dark:hover:text-amber-300 transition-colors"
-              >
-                {formatShortTxid(txid, { headChars: 8, tailChars: 8 })}.{vout}
-              </a>
-            ) : (
-              <span className="font-mono break-all">{output.outpoint}</span>
-            )}
-            {typeof unlockHeight === 'number' ? (
-              <span className="font-mono text-[11px] text-muted-foreground/80 tabular-nums">
-                height #{unlockHeight.toLocaleString()}
-              </span>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {isUnlockable && onUnlock ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isAnyUnlocking || !txid}
-              onClick={() => onUnlock(item)}
-              className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active h-8 rounded-full px-3 text-xs font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
+    <>
+      <tr
+        data-utxo-row
+        onClick={instructions ? () => setIsOpen((prev) => !prev) : undefined}
+        className={`border-b border-foreground/[0.06] last:border-b-0 hover:bg-foreground/[0.02] dark:border-white/[0.06] dark:hover:bg-white/[0.03] transition-colors ${instructions ? 'cursor-pointer' : ''}`}
+      >
+        <td className="px-2.5 py-2 sm:px-3 sm:py-2.5 whitespace-nowrap">
+          <span className="font-mono text-xs sm:text-sm font-semibold tabular-nums">
+            {output.satoshis.toLocaleString()}{' '}
+            <span className="text-[10px] sm:text-[11px] font-sans font-medium text-muted-foreground">
+              sats
+            </span>
+          </span>
+        </td>
+        <td
+          className="px-2 py-2 sm:px-3 sm:py-2.5 whitespace-nowrap cursor-default"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {txid !== null && vout !== null ? (
+            <a
+              href={bananaBlocksTxUrl(txid)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono text-[11px] sm:text-xs text-muted-foreground hover:text-amber-600 dark:hover:text-amber-300 transition-colors"
             >
-              {isUnlockingThis ? (
-                <>
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                  Unlocking…
-                </>
-              ) : (
-                <>
-                  <LockOpen className="mr-1.5 h-3.5 w-3.5" />
-                  Unlock
-                </>
-              )}
-            </Button>
+              <span className="sm:hidden">
+                {formatShortTxid(txid, { headChars: 4, tailChars: 4 })}.{vout}
+              </span>
+              <span className="hidden sm:inline">
+                {formatShortTxid(txid, { headChars: 6, tailChars: 6 })}.{vout}
+              </span>
+            </a>
+          ) : (
+            <span className="font-mono text-[11px] sm:text-xs text-muted-foreground">
+              {output.outpoint}
+            </span>
+          )}
+        </td>
+        <td className="px-2 py-2 sm:px-3 sm:py-2.5 text-right whitespace-nowrap">
+          {mode === 'locked' && typeof blocksRemaining === 'number' && blocksRemaining > 0 ? (
+            <span className="font-mono text-[11px] sm:text-xs text-muted-foreground tabular-nums">
+              {blocksRemaining.toLocaleString()}{' '}
+              <span className="sm:hidden">
+                {blocksRemaining === 1 ? 'blk' : 'blks'}
+              </span>
+              <span className="hidden sm:inline">
+                {blocksRemaining === 1 ? 'block' : 'blocks'}
+              </span>
+            </span>
+          ) : typeof unlockHeight === 'number' ? (
+            <span className="font-mono text-[11px] sm:text-xs text-muted-foreground tabular-nums">
+              #{unlockHeight.toLocaleString()}
+            </span>
+          ) : (
+            <span className="font-mono text-[11px] sm:text-xs text-muted-foreground/50">—</span>
+          )}
+        </td>
+        <td className="w-7 pr-1.5 sm:w-9 sm:pr-2 py-1.5 sm:py-2 text-right">
+          {instructions ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                setIsOpen((prev) => !prev)
+              }}
+              aria-expanded={isOpen}
+              aria-label={isOpen ? 'Hide details' : 'Show details'}
+              title={isOpen ? 'Hide details' : 'Show details'}
+              className="inline-flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-full text-muted-foreground/80 hover:bg-foreground/[0.06] hover:text-foreground dark:hover:bg-white/[0.08] transition-colors"
+            >
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
           ) : null}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="vzn-liquid-glass-btn h-8 w-8 shrink-0 rounded-full text-foreground/80 hover:text-foreground"
-            title="Copy outpoint"
-            onClick={() => onCopy(output.outpoint, 'Outpoint')}
-          >
-            <Copy className="h-3.5 w-3.5" />
-          </Button>
+        </td>
+      </tr>
+      {isOpen && instructions ? (
+        <tr className="border-b border-foreground/[0.06] last:border-b-0 bg-foreground/[0.015] dark:border-white/[0.06] dark:bg-white/[0.02]">
+          <td colSpan={4} className="max-w-0 px-3 pb-3 pt-1">
+            <pre className="w-full overflow-x-auto rounded-xl border border-foreground/[0.07] bg-foreground/[0.03] p-2.5 font-mono text-[10px] leading-relaxed text-muted-foreground dark:border-white/[0.08] dark:bg-black/25">
+              {typeof instructions === 'string'
+                ? instructions
+                : JSON.stringify(instructions, null, 2)}
+            </pre>
+          </td>
+        </tr>
+      ) : null}
+    </>
+  )
+}
+
+function LockOutputTable({
+  items,
+  mode,
+  showAll = true,
+  previewCount = 5,
+}: {
+  items: ParsedLockOutput[]
+  mode: 'unlockable' | 'locked'
+  showAll?: boolean
+  previewCount?: number
+}) {
+  const { containerRef, renderAll } = useAnimatedTableExpand(showAll, previewCount)
+  const visibleItems = renderAll ? items : items.slice(0, previewCount)
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-foreground/[0.08] bg-white/45 backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.04]">
+      <div
+        ref={containerRef}
+        className="overflow-hidden transition-[height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-b border-foreground/[0.07] bg-foreground/[0.025] dark:border-white/[0.07] dark:bg-white/[0.03]">
+                <th className="px-2.5 py-2 sm:px-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] sm:tracking-[0.14em] text-muted-foreground">
+                  Amount
+                </th>
+                <th className="px-2 py-2 sm:px-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] sm:tracking-[0.14em] text-muted-foreground">
+                  Outpoint
+                </th>
+                <th className="px-2 py-2 sm:px-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.12em] sm:tracking-[0.14em] text-muted-foreground whitespace-nowrap">
+                  {mode === 'locked' ? 'Unlocks in' : 'Block'}
+                </th>
+                <th className="w-7 pr-1.5 sm:w-9 sm:pr-2 py-2" aria-label="Details" />
+              </tr>
+            </thead>
+            <tbody>
+              {visibleItems.map((item) => (
+                <LockOutputTableRow
+                  key={item.output.outpoint}
+                  item={item}
+                  mode={mode}
+                />
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
-
-      {instructions || output.tags?.length || output.labels?.length ? (
-        <details className="group">
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground/80 hover:text-foreground transition-colors">
-            <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" />
-            Details
-          </summary>
-          <div className="mt-2 space-y-2">
-            {instructions ? (
-              <pre className="overflow-x-auto rounded-xl border border-foreground/[0.07] bg-foreground/[0.03] p-2.5 font-mono text-[10px] leading-relaxed text-muted-foreground dark:border-white/[0.08] dark:bg-black/25">
-                {typeof instructions === 'string'
-                  ? instructions
-                  : JSON.stringify(instructions, null, 2)}
-              </pre>
-            ) : null}
-            {output.tags?.length || output.labels?.length ? (
-              <div className="flex flex-wrap gap-1.5">
-                {output.tags?.map((tag) => (
-                  <span
-                    key={`tag-${tag}`}
-                    className="rounded-full border border-foreground/10 bg-white/40 px-2 py-0.5 font-mono text-[10px] text-muted-foreground dark:border-white/10 dark:bg-white/[0.05]"
-                  >
-                    #{tag}
-                  </span>
-                ))}
-                {output.labels?.map((label) => (
-                  <span
-                    key={`label-${label}`}
-                    className="rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 font-mono text-[10px] text-amber-800 dark:text-amber-300"
-                  >
-                    {label}
-                  </span>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        </details>
-      ) : null}
     </div>
   )
 }
 
-function FundingOutputRow({
+function FundingOutputTableRow({
   output,
-  onCopy,
+  variant = 'funding',
 }: {
   output: WalletOutput
-  onCopy: (text: string, label: string) => void
+  variant?: 'funding' | 'change'
 }) {
   const parsed = parseOutpoint(output.outpoint)
   const instructions = parseCustomInstructions(output.customInstructions)
+  const visibleTags = variant === 'change' ? [] : (output.tags ?? [])
+  const visibleLabels =
+    variant === 'change'
+      ? []
+      : (output.labels ?? []).filter(
+          (label) => !/^admin\s+(originator|month)\b/i.test(label.trim())
+        )
+  const hasDetails = Boolean(
+    instructions || visibleTags.length || visibleLabels.length
+  )
+  const [isOpen, setIsOpen] = useState(false)
 
   return (
-    <div className="rounded-2xl border border-foreground/[0.08] bg-white/45 p-3.5 space-y-2 backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.04]">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="font-mono text-sm font-semibold tabular-nums">
-              {output.satoshis.toLocaleString()}{' '}
-              <span className="text-[11px] font-sans font-medium text-muted-foreground">
-                sats
-              </span>
-            </p>
-            <span
-              className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] ${output.spendable
-                ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                : 'border-foreground/10 bg-foreground/[0.05] text-muted-foreground dark:border-white/10 dark:bg-white/[0.06]'
-                }`}
-            >
-              {output.spendable ? 'spendable' : 'unspendable'}
+    <>
+      <tr
+        data-utxo-row
+        onClick={hasDetails ? () => setIsOpen((prev) => !prev) : undefined}
+        className={`border-b border-foreground/[0.06] last:border-b-0 hover:bg-foreground/[0.02] dark:border-white/[0.06] dark:hover:bg-white/[0.03] transition-colors ${hasDetails ? 'cursor-pointer' : ''}`}
+      >
+        <td className="px-2.5 py-2 sm:px-3 sm:py-2.5 whitespace-nowrap">
+          <span className="font-mono text-xs sm:text-sm font-semibold tabular-nums">
+            {output.satoshis.toLocaleString()}{' '}
+            <span className="text-[10px] sm:text-[11px] font-sans font-medium text-muted-foreground">
+              sats
             </span>
-          </div>
+          </span>
+        </td>
+        <td
+          className="px-2 py-2 sm:px-3 sm:py-2.5 whitespace-nowrap cursor-default"
+          onClick={(e) => e.stopPropagation()}
+        >
           {parsed ? (
             <a
-              href={wocTxUrl(parsed.txid)}
+              href={bananaBlocksTxUrl(parsed.txid)}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-mono text-xs text-muted-foreground hover:text-amber-600 dark:hover:text-amber-300 transition-colors break-all"
+              className="font-mono text-[11px] sm:text-xs text-muted-foreground hover:text-amber-600 dark:hover:text-amber-300 transition-colors"
             >
-              {formatShortTxid(parsed.txid, { headChars: 8, tailChars: 8 })}.
-              {parsed.vout}
+              <span className="sm:hidden">
+                {formatShortTxid(parsed.txid, { headChars: 4, tailChars: 4 })}.
+                {parsed.vout}
+              </span>
+              <span className="hidden sm:inline">
+                {formatShortTxid(parsed.txid, { headChars: 6, tailChars: 6 })}.
+                {parsed.vout}
+              </span>
             </a>
           ) : (
-            <p className="font-mono text-xs text-muted-foreground break-all">
+            <span className="font-mono text-[11px] sm:text-xs text-muted-foreground">
               {output.outpoint}
-            </p>
+            </span>
           )}
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="vzn-liquid-glass-btn h-8 w-8 shrink-0 rounded-full text-foreground/80 hover:text-foreground"
-          title="Copy outpoint"
-          onClick={() => onCopy(output.outpoint, 'Outpoint')}
-        >
-          <Copy className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-
-      {instructions || output.tags?.length || output.labels?.length ? (
-        <details className="group">
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground/80 hover:text-foreground transition-colors">
-            <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" />
-            Details
-          </summary>
-          <div className="mt-2 space-y-2">
+        </td>
+        <td className="px-2 py-2 sm:px-3 sm:py-2.5 text-right whitespace-nowrap">
+          <span
+            className={`inline-block rounded-full border px-1.5 sm:px-2 py-0.5 font-mono text-[9px] sm:text-[10px] uppercase tracking-[0.1em] sm:tracking-[0.12em] ${!output.spendable
+              ? 'border-foreground/10 bg-foreground/[0.05] text-muted-foreground dark:border-white/10 dark:bg-white/[0.06]'
+              : variant === 'change'
+                ? 'border-amber-400/35 bg-amber-400/10 text-amber-800 dark:text-amber-300'
+                : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              }`}
+          >
+            {!output.spendable
+              ? 'unspendable'
+              : variant === 'change'
+                ? 'change'
+                : 'ready'}
+          </span>
+        </td>
+        <td className="w-7 pr-1.5 sm:w-9 sm:pr-2 py-1.5 sm:py-2 text-right">
+          {hasDetails ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                setIsOpen((prev) => !prev)
+              }}
+              aria-expanded={isOpen}
+              aria-label={isOpen ? 'Hide details' : 'Show details'}
+              title={isOpen ? 'Hide details' : 'Show details'}
+              className="inline-flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-full text-muted-foreground/80 hover:bg-foreground/[0.06] hover:text-foreground dark:hover:bg-white/[0.08] transition-colors"
+            >
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+          ) : null}
+        </td>
+      </tr>
+      {isOpen && hasDetails ? (
+        <tr className="border-b border-foreground/[0.06] last:border-b-0 bg-foreground/[0.015] dark:border-white/[0.06] dark:bg-white/[0.02]">
+          <td colSpan={4} className="max-w-0 px-3 pb-3 pt-1 space-y-2">
             {instructions ? (
-              <pre className="overflow-x-auto rounded-xl border border-foreground/[0.07] bg-foreground/[0.03] p-2.5 font-mono text-[10px] leading-relaxed text-muted-foreground dark:border-white/[0.08] dark:bg-black/25">
+              <pre className="w-full overflow-x-auto rounded-xl border border-foreground/[0.07] bg-foreground/[0.03] p-2.5 font-mono text-[10px] leading-relaxed text-muted-foreground dark:border-white/[0.08] dark:bg-black/25">
                 {typeof instructions === 'string'
                   ? instructions
                   : JSON.stringify(instructions, null, 2)}
               </pre>
             ) : null}
-            {output.tags?.length || output.labels?.length ? (
+            {visibleTags.length || visibleLabels.length ? (
               <div className="flex flex-wrap gap-1.5">
-                {output.tags?.map((tag) => (
+                {visibleTags.map((tag) => (
                   <span
                     key={`tag-${tag}`}
                     className="rounded-full border border-foreground/10 bg-white/40 px-2 py-0.5 font-mono text-[10px] text-muted-foreground dark:border-white/10 dark:bg-white/[0.05]"
@@ -449,7 +607,7 @@ function FundingOutputRow({
                     #{tag}
                   </span>
                 ))}
-                {output.labels?.map((label) => (
+                {visibleLabels.map((label) => (
                   <span
                     key={`label-${label}`}
                     className="rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 font-mono text-[10px] text-amber-800 dark:text-amber-300"
@@ -459,9 +617,61 @@ function FundingOutputRow({
                 ))}
               </div>
             ) : null}
-          </div>
-        </details>
+          </td>
+        </tr>
       ) : null}
+    </>
+  )
+}
+
+function FundingOutputTable({
+  outputs,
+  showAll = true,
+  previewCount = 5,
+  variant = 'funding',
+}: {
+  outputs: WalletOutput[]
+  showAll?: boolean
+  previewCount?: number
+  variant?: 'funding' | 'change'
+}) {
+  const { containerRef, renderAll } = useAnimatedTableExpand(showAll, previewCount)
+  const visibleOutputs = renderAll ? outputs : outputs.slice(0, previewCount)
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-foreground/[0.08] bg-white/45 backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.04]">
+      <div
+        ref={containerRef}
+        className="overflow-hidden transition-[height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-b border-foreground/[0.07] bg-foreground/[0.025] dark:border-white/[0.07] dark:bg-white/[0.03]">
+                <th className="px-2.5 py-2 sm:px-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] sm:tracking-[0.14em] text-muted-foreground">
+                  Amount
+                </th>
+                <th className="px-2 py-2 sm:px-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] sm:tracking-[0.14em] text-muted-foreground">
+                  Outpoint
+                </th>
+                <th className="px-2 py-2 sm:px-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.12em] sm:tracking-[0.14em] text-muted-foreground whitespace-nowrap">
+                  Status
+                </th>
+                <th className="w-7 pr-1.5 sm:w-9 sm:pr-2 py-2" aria-label="Details" />
+              </tr>
+            </thead>
+            <tbody>
+              {visibleOutputs.map((output) => (
+                <FundingOutputTableRow
+                  key={output.outpoint}
+                  output={output}
+                  variant={variant}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   )
 }
@@ -487,8 +697,10 @@ export default function Brc100Client() {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<ActiveTab>('funding')
+  const [showAllUnlockable, setShowAllUnlockable] = useState(false)
   const [showAllLocked, setShowAllLocked] = useState(false)
   const [showAllFunding, setShowAllFunding] = useState(false)
+  const [showChangeUtxos, setShowChangeUtxos] = useState(false)
   const [showAdvancedTools, setShowAdvancedTools] = useState(false)
   const hasAutoSelectedTabRef = useRef(false)
   const [unlockingTarget, setUnlockingTarget] = useState<string | null>(null)
@@ -500,7 +712,6 @@ export default function Brc100Client() {
     PendingDirectSweepRecord[]
   >([])
   const [sweepChangeBusy, setSweepChangeBusy] = useState<string | null>(null)
-  const [sweepActions, setSweepActions] = useState<SweepActionRecord[] | null>(null)
   const { contractSats, contractServiceFeeSats } = useVznContractConfig(true)
   const mintOutputSatoshis =
     typeof contractSats === 'number' &&
@@ -508,11 +719,6 @@ export default function Brc100Client() {
       typeof contractServiceFeeSats === 'number'
       ? mintFundingOutputSatoshis(contractSats, contractServiceFeeSats)
       : null
-  const [isLoadingSweeps, setIsLoadingSweeps] = useState(false)
-  const [sweepActionBusyKey, setSweepActionBusyKey] = useState<string | null>(null)
-  const [manualAbortRef, setManualAbortRef] = useState('')
-  const [importTxid, setImportTxid] = useState('')
-  const [isImporting, setIsImporting] = useState(false)
   const [isScanningOverlayLocks, setIsScanningOverlayLocks] = useState(false)
   const [overlayLocksScan, setOverlayLocksScan] =
     useState<OverlayLocksScanResult | null>(null)
@@ -557,29 +763,6 @@ export default function Brc100Client() {
     }
   }, [])
 
-  const loadSweepActions = useCallback(
-    async (opts?: { silent?: boolean }) => {
-      setIsLoadingSweeps(true)
-      try {
-        const actions = await listBrc100SweepActions()
-        setSweepActions(actions)
-      } catch (err) {
-        console.warn('[brc100] list sweep actions failed:', err)
-        if (!opts?.silent) {
-          toast({
-            variant: 'destructive',
-            title: 'Could not load sweep actions',
-            description: err instanceof Error ? err.message : String(err),
-            duration: 3500,
-          })
-        }
-      } finally {
-        setIsLoadingSweeps(false)
-      }
-    },
-    [toast]
-  )
-
   useEffect(() => {
     setPendingDirectSweeps(getPendingDirectSweepInternalizations())
     if (!isWalletInitialized) return
@@ -597,12 +780,6 @@ export default function Brc100Client() {
       document.removeEventListener('visibilitychange', handleFocus)
     }
   }, [isWalletInitialized, loadBaskets])
-
-  useEffect(() => {
-    if (showAdvancedTools && isWalletInitialized && sweepActions === null) {
-      void loadSweepActions({ silent: true })
-    }
-  }, [showAdvancedTools, isWalletInitialized, sweepActions, loadSweepActions])
 
   const { unlockableLocks, stillLockedLocks, unlockableSats, stillLockedSats } =
     useMemo(() => {
@@ -674,9 +851,12 @@ export default function Brc100Client() {
     )
 
     setUnlockingTarget(targetKey)
-    setUnlockStep('Checking & signing…')
+    setUnlockStep('Deriving main wallet key…')
 
     try {
+      const mainWalletDestination = await deriveBrc29MainWalletDestination()
+
+      setUnlockStep('Checking & signing…')
       const { unlockCoinsBatchBrc100, LOCK_LIKE_MINT_LOCK_VOUT } = await import(
         '@/app/lib/unlockCoins'
       )
@@ -699,7 +879,8 @@ export default function Brc100Client() {
               `Signing ${event.signedInputs}/${event.inputCount}…`
             )
           }
-        }
+        },
+        { receiveAddress: mainWalletDestination.receiveAddress }
       )
 
       // If any selected locks were already spent on-chain, drop them from the locks basket.
@@ -752,6 +933,7 @@ export default function Brc100Client() {
           knownTxids: details.includedTxids,
           overlayBsv21Parents,
           broadcastArc: true,
+          includeBeef: true,
         }),
       })
 
@@ -764,10 +946,13 @@ export default function Brc100Client() {
         )
       }
 
-      const broadcastJson = (await beefRes.json()) as { txid?: string }
+      const broadcastJson = (await beefRes.json()) as {
+        txid?: string
+        beef?: string
+      }
       const unlockTxid = broadcastJson.txid?.trim() || details.txid
 
-      setUnlockStep('Adding to basket balance…')
+      setUnlockStep('Crediting main wallet…')
       const { finalizeBrc100Unlock } = await import('@/app/lib/brc100/internalize')
       const spentLockOutpoints = details.includedTxids.map(
         (txid) =>
@@ -775,11 +960,19 @@ export default function Brc100Client() {
           `${txid}.${LOCK_LIKE_MINT_LOCK_VOUT}`
       )
 
-      const basketResult = await finalizeBrc100Unlock({
+      const unlockResult = await finalizeBrc100Unlock({
         rawtx,
         spentLockOutpoints,
         receiveOutputIndex: 0,
+        walletPayment: {
+          derivationPrefix: mainWalletDestination.derivationPrefix,
+          derivationSuffix: mainWalletDestination.derivationSuffix,
+          senderIdentityKey: mainWalletDestination.senderIdentityKey,
+          beefHex: broadcastJson.beef,
+        },
       })
+
+      setPendingDirectSweeps(getPendingDirectSweepInternalizations())
 
       await Promise.all([
         loadBaskets(),
@@ -788,10 +981,12 @@ export default function Brc100Client() {
       ])
 
       toast({
-        title: 'Unlocked into Basket',
-        description: basketResult.internalized
-          ? `${details.outputSatoshis.toLocaleString()} sats added to your Basket balance (${formatShortTxid(unlockTxid, { headChars: 6, tailChars: 6 })}).`
-          : `Unlocked ${details.outputSatoshis.toLocaleString()} sats on-chain (${formatShortTxid(unlockTxid, { headChars: 6, tailChars: 6 })}).`,
+        title: unlockResult.internalized
+          ? 'Swept unlocks to Main Wallet'
+          : 'Unlocked on-chain',
+        description: unlockResult.internalized
+          ? `${details.outputSatoshis.toLocaleString()} sats credited to your main wallet (${formatShortTxid(unlockTxid, { headChars: 6, tailChars: 6 })}).`
+          : `Unlocked ${details.outputSatoshis.toLocaleString()} sats on-chain (${formatShortTxid(unlockTxid, { headChars: 6, tailChars: 6 })}). Credit to main wallet is pending — retry from Advanced tools.`,
         duration: 4500,
       })
     } catch (err) {
@@ -942,7 +1137,6 @@ export default function Brc100Client() {
         const sweepTxid = await sweepMintFundingToDefault()
         await Promise.all([
           loadBaskets(),
-          loadSweepActions({ silent: true }),
           fetchDetailedBalance(),
         ])
         await handleScanWoc()
@@ -989,7 +1183,6 @@ export default function Brc100Client() {
       setPendingDirectSweeps(getPendingDirectSweepInternalizations())
       await Promise.all([
         loadBaskets(),
-        loadSweepActions({ silent: true }),
         fetchDetailedBalance(),
       ])
       await handleScanWoc()
@@ -1079,186 +1272,6 @@ export default function Brc100Client() {
     }
   }
 
-  const handleAbortSweepAction = async (reference: string, key: string) => {
-    setSweepActionBusyKey(key)
-    try {
-      const { aborted } = await abortBrc100Action(reference)
-      await Promise.all([
-        loadSweepActions({ silent: true }),
-        loadBaskets(),
-        fetchDetailedBalance(),
-      ])
-      if (aborted) {
-        toast({
-          title: 'Sweep action aborted',
-          description:
-            'The pending sweep was cancelled and its inputs were released back to your basket.',
-          duration: 4000,
-        })
-      } else {
-        toast({
-          title: 'Action already on-chain',
-          description:
-            'Wallet refused to abort because this transaction was confirmed on-chain.',
-          duration: 4000,
-        })
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      console.warn('[brc100] abort sweep action failed:', err)
-      toast({
-        variant: 'destructive',
-        title: 'Abort failed',
-        description: message,
-        duration: 4500,
-      })
-    } finally {
-      setSweepActionBusyKey(null)
-    }
-  }
-
-  const handleAbortAllPendingSweeps = async () => {
-    const abortable = (sweepActions ?? []).filter(
-      (action) => action.isPendingOrFailed && action.reference
-    )
-    if (abortable.length === 0) return
-
-    setSweepActionBusyKey('__abort_all__')
-    let abortedCount = 0
-    const errors: string[] = []
-    try {
-      for (const action of abortable) {
-        if (!action.reference) continue
-        try {
-          const res = await abortBrc100Action(action.reference)
-          if (res.aborted) abortedCount += 1
-        } catch (err) {
-          errors.push(
-            `${action.txid.slice(0, 8)}…: ${err instanceof Error ? err.message : String(err)}`
-          )
-        }
-      }
-      await Promise.all([
-        loadSweepActions({ silent: true }),
-        loadBaskets(),
-        fetchDetailedBalance(),
-      ])
-      if (abortedCount > 0) {
-        toast({
-          title: `Aborted ${abortedCount} sweep action${abortedCount === 1 ? '' : 's'}`,
-          description:
-            errors.length > 0
-              ? `${errors.length} could not be aborted: ${errors[0]}`
-              : 'Inputs were released back to your funding basket.',
-          duration: 4500,
-        })
-      } else if (errors.length > 0) {
-        toast({
-          variant: 'destructive',
-          title: 'Abort failed',
-          description: errors[0],
-          duration: 4500,
-        })
-      }
-    } finally {
-      setSweepActionBusyKey(null)
-    }
-  }
-
-  const handlePushSweepToArc = async (action: SweepActionRecord) => {
-    if (!action.reconstructedRawTx) return
-    setSweepActionBusyKey(`push:${action.txid}`)
-    try {
-      const res = await fetch('/api/beef-cache', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          rawtx: action.reconstructedRawTx,
-          knownTxids: action.knownInputTxids,
-          broadcastArc: true,
-        }),
-      })
-      const body = (await res.json().catch(() => ({}))) as {
-        txid?: string
-        error?: string
-        status?: string
-      }
-      if (!res.ok) {
-        throw new Error(body.error || `ARC rejected broadcast (${res.status})`)
-      }
-      await Promise.all([
-        loadSweepActions({ silent: true }),
-        loadBaskets(),
-        fetchDetailedBalance(),
-      ])
-      toast({
-        title: 'Broadcast accepted',
-        description: `Tx ${formatShortTxid(body.txid || action.txid, { headChars: 8, tailChars: 8 })} pushed to the network.`,
-        duration: 4500,
-      })
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      console.warn('[brc100] push sweep to network failed:', err)
-      toast({
-        variant: 'destructive',
-        title: 'Broadcast rejected',
-        description: message,
-        duration: 6000,
-      })
-    } finally {
-      setSweepActionBusyKey(null)
-    }
-  }
-
-  const handleManualAbortSubmit = async () => {
-    const ref = manualAbortRef.trim()
-    if (!ref) return
-    await handleAbortSweepAction(ref, '__manual_abort__')
-    setManualAbortRef('')
-  }
-
-  const handleImportMint = async () => {
-    const txid = importTxid.trim()
-    if (!txid) {
-      toast({
-        variant: 'destructive',
-        description: 'Paste a LockLikeMint transaction id',
-        duration: 2500,
-      })
-      return
-    }
-
-    setIsImporting(true)
-    try {
-      const result = await importMintByTxid(txid)
-      if (!result.internalized) {
-        throw new Error(
-          result.errors[0] || 'Wallet did not accept the internalization'
-        )
-      }
-      toast({
-        description: `Imported lock vout ${result.lockOutputIndex}${typeof result.changeOutputIndex === 'number'
-          ? ` + change vout ${result.changeOutputIndex}`
-          : ''
-          } (${result.lockAmount.toLocaleString()} sats)`,
-        duration: 3500,
-      })
-      setImportTxid('')
-      await Promise.all([loadBaskets(), fetchDetailedBalance()])
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      console.warn('[brc100] import mint failed:', err)
-      toast({
-        variant: 'destructive',
-        title: 'Import failed',
-        description: message,
-        duration: 4000,
-      })
-    } finally {
-      setIsImporting(false)
-    }
-  }
-
   const handleScanOverlayLocks = async () => {
     if (blockHeight <= 0) {
       toast({
@@ -1306,7 +1319,7 @@ export default function Brc100Client() {
       if (!unlockableRes.ok) {
         throw new Error(
           unlockableBody.error ||
-            `Overlay unlockable locks lookup failed (${unlockableRes.status})`
+          `Overlay unlockable locks lookup failed (${unlockableRes.status})`
         )
       }
 
@@ -1422,12 +1435,12 @@ export default function Brc100Client() {
         setOverlayLocksScan((prev) =>
           prev
             ? {
-                ...prev,
-                basketTotalCount: prev.basketTotalCount + importedTxids.size,
-                missingLocks: prev.missingLocks.filter(
-                  (lock) => !importedTxids.has(lock.txid)
-                ),
-              }
+              ...prev,
+              basketTotalCount: prev.basketTotalCount + importedTxids.size,
+              missingLocks: prev.missingLocks.filter(
+                (lock) => !importedTxids.has(lock.txid)
+              ),
+            }
             : prev
         )
         await Promise.all([
@@ -1507,11 +1520,11 @@ export default function Brc100Client() {
       setGhostScanResult((prev) =>
         prev
           ? {
-              ...prev,
-              ghosts: prev.ghosts.filter(
-                (entry) => !removedKeys.has(`${entry.basket}:${entry.outpoint}`)
-              ),
-            }
+            ...prev,
+            ghosts: prev.ghosts.filter(
+              (entry) => !removedKeys.has(`${entry.basket}:${entry.outpoint}`)
+            ),
+          }
           : prev
       )
       toast({
@@ -1644,7 +1657,6 @@ export default function Brc100Client() {
 
       await Promise.all([
         loadBaskets(),
-        loadSweepActions({ silent: true }),
         fetchDetailedBalance(),
       ])
 
@@ -1876,7 +1888,7 @@ export default function Brc100Client() {
                             <p className="text-xs text-muted-foreground">
                               {unlockStep
                                 ? unlockStep
-                                : 'Unlocks straight into your Basket balance.'}
+                                : ''}
                             </p>
                           </div>
                         </div>
@@ -1892,30 +1904,36 @@ export default function Brc100Client() {
                           {unlockingTarget === '__all__' ? (
                             <>
                               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                              {unlockStep || 'Unlocking…'}
+                              {unlockStep || 'Sweeping…'}
                             </>
                           ) : (
                             <>
                               <LockOpen className="mr-2 h-4 w-4" />
-                              Unlock all to Basket
+                              Sweep to Wallet
                             </>
                           )}
                         </Button>
                       </div>
 
                       <div className="space-y-2.5">
-                        {unlockableLocks.map((item) => (
-                          <LockOutputRow
-                            key={item.output.outpoint}
-                            item={item}
-                            onCopy={copy}
-                            onUnlock={(target) =>
-                              void handleUnlockItems([target], target.output.outpoint)
-                            }
-                            isUnlockingThis={unlockingTarget === item.output.outpoint}
-                            isAnyUnlocking={isAnyUnlocking}
-                          />
-                        ))}
+                        <LockOutputTable
+                          items={unlockableLocks}
+                          mode="unlockable"
+                          showAll={showAllUnlockable}
+                        />
+                        {unlockableLocks.length > 5 ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setShowAllUnlockable((prev) => !prev)}
+                            className="vzn-liquid-glass-btn w-full rounded-full text-xs font-sans font-semibold text-muted-foreground hover:text-foreground"
+                          >
+                            {showAllUnlockable
+                              ? 'Show fewer'
+                              : `Show all ${unlockableLocks.length} unlockable UTXOs`}
+                          </Button>
+                        ) : null}
                       </div>
                     </>
                   ) : (
@@ -1938,16 +1956,11 @@ export default function Brc100Client() {
                 <div className="space-y-2.5">
                   {stillLockedLocks.length > 0 ? (
                     <>
-                      {(showAllLocked
-                        ? stillLockedLocks
-                        : stillLockedLocks.slice(0, 5)
-                      ).map((item) => (
-                        <LockOutputRow
-                          key={item.output.outpoint}
-                          item={item}
-                          onCopy={copy}
-                        />
-                      ))}
+                      <LockOutputTable
+                        items={stillLockedLocks}
+                        mode="locked"
+                        showAll={showAllLocked}
+                      />
                       {stillLockedLocks.length > 5 ? (
                         <Button
                           type="button"
@@ -1995,11 +2008,26 @@ export default function Brc100Client() {
                     <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-b from-amber-400/[0.10] to-amber-400/[0.02] p-3.5 space-y-2.5">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                         <div className="space-y-0.5">
-                          <p className="text-xs font-semibold text-foreground">
-                            {changeFundingOutputs.length} leftover change UTXO
-                            {changeFundingOutputs.length === 1 ? '' : 's'} (
-                            {changeFundingSats.toLocaleString()} sats)
-                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setShowChangeUtxos((prev) => !prev)}
+                            aria-expanded={showChangeUtxos}
+                            aria-label={
+                              showChangeUtxos
+                                ? 'Hide leftover change UTXOs'
+                                : 'Show leftover change UTXOs'
+                            }
+                            className="inline-flex items-center gap-1.5 text-left text-xs font-semibold text-foreground hover:text-amber-800 dark:hover:text-amber-200 transition-colors cursor-pointer"
+                          >
+                            <span>
+                              {changeFundingOutputs.length} leftover change UTXO
+                              {changeFundingOutputs.length === 1 ? '' : 's'} (
+                              {changeFundingSats.toLocaleString()} sats)
+                            </span>
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ${showChangeUtxos ? 'rotate-180' : ''}`}
+                            />
+                          </button>
                           <p className="text-[11px] text-muted-foreground">
                             {sweepChangeBusy
                               ? sweepChangeBusy
@@ -2028,36 +2056,21 @@ export default function Brc100Client() {
                         </Button>
                       </div>
 
-                      <details className="group">
-                        <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground/85 hover:text-foreground transition-colors">
-                          <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" />
-                          Show change UTXOs ({changeFundingOutputs.length})
-                        </summary>
-                        <div className="mt-2 space-y-2">
-                          {changeFundingOutputs.map((output) => (
-                            <FundingOutputRow
-                              key={output.outpoint}
-                              output={output}
-                              onCopy={copy}
-                            />
-                          ))}
-                        </div>
-                      </details>
+                      {showChangeUtxos ? (
+                        <FundingOutputTable
+                          outputs={changeFundingOutputs}
+                          variant="change"
+                        />
+                      ) : null}
                     </div>
                   ) : null}
 
                   {mintReadyFundingOutputs.length > 0 ? (
                     <div className="space-y-2.5">
-                      {(showAllFunding
-                        ? mintReadyFundingOutputs
-                        : mintReadyFundingOutputs.slice(0, 5)
-                      ).map((output) => (
-                        <FundingOutputRow
-                          key={output.outpoint}
-                          output={output}
-                          onCopy={copy}
-                        />
-                      ))}
+                      <FundingOutputTable
+                        outputs={mintReadyFundingOutputs}
+                        showAll={showAllFunding}
+                      />
                       {mintReadyFundingOutputs.length > 5 ? (
                         <Button
                           type="button"
@@ -2105,285 +2118,6 @@ export default function Brc100Client() {
 
         {showAdvancedTools ? (
           <div className="space-y-5">
-            {/* Pending & Failed Sweep Actions Card */}
-            <LiquidGlassCard interactive={false} className="w-full rounded-3xl p-5 sm:p-6">
-              {(() => {
-                const allSweeps = sweepActions ?? []
-                const pendingSweeps = allSweeps.filter((a) => a.isPendingOrFailed)
-                const completedSweeps = allSweeps.filter((a) => !a.isPendingOrFailed)
-                const abortablePending = pendingSweeps.filter((a) => Boolean(a.reference))
-
-                return (
-                  <div className="space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-nordwand text-base font-bold tracking-tight">
-                            Pending &amp; failed sweeps
-                          </p>
-                          {pendingSweeps.length > 0 ? (
-                            <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-amber-800 dark:text-amber-300">
-                              {pendingSweeps.length} stuck
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className="text-xs text-muted-foreground leading-relaxed">
-                          Inspect `vzn` sweep actions stuck in broadcasting/failed
-                          state so you can abort them (releasing locked inputs) or push
-                          a valid signed tx straight to ARC.
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {abortablePending.length > 1 ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={Boolean(sweepActionBusyKey) || isLoadingSweeps}
-                            onClick={() => void handleAbortAllPendingSweeps()}
-                            className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active h-9 rounded-full px-3.5 text-xs font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
-                          >
-                            {sweepActionBusyKey === '__abort_all__' ? (
-                              <>
-                                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                                Aborting…
-                              </>
-                            ) : (
-                              <>
-                                <Ban className="mr-1.5 h-3.5 w-3.5" />
-                                Abort all ({abortablePending.length})
-                              </>
-                            )}
-                          </Button>
-                        ) : null}
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={isLoadingSweeps || Boolean(sweepActionBusyKey)}
-                          onClick={() => void loadSweepActions()}
-                          className="vzn-liquid-glass-btn h-9 rounded-full px-3.5 text-xs font-sans font-semibold text-foreground hover:text-foreground"
-                        >
-                          {isLoadingSweeps ? (
-                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-                          )}
-                          {sweepActions === null ? 'Check sweeps' : 'Refresh'}
-                        </Button>
-                      </div>
-                    </div>
-
-                    {isLoadingSweeps && sweepActions === null ? (
-                      <div className="flex items-center justify-center gap-2 py-5 text-xs text-muted-foreground">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        Loading wallet sweep actions…
-                      </div>
-                    ) : pendingSweeps.length > 0 ? (
-                      <div className="space-y-2.5">
-                        {pendingSweeps.map((action) => {
-                          const isFailed = action.status === 'failed'
-                          const isAborting = sweepActionBusyKey === `abort:${action.txid}`
-                          const isPushing = sweepActionBusyKey === `push:${action.txid}`
-                          return (
-                            <div
-                              key={action.txid || `${action.status}-${action.inputCount}`}
-                              className="rounded-2xl border border-amber-400/35 bg-gradient-to-b from-amber-400/[0.10] to-amber-400/[0.02] p-3.5 space-y-2.5"
-                            >
-                              <div className="flex flex-wrap items-start justify-between gap-2.5">
-                                <div className="min-w-0 space-y-1">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <span
-                                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] ${isFailed
-                                        ? 'border-destructive/40 bg-destructive/10 text-destructive'
-                                        : 'border-amber-500/35 bg-amber-400/15 text-amber-800 dark:text-amber-300'
-                                        }`}
-                                    >
-                                      <AlertTriangle className="h-2.5 w-2.5" />
-                                      {action.status}
-                                    </span>
-                                    <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
-                                      {Math.abs(action.satoshis).toLocaleString()} sats
-                                    </span>
-                                    <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
-                                      {action.inputCount} in → {action.outputCount} out
-                                    </span>
-                                  </div>
-
-                                  {action.txid ? (
-                                    <div className="flex items-center gap-1.5">
-                                      <a
-                                        href={wocTxUrl(action.txid)}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="font-mono text-xs text-muted-foreground hover:text-amber-600 dark:hover:text-amber-300 transition-colors"
-                                      >
-                                        {formatShortTxid(action.txid, {
-                                          headChars: 10,
-                                          tailChars: 10,
-                                        })}
-                                      </a>
-                                      <button
-                                        type="button"
-                                        onClick={() => copy(action.txid, 'Sweep txid')}
-                                        className="text-muted-foreground/70 hover:text-foreground transition-colors cursor-pointer"
-                                        title="Copy txid"
-                                      >
-                                        <Copy className="h-3 w-3" />
-                                      </button>
-                                    </div>
-                                  ) : null}
-
-                                  {action.reference ? (
-                                    <p className="font-mono text-[10px] text-muted-foreground/85 break-all">
-                                      ref: {action.reference}
-                                    </p>
-                                  ) : (
-                                    <p className="text-[11px] text-muted-foreground">
-                                      Wallet did not expose an abort reference for this
-                                      action.
-                                    </p>
-                                  )}
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                                  {action.reference ? (
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      disabled={Boolean(sweepActionBusyKey)}
-                                      onClick={() =>
-                                        void handleAbortSweepAction(
-                                          action.reference!,
-                                          `abort:${action.txid}`
-                                        )
-                                      }
-                                      className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active h-8 rounded-full px-3 text-xs font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
-                                    >
-                                      {isAborting ? (
-                                        <>
-                                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                                          Aborting…
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Ban className="mr-1.5 h-3.5 w-3.5" />
-                                          Abort
-                                        </>
-                                      )}
-                                    </Button>
-                                  ) : null}
-
-                                  {action.reconstructedRawTx ? (
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      disabled={Boolean(sweepActionBusyKey)}
-                                      onClick={() => void handlePushSweepToArc(action)}
-                                      className="vzn-liquid-glass-btn h-8 rounded-full px-3 text-xs font-sans font-semibold text-foreground hover:text-foreground"
-                                      title="Broadcast this signed sweep transaction directly via Bitails / WhatsOnChain"
-                                    >
-                                      {isPushing ? (
-                                        <>
-                                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                                          Pushing…
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Send className="mr-1.5 h-3.5 w-3.5" />
-                                          Push to Network
-                                        </>
-                                      )}
-                                    </Button>
-                                  ) : null}
-                                </div>
-                              </div>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    ) : sweepActions !== null ? (
-                      <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.07] px-4 py-3 text-xs text-emerald-800 dark:border-emerald-400/25 dark:bg-emerald-400/[0.06] dark:text-emerald-300">
-                        <CheckCircle2 className="h-4 w-4 shrink-0" />
-                        <span>No pending or failed VZN sweep actions.</span>
-                      </div>
-                    ) : null}
-
-                    {/* Manual abort fallback if wallet didn't emit a BRC-153 reference label */}
-                    <details className="group">
-                      <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground/85 hover:text-foreground transition-colors">
-                        <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" />
-                        Abort by reference manually
-                      </summary>
-                      <div className="mt-2.5 flex flex-col sm:flex-row gap-2">
-                        <Input
-                          value={manualAbortRef}
-                          onChange={(e) => setManualAbortRef(e.target.value)}
-                          placeholder="Paste base64 action reference from BSV Desktop"
-                          spellCheck={false}
-                          autoCapitalize="off"
-                          autoCorrect="off"
-                          disabled={Boolean(sweepActionBusyKey)}
-                          className="vzn-liquid-glass-input h-10 flex-1 rounded-2xl px-3.5 font-mono text-xs text-foreground focus-visible:ring-2 focus-visible:ring-amber-400/30 focus-visible:ring-offset-0"
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={!manualAbortRef.trim() || Boolean(sweepActionBusyKey)}
-                          onClick={() => void handleManualAbortSubmit()}
-                          className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active h-10 rounded-full px-4 text-xs font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 shrink-0"
-                        >
-                          {sweepActionBusyKey === '__manual_abort__' ? (
-                            <>
-                              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                              Aborting…
-                            </>
-                          ) : (
-                            'Abort action'
-                          )}
-                        </Button>
-                      </div>
-                    </details>
-
-                    {completedSweeps.length > 0 ? (
-                      <details className="group">
-                        <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground/85 hover:text-foreground transition-colors">
-                          <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" />
-                          Completed sweeps ({completedSweeps.length})
-                        </summary>
-                        <div className="mt-2 space-y-1.5">
-                          {completedSweeps.slice(0, 10).map((action) => (
-                            <div
-                              key={action.txid}
-                              className="flex items-center justify-between gap-2 rounded-xl border border-foreground/[0.07] bg-white/45 px-3 py-2 text-xs dark:border-white/[0.08] dark:bg-white/[0.04]"
-                            >
-                              <a
-                                href={wocTxUrl(action.txid)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="font-mono text-muted-foreground hover:text-amber-600 dark:hover:text-amber-300 transition-colors"
-                              >
-                                {formatShortTxid(action.txid, {
-                                  headChars: 8,
-                                  tailChars: 8,
-                                })}
-                              </a>
-                              <span className="font-mono text-muted-foreground tabular-nums">
-                                {Math.abs(action.satoshis).toLocaleString()} sats
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </details>
-                    ) : null}
-                  </div>
-                )
-              })()}
-            </LiquidGlassCard>
-
             {/* Reconcile & Clean Up (WhatsOnChain) Card */}
             <LiquidGlassCard interactive={false} className="w-full rounded-3xl p-5 sm:p-6">
               <div className="space-y-4">
@@ -2703,11 +2437,10 @@ export default function Brc100Client() {
                                       <Copy className="h-3 w-3" />
                                     </button>
                                     <span
-                                      className={`rounded-full border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em] ${
-                                        lock.status === 'unlockable'
-                                          ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                          : 'border-amber-400/35 bg-amber-400/10 text-amber-800 dark:text-amber-300'
-                                      }`}
+                                      className={`rounded-full border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em] ${lock.status === 'unlockable'
+                                        ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                        : 'border-amber-400/35 bg-amber-400/10 text-amber-800 dark:text-amber-300'
+                                        }`}
                                     >
                                       {lock.status === 'unlockable'
                                         ? 'Unlockable'
@@ -2769,56 +2502,6 @@ export default function Brc100Client() {
                     )}
                   </div>
                 ) : null}
-              </div>
-            </LiquidGlassCard>
-
-            {/* Import Mint Card */}
-            <LiquidGlassCard interactive={false} className="w-full rounded-3xl p-5 sm:p-6">
-              <div className="space-y-3.5">
-                <div className="space-y-1">
-                  <p className="font-nordwand text-base font-bold tracking-tight">
-                    Import mint by txid
-                  </p>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    Retroactively basket-insert lock (+ change) from a LockLikeMint
-                    you already broadcast.
-                  </p>
-                </div>
-                <div className="space-y-2">
-                  <Label
-                    htmlFor="importMintTxid"
-                    className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground"
-                  >
-                    Transaction id
-                  </Label>
-                  <Input
-                    id="importMintTxid"
-                    value={importTxid}
-                    onChange={(e) => setImportTxid(e.target.value.trim())}
-                    placeholder="64-char mint txid"
-                    spellCheck={false}
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    className="vzn-liquid-glass-input h-11 rounded-2xl px-3.5 font-mono text-xs sm:text-sm text-foreground focus-visible:ring-2 focus-visible:ring-amber-400/30 focus-visible:ring-offset-0"
-                    disabled={isImporting}
-                  />
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void handleImportMint()}
-                  disabled={isImporting || importTxid.length < 64}
-                  className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active w-full rounded-full py-2.5 font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus-visible:ring-2 focus-visible:ring-amber-400/45 focus-visible:ring-offset-0"
-                >
-                  {isImporting ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Importing…
-                    </>
-                  ) : (
-                    'Internalize mint'
-                  )}
-                </Button>
               </div>
             </LiquidGlassCard>
 
@@ -2886,7 +2569,7 @@ export default function Brc100Client() {
                       ) : (
                         <Search className="mr-1.5 h-3.5 w-3.5" />
                       )}
-                      {ghostScanResult === null ? 'Scan 404 outputs' : 'Re-scan'}
+                      {ghostScanResult === null ? 'Scan outputs' : 'Re-scan'}
                     </Button>
                   </div>
                 </div>

@@ -615,20 +615,24 @@ async function unlockCoinsBatchWithSigner(
 }
 
 /**
- * Unlock lockups via BRC-100: receive to the derived mint-funding address and
- * sign each lockup with the wallet-held funding key (same key used at mint time).
+ * Unlock lockups via BRC-100: sign each lockup with the wallet-held funding key
+ * (same key used at mint time) and pay `options.receiveAddress` (defaults to the
+ * derived mint-funding address when omitted).
  */
 export const unlockCoinsBatchBrc100 = async (
     txids: Array<string | BatchUnlockCandidate>,
-    onProgress?: (event: BatchUnlockProgressEvent) => void
+    onProgress?: (event: BatchUnlockProgressEvent) => void,
+    options?: { receiveAddress?: string }
 ): Promise<BatchUnlockBuildResult> => {
     try {
         const { getBrc100FundingIdentity, signBrc100LockUnlockScript } = await import(
             '@/app/lib/brc100/funding'
         );
-        const identity = await getBrc100FundingIdentity();
+        const receiveAddress =
+            options?.receiveAddress?.trim() ||
+            (await getBrc100FundingIdentity()).address;
         return await unlockCoinsBatchWithSigner(
-            identity.address,
+            receiveAddress,
             txids,
             (args) => signBrc100LockUnlockScript(args),
             onProgress

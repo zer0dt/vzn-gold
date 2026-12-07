@@ -696,6 +696,68 @@ function clearPendingDirectSweep(txid: string): void {
   }
 }
 
+export type Brc29MainWalletDestination = {
+  receiveAddress: string
+  derivationPrefix: string
+  derivationSuffix: string
+  senderIdentityKey: string
+}
+
+/**
+ * Derive a fresh BRC-29 self-payment address targeting the main BRC-100 wallet
+ * (`protocol: 'wallet payment'`). Verifies self/counterparty key symmetry
+ * before returning so funds are never sent to an unclaimable address.
+ */
+export async function deriveBrc29MainWalletDestination(): Promise<Brc29MainWalletDestination> {
+  const wallet = getBrc100WalletClient()
+  await wallet.connectToSubstrate()
+  await wallet.waitForAuthentication({})
+
+  const { publicKey: identityKey } = await wallet.getPublicKey({
+    identityKey: true,
+  })
+  if (!identityKey) {
+    throw new Error('Could not read BRC-100 wallet identity public key')
+  }
+
+  const derivationPrefix = randomBase64Nonce(16)
+  const derivationSuffix = randomBase64Nonce(16)
+  const keyID = `${derivationPrefix} ${derivationSuffix}`
+
+  const [{ publicKey: pubForSelf }, { publicKey: pubForCounterparty }] =
+    await Promise.all([
+      wallet.getPublicKey({
+        protocolID: BRC29_PROTOCOL_ID,
+        keyID,
+        counterparty: identityKey,
+        forSelf: true,
+      }),
+      wallet.getPublicKey({
+        protocolID: BRC29_PROTOCOL_ID,
+        keyID,
+        counterparty: identityKey,
+        forSelf: false,
+      }),
+    ])
+
+  if (!pubForSelf || pubForSelf !== pubForCounterparty) {
+    throw new Error(
+      'BRC-29 self-payment key derivation mismatch — aborted before broadcast'
+    )
+  }
+
+  const receiveAddress = bsv.PublicKey.fromString(pubForSelf)
+    .toAddress(bsv.Networks.mainnet)
+    .toString()
+
+  return {
+    receiveAddress,
+    derivationPrefix,
+    derivationSuffix,
+    senderIdentityKey: identityKey,
+  }
+}
+
 /**
  * Re-run `internalizeAction({ protocol: 'wallet payment' })` for a Direct Sweep
  * transaction that was already broadcast on-chain.
@@ -703,7 +765,11 @@ function clearPendingDirectSweep(txid: string): void {
 export async function retryDirectSweepInternalize(
   record: PendingDirectSweepRecord,
   beefHexOverride?: string,
-  description = 'Direct sweep VZN funding to wallet'
+  description = 'Direct sweep VZN funding to wallet',
+  options?: {
+    labels?: string[]
+    outputIndex?: number
+  }
 ): Promise<void> {
   const wallet = getBrc100WalletClient()
   await wallet.connectToSubstrate()
@@ -730,10 +796,10 @@ export async function retryDirectSweepInternalize(
   await wallet.internalizeAction({
     description,
     tx: atomicBeef,
-    labels: ['vzn', 'sweep', 'reconcile'],
+    labels: options?.labels ?? ['vzn', 'sweep', 'reconcile'],
     outputs: [
       {
-        outputIndex: 0,
+        outputIndex: options?.outputIndex ?? 0,
         protocol: 'wallet payment',
         paymentRemittance: {
           derivationPrefix: record.derivationPrefix,
@@ -770,49 +836,21 @@ export async function directSweepWocUtxosToMainWallet(
     throw new Error('No valid unspent on-chain UTXOs to sweep')
   }
 
-  const wallet = getBrc100WalletClient()
-  await wallet.connectToSubstrate()
-  await wallet.waitForAuthentication({})
-
   onStatus?.('Deriving BRC-29 main wallet key…')
-  const [{ publicKey: identityKey }, fundingIdentity] = await Promise.all([
-    wallet.getPublicKey({ identityKey: true }),
+  const [destination, fundingIdentity] = await Promise.all([
+    deriveBrc29MainWalletDestination(),
     getBrc100FundingIdentity(),
   ])
-  if (!identityKey) {
-    throw new Error('Could not read BRC-100 wallet identity public key')
-  }
+  const {
+    receiveAddress,
+    derivationPrefix,
+    derivationSuffix,
+    senderIdentityKey: identityKey,
+  } = destination
 
-  const derivationPrefix = randomBase64Nonce(16)
-  const derivationSuffix = randomBase64Nonce(16)
-  const keyID = `${derivationPrefix} ${derivationSuffix}`
-
-  const [{ publicKey: pubForSelf }, { publicKey: pubForCounterparty }] =
-    await Promise.all([
-      wallet.getPublicKey({
-        protocolID: BRC29_PROTOCOL_ID,
-        keyID,
-        counterparty: identityKey,
-        forSelf: true,
-      }),
-      wallet.getPublicKey({
-        protocolID: BRC29_PROTOCOL_ID,
-        keyID,
-        counterparty: identityKey,
-        forSelf: false,
-      }),
-    ])
-
-  if (!pubForSelf || pubForSelf !== pubForCounterparty) {
-    throw new Error(
-      'BRC-29 self-payment key derivation mismatch — aborted before broadcast'
-    )
-  }
-
-  const receiveAddress = bsv.PublicKey.fromString(pubForSelf).toAddress(
-    bsv.Networks.mainnet
+  const receiveLockingScript = bsv.Script.buildPublicKeyHashOut(
+    bsv.Address.fromString(receiveAddress)
   )
-  const receiveLockingScript = bsv.Script.buildPublicKeyHashOut(receiveAddress)
   const fundingScriptHex = bsv.Script.buildPublicKeyHashOut(
     bsv.Address.fromString(fundingIdentity.address)
   ).toHex()
