@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Loader2, Zap } from "lucide-react";
+import { ArrowRight, Loader2, Zap } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card";
 import { useInstantMint } from "@/app/hooks/use-instant-mint";
 import { useVznContractConfig } from "@/app/hooks/use-vzn-contract-config";
+import { formatBasketUsd } from "../format-fiat";
 
 type UnconfirmedTx = { txid: string; value: number };
 
@@ -42,89 +43,107 @@ export default function BasketDetailsTab(props: BasketDetailsTabProps) {
   const canSweepFunding = walletBalance > 0 && Boolean(setIsSweepDialogOpen);
   const { isInstantMintEnabled, setInstantMint } = useInstantMint();
   const { contractSats } = useVznContractConfig(true);
+  const usd = formatBasketUsd(calculateUSDValue(walletBalance));
+  const utxoStatusLabel =
+    typeof mintReadyUtxoCount === "number"
+      ? `${mintReadyUtxoCount} mint-ready ${mintReadyUtxoCount === 1 ? "UTXO" : "UTXOs"}`
+      : `${fundingUtxoCount} ${fundingUtxoCount === 1 ? "UTXO" : "UTXOs"}`;
 
   return (
-    <LiquidGlassCard className="w-full rounded-3xl p-6">
-      <div className="space-y-4">
-        <div className="text-center">
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-            Basket balance
-          </p>
-          <div className="flex items-center justify-center mt-1">
-            <p className="text-2xl font-bold font-mono tabular-nums text-foreground">
+    <div className="w-full space-y-3">
+      <LiquidGlassCard className="w-full rounded-3xl p-5 sm:p-6">
+        <div className="space-y-4">
+          <div className="text-center">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+              Basket balance
+            </p>
+            <div className="mt-1 flex items-baseline justify-center gap-1.5">
               {isFetchingBalance ? (
-                "..."
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-2xl font-bold tabular-nums text-foreground">
+                    …
+                  </span>
+                  <Loader2 className="h-4 w-4 animate-spin text-amber-500 dark:text-amber-400" />
+                </div>
               ) : (
                 <>
-                  {walletBalance.toLocaleString("en-US")}{" "}
-                  <span className="text-lg font-sans -ml-2">sats</span>
+                  <span className="font-mono text-2xl sm:text-[28px] font-bold leading-none tabular-nums text-foreground">
+                    {walletBalance.toLocaleString("en-US")}
+                  </span>
+                  <span className="font-mono text-xs sm:text-sm font-normal tracking-[0.06em] text-muted-foreground">
+                    sats
+                  </span>
                 </>
               )}
+            </div>
+            <p
+              className="mt-1 font-mono text-xs tabular-nums tracking-[0.06em] text-muted-foreground"
+              title={isFetchingBalance ? undefined : usd.exact}
+            >
+              {isFetchingBalance ? "…" : usd.compact}
             </p>
-            {isFetchingBalance ? (
-              <Loader2 className="h-4 w-4 ml-2 animate-spin text-amber-500 dark:text-amber-400" />
-            ) : null}
-          </div>
-          <p className="text-sm text-muted-foreground font-sans">
-            {isFetchingBalance ? "..." : `$${calculateUSDValue(walletBalance)} USD`}
-          </p>
 
-          <div className="mt-2.5 flex flex-col items-center gap-1">
-            <span className="font-mono text-xs tabular-nums text-foreground/85">
-              {isFetchingBalance
-                ? "..."
-                : typeof mintReadyUtxoCount === "number"
-                  ? `${mintReadyUtxoCount} mint-ready ${mintReadyUtxoCount === 1 ? "UTXO" : "UTXOs"}`
-                  : `${fundingUtxoCount} ${fundingUtxoCount === 1 ? "UTXO" : "UTXOs"}`}
-            </span>
-            <Link
-              href="/basket/details"
-              onClick={(e) => e.stopPropagation()}
-              className="vzn-liquid-glass-btn mt-1 inline-flex items-center rounded-full px-3.5 py-1.5 font-sans text-xs font-medium text-foreground/85 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45"
+            <div className="mt-3 flex justify-center">
+              <Link
+                href="/basket/details"
+                onClick={(e) => e.stopPropagation()}
+                className="vzn-liquid-glass-btn group inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs text-foreground/85 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45"
+              >
+                <span className="font-mono tabular-nums">
+                  {isFetchingBalance ? "…" : utxoStatusLabel}
+                </span>
+                <span aria-hidden="true" className="text-muted-foreground">
+                  ·
+                </span>
+                <span className="font-sans font-medium">Inspect</span>
+                <ArrowRight
+                  className="h-3 w-3 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground"
+                  aria-hidden="true"
+                />
+              </Link>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-0.5">
+            <Button
+              variant="outline"
+              className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active w-full rounded-full font-sans text-xs sm:text-sm font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0"
+              onClick={() => setIsPrepareMintDialogOpen(true)}
+              disabled={isUpdatingProfile || isFetchingBalance || isSending || !canPrepareMintUtxos}
+              title="Prepare mint UTXOs — move BSV from your BRC-100 wallet to this basket for lock-like mints"
             >
-              Inspect basket
-            </Link>
+              Prepare UTXOs
+            </Button>
+            <Button
+              variant="outline"
+              className="vzn-liquid-glass-btn w-full rounded-full font-sans text-xs sm:text-sm font-medium text-foreground/80 hover:text-foreground focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0"
+              onClick={() => setIsSweepDialogOpen?.(true)}
+              disabled={isUpdatingProfile || isFetchingBalance || isSending || !canSweepFunding}
+              title="Return prepared mint funding to your BRC-100 wallet"
+            >
+              Sweep to Wallet
+            </Button>
           </div>
         </div>
+      </LiquidGlassCard>
 
-        <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 pt-1">
-          <Button
-            variant="outline"
-            className="vzn-liquid-glass-btn flex-1 rounded-full font-sans font-semibold focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground hover:text-foreground"
-            onClick={() => setIsPrepareMintDialogOpen(true)}
-            disabled={isUpdatingProfile || isFetchingBalance || isSending || !canPrepareMintUtxos}
-            title="Prepare mint UTXOs — move BSV from your BRC-100 wallet to this basket for lock-like mints"
-          >
-            Prepare UTXOs
-          </Button>
-          <Button
-            variant="outline"
-            className="vzn-liquid-glass-btn flex-1 rounded-full font-sans font-semibold focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground hover:text-foreground"
-            onClick={() => setIsSweepDialogOpen?.(true)}
-            disabled={isUpdatingProfile || isFetchingBalance || isSending || !canSweepFunding}
-            title="Return prepared mint funding to your BRC-100 wallet"
-          >
-            Sweep to Wallet
-          </Button>
-        </div>
-
-        <div className="vzn-liquid-glass-inset flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5">
-          <div className="flex min-w-0 items-center gap-2.5">
+      <LiquidGlassCard className="w-full rounded-3xl px-4 py-3.5 sm:px-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <span
-              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                isInstantMintEnabled
-                  ? "border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300"
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border transition-colors ${isInstantMintEnabled
+                  ? "border-amber-500/35 bg-amber-500/15 text-amber-600 dark:text-amber-300"
                   : "border-foreground/10 bg-foreground/[0.04] text-muted-foreground dark:border-white/10 dark:bg-white/[0.05]"
-              }`}
+                }`}
             >
-              <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+              <Zap className="h-[18px] w-[18px]" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-foreground">
+              <div className="text-sm font-semibold leading-tight text-foreground">
                 1-tap mint
               </div>
-              <p className="text-[11px] text-muted-foreground">
-                Skip the lock-like confirmation modal
+              <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+                Skip lock-like confirmation
               </p>
             </div>
           </div>
@@ -134,21 +153,19 @@ export default function BasketDetailsTab(props: BasketDetailsTabProps) {
             aria-checked={isInstantMintEnabled}
             aria-label="Toggle 1-tap mint"
             onClick={() => setInstantMint(!isInstantMintEnabled, contractSats)}
-            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${
-              isInstantMintEnabled
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${isInstantMintEnabled
                 ? "border-amber-500/60 bg-amber-500/80 dark:border-amber-400/60 dark:bg-amber-400/80"
                 : "border-foreground/15 bg-foreground/10 dark:border-white/15 dark:bg-white/10"
-            }`}
+              }`}
           >
             <span
               aria-hidden="true"
-              className={`pointer-events-none block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                isInstantMintEnabled ? "translate-x-5" : "translate-x-0.5"
-              }`}
+              className={`pointer-events-none block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${isInstantMintEnabled ? "translate-x-5" : "translate-x-0.5"
+                }`}
             />
           </button>
         </div>
-      </div>
-    </LiquidGlassCard>
+      </LiquidGlassCard>
+    </div>
   );
 }

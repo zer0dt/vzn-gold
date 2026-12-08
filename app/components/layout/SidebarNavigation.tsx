@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef } from "react"
-import { Wallet as WalletIcon, Loader2, Trophy } from "lucide-react"
+import { Activity, Wallet as WalletIcon, Loader2, Trophy } from "lucide-react"
 import { Button } from "@/app/components/ui/button"
 import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card"
 import { usePathname, useRouter } from 'next/navigation'
@@ -63,6 +63,7 @@ export default function SidebarNavigation() {
   const pathname = usePathname()
   const isBasketActive = pathname?.startsWith('/basket')
   const isLeaderboardActive = pathname === '/leaderboard'
+  const isPulseActive = pathname === '/pulse'
   const ownProfileHref = user ? (profilePath({ bap_id: user.bapId }) ?? '/profile') : null
   const isProfileActive = Boolean(
     ownProfileHref && (pathname === ownProfileHref || pathname === '/profile')
@@ -149,6 +150,20 @@ export default function SidebarNavigation() {
             >
               <Trophy className={`mr-3 h-5 w-5 ${isLeaderboardActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
               <span className="text-base font-sans">Leaderboard</span>
+            </Button>
+
+            {/* VZN Pulse Button - Always visible */}
+            <Button
+              variant="ghost"
+              className={`w-full justify-start group rounded-full transition-all duration-200 ${
+                isPulseActive
+                  ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active text-foreground hover:text-foreground font-semibold'
+                  : 'border border-transparent hover:bg-white/35 dark:hover:bg-white/[0.06] hover:text-foreground'
+              }`}
+              onClick={() => router.push('/pulse')}
+            >
+              <Activity className={`mr-3 h-5 w-5 ${isPulseActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
+              <span className="text-base font-sans">Pulse</span>
             </Button>
 
             {/* Post Button - Always visible */}

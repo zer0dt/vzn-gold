@@ -7,6 +7,11 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
 import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card"
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
+import {
+  clearFeedRestorePending,
+  peekPendingFeedScrollState,
+  saveFeedScrollState,
+} from '@/app/lib/feed-scroll'
 import { useBlockHeightContext } from '@/app/contexts/BlockHeightContext'
 
 import { cn } from '@/app/lib/utils'
@@ -79,6 +84,59 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
 
   const previousActiveTabRef = useRef<FeedType | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
+  const pendingRestoreRef = useRef<{ windowY: number; containerY: number } | null>(null)
+  const latestScrollRef = useRef({ windowY: 0, containerY: 0 })
+
+  // Track both mobile inner container scrollTop and desktop window.scrollY; persist on scroll & unmount
+  useEffect(() => {
+    const container = scrollContainerRef.current
+
+    const syncScroll = () => {
+      const windowY = window.scrollY
+      const containerY = container?.scrollTop ?? 0
+      latestScrollRef.current = { windowY, containerY }
+      if (windowY > 0 || containerY > 0) {
+        saveFeedScrollState({
+          windowY,
+          containerY,
+          tab: activeTab,
+          timePeriod,
+        })
+      }
+    }
+
+    window.addEventListener('scroll', syncScroll, { passive: true })
+    container?.addEventListener('scroll', syncScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', syncScroll)
+      container?.removeEventListener('scroll', syncScroll)
+      const { windowY, containerY } = latestScrollRef.current
+      if (windowY > 0 || containerY > 0) {
+        saveFeedScrollState({
+          windowY,
+          containerY,
+          tab: activeTab,
+          timePeriod,
+        })
+      }
+    }
+  }, [activeTab, timePeriod])
+
+  // If returning to the feed via Back button / browser popstate, restore tab + queue scroll position
+  useEffect(() => {
+    const pending = peekPendingFeedScrollState()
+    if (!pending) return
+    pendingRestoreRef.current = {
+      windowY: pending.windowY,
+      containerY: pending.containerY,
+    }
+    if (pending.tab !== activeTab) {
+      setActiveTab(pending.tab)
+    }
+    if (pending.timePeriod !== timePeriod) {
+      setTimePeriod(pending.timePeriod)
+    }
+  }, [])
 
   const scrollFeedToTop = useCallback(() => {
     const container = scrollContainerRef.current
@@ -123,8 +181,59 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
     enabled: !!currentBlockHeight || activeTab === 'new',
   })
 
+  // Apply queued scroll restoration once cached feed pages are rendered
   useEffect(() => {
-    if (activeTab === 'new' && previousActiveTabRef.current !== 'new' && previousActiveTabRef.current !== null) {
+    const target = pendingRestoreRef.current
+    if (!target || !data?.pages?.length) return
+
+    let cancelled = false
+    let raf2 = 0
+    let settleTimer: ReturnType<typeof setTimeout> | null = null
+
+    const applyScroll = () => {
+      const container = scrollContainerRef.current
+      if (container && target.containerY > 0) {
+        container.scrollTop = target.containerY
+      }
+      if (target.windowY > 0) {
+        window.scrollTo({ top: target.windowY, left: 0, behavior: 'auto' })
+      }
+      latestScrollRef.current = {
+        windowY: window.scrollY,
+        containerY: container?.scrollTop ?? 0,
+      }
+    }
+
+    const raf1 = requestAnimationFrame(() => {
+      if (cancelled) return
+      applyScroll()
+      raf2 = requestAnimationFrame(() => {
+        if (cancelled) return
+        applyScroll()
+        settleTimer = setTimeout(() => {
+          if (cancelled) return
+          applyScroll()
+          pendingRestoreRef.current = null
+          clearFeedRestorePending()
+        }, 80)
+      })
+    })
+
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(raf1)
+      if (raf2) cancelAnimationFrame(raf2)
+      if (settleTimer) clearTimeout(settleTimer)
+    }
+  }, [data?.pages?.length, activeTab, timePeriod])
+
+  useEffect(() => {
+    if (
+      activeTab === 'new' &&
+      previousActiveTabRef.current !== 'new' &&
+      previousActiveTabRef.current !== null &&
+      pendingRestoreRef.current === null
+    ) {
       setNewPostsCount(0)
       scrollFeedToTop()
       if (pendingNewTabRefreshRef.current) {

@@ -17,36 +17,16 @@ import { ModeToggle } from '@/app/components/ui/mode-toggle'
 import PostSheet from "@/app/components/PostSheet"
 import AuthModal from './AuthModal'
 import { useAuth } from '@/app/contexts/AuthContext'
-import { useBlockHeightContext } from "@/app/contexts/BlockHeightContext"
 import { useWallet } from '@/app/hooks/use-wallet'
-import { useBSVPrice } from "@/app/hooks/use-bsv-price"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/app/components/ui/dropdown-menu"
-import { formatCompactSupply } from "@/app/lib/formatCompactSupply"
 import { profilePath } from "@/app/lib/profile-path"
-import { formatTokenTicker } from "@/app/lib/formatTokenTicker"
-import { VznGoldBarLogo } from "@/app/components/layout/VznGoldBarLogo"
-import { useNetworkStats } from "@/app/hooks/use-network-stats"
 
 export default function MobileAppBar() {
   const { user, isLoading: isAuthLoading } = useAuth();
-  const { blockHeight } = useBlockHeightContext();
-  const { bsvPrice, isLoading: isPriceLoading } = useBSVPrice();
   const pathname = usePathname();
   const postButtonRef = useRef<HTMLButtonElement>(null);
   const [showPostSheet, setShowPostSheet] = useState(false);
-  const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [isAnyAuthModalOpen, setIsAnyAuthModalOpen] = useState(false);
-
-  const { data: networkStats, isLoading: isNetworkStatsLoading } = useNetworkStats({
-    enabled: isStatsOpen,
-  });
-  const tokenTicker =
-    networkStats && !isNetworkStatsLoading ? formatTokenTicker(networkStats.symbol) : '';
 
   const {
     profileAvatarUrl,
@@ -73,12 +53,6 @@ export default function MobileAppBar() {
     };
   }, []);
 
-  useEffect(() => {
-    if (isAnyAuthModalOpen) {
-      setIsStatsOpen(false);
-    }
-  }, [isAnyAuthModalOpen]);
-
   const ownProfileHref = user ? (profilePath({ bap_id: user.bapId }) ?? '/profile') : null;
   const isFeedActive = pathname === '/';
   const isProfileActive =
@@ -86,11 +60,13 @@ export default function MobileAppBar() {
     Boolean(ownProfileHref && pathname === ownProfileHref);
   const isBasketActive = Boolean(pathname?.startsWith('/basket'));
   const isLeaderboardActive = pathname === '/leaderboard';
+  const isPulseActive = pathname === '/pulse';
 
   const iconBtnClass = (active: boolean) =>
-    `relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 active:scale-95 ${active
-      ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active text-amber-600 dark:text-amber-400'
-      : 'text-foreground/80 hover:text-foreground hover:bg-foreground/[0.06] dark:text-foreground/75 dark:hover:text-foreground dark:hover:bg-white/[0.08]'
+    `relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 active:scale-95 ${
+      active
+        ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active text-amber-600 dark:text-amber-400'
+        : 'text-foreground/80 hover:text-foreground hover:bg-foreground/[0.06] dark:text-foreground/75 dark:hover:text-foreground dark:hover:bg-white/[0.08]'
     }`;
 
   return (
@@ -170,114 +146,16 @@ export default function MobileAppBar() {
                 </button>
               )}
 
-              {/* VZN & Network Stats popover trigger */}
-              <DropdownMenu open={isStatsOpen} onOpenChange={setIsStatsOpen}>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label="VZN network stats"
-                    title="VZN network stats"
-                    className={iconBtnClass(isStatsOpen)}
-                  >
-                    <Activity className="h-[22px] w-[22px]" aria-hidden="true" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  liquidGlass
-                  align="center"
-                  side="top"
-                  className="vzn-liquid-glass-menu w-72 max-w-[calc(100vw-2rem)] mb-2 p-2.5 max-h-[calc(var(--radix-dropdown-menu-content-available-height)-8px)] overflow-y-auto"
-                  collisionPadding={16}
-                  style={{ zIndex: 105 }}
-                  sideOffset={14}
-                  onCloseAutoFocus={(e) => e.preventDefault()}
-                >
-                  <div className="flex justify-center items-center py-2">
-                    <VznGoldBarLogo className="h-11 w-auto" />
-                  </div>
-
-                  <div className="my-1.5 grid grid-cols-2 gap-2">
-                    {/* Supply */}
-                    <div className="vzn-liquid-glass-inset col-span-2 flex flex-col rounded-2xl px-3.5 py-2.5">
-                      <div className="flex items-center justify-center mb-1">
-                        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Supply</span>
-                      </div>
-                      {isNetworkStatsLoading || networkStats === null ? (
-                        <div className="flex h-10 items-center justify-center">
-                          <Loader2 className="h-4 w-4 animate-spin text-amber-500/80" />
-                        </div>
-                      ) : (
-                        <>
-                          <span className="text-sm font-mono tabular-nums text-center text-foreground whitespace-nowrap">
-                            {formatCompactSupply(networkStats.mintedTokens)} /{' '}
-                            {formatCompactSupply(networkStats.totalTokens)}
-                            {tokenTicker ? ` ${tokenTicker}` : ''}
-                          </span>
-                          <span className="mt-0.5 text-center font-mono tabular-nums text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                            {networkStats.mintedPercentage.toFixed(2)}% minted
-                          </span>
-                          <div className="mt-2 h-1.5 overflow-hidden rounded-full border border-white/50 dark:border-white/10 bg-foreground/[0.08] dark:bg-black/35 backdrop-blur-sm">
-                            <div
-                              className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_12px_-2px_rgba(245,158,11,0.7)] transition-[width] duration-500"
-                              style={{ width: `${Math.min(networkStats.mintedPercentage, 100)}%` }}
-                            />
-                          </div>
-                        </>
-                      )}
-                    </div>
-
-                    {/* Block Height */}
-                    <div className="vzn-liquid-glass-inset flex flex-col justify-center rounded-2xl px-2.5 py-2.5">
-                      <div className="flex items-center justify-center mb-1">
-                        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground whitespace-nowrap">Block Height</span>
-                      </div>
-                      {blockHeight ? (
-                        <span className="text-xs font-mono tabular-nums text-center text-foreground whitespace-nowrap">
-                          {blockHeight.toLocaleString()}
-                        </span>
-                      ) : (
-                        <div className="flex items-center justify-center h-5">
-                          <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-500/80" />
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Satoshi Price */}
-                    <div className="vzn-liquid-glass-inset flex flex-col justify-center rounded-2xl px-2.5 py-2.5">
-                      <div className="flex items-center justify-center mb-1">
-                        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground whitespace-nowrap">sat price</span>
-                      </div>
-                      {!isPriceLoading && bsvPrice ? (
-                        <span className="text-xs font-mono tabular-nums text-center text-foreground whitespace-nowrap">
-                          ${(bsvPrice / 100000000).toFixed(8)}
-                        </span>
-                      ) : (
-                        <div className="flex items-center justify-center h-5">
-                          <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-500/80" />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="mt-2 border-t border-foreground/10 dark:border-white/10 pt-2 text-center text-[11px] text-muted-foreground/80">
-                    <Link
-                      href="/terms"
-                      className="hover:text-foreground transition-colors"
-                      onClick={() => setIsStatsOpen(false)}
-                    >
-                      Terms
-                    </Link>
-                    <span className="px-1.5">·</span>
-                    <Link
-                      href="/privacy"
-                      className="hover:text-foreground transition-colors"
-                      onClick={() => setIsStatsOpen(false)}
-                    >
-                      Privacy
-                    </Link>
-                  </div>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {/* VZN Pulse live activity & stats */}
+              <Link
+                href="/pulse"
+                aria-label="VZN Pulse"
+                title="VZN Pulse"
+                aria-current={isPulseActive ? 'page' : undefined}
+                className={iconBtnClass(isPulseActive)}
+              >
+                <Activity className="h-[22px] w-[22px]" aria-hidden="true" />
+              </Link>
 
               {/* Theme toggle */}
               <ModeToggle
@@ -325,7 +203,7 @@ export default function MobileAppBar() {
         onClose={handlePostSheetClose}
       />
 
-      {/* Auth modal rendered OUTSIDE dropdown to prevent conflicts */}
+      {/* Auth modal rendered OUTSIDE nav to prevent focus conflicts */}
       <AuthModal open={showAuthModal} onOpenChange={setShowAuthModal} />
     </>
   );

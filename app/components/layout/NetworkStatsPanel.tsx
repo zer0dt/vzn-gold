@@ -1,6 +1,7 @@
 'use client'
 
 import React from "react"
+import Link from "next/link"
 import { Loader2 } from "lucide-react"
 import { useBlockHeightContext } from "@/app/contexts/BlockHeightContext"
 import { useBSVPrice } from "@/app/hooks/use-bsv-price"
@@ -38,8 +39,13 @@ function NetworkStatsPanelContent() {
   
   return (
     <div className="sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto pb-12">
-      {/* Network info section - Liquid Glass card */}
-      <LiquidGlassCard className="rounded-3xl p-2.5">
+      {/* Network info section - Liquid Glass card (links to /pulse) */}
+      <Link
+        href="/pulse"
+        aria-label="View VZN Pulse"
+        className="block rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
+      >
+        <LiquidGlassCard className="cursor-pointer rounded-3xl p-2.5">
 
         <div className="grid grid-cols-2 gap-2.5">
           {/* Supply */}
@@ -137,7 +143,8 @@ function NetworkStatsPanelContent() {
             )}
           </div> */}
         </div>
-      </LiquidGlassCard>
+        </LiquidGlassCard>
+      </Link>
     </div>
   )
 }

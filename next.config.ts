@@ -15,6 +15,9 @@ const nextConfig = async (phase: string, defaultConfig: NextConfig = {}): Promis
     typescript: {
       ignoreBuildErrors: true,
     },
+    experimental: {
+      scrollRestoration: true,
+    },
     // Silence workspace-root inference warning by explicitly setting the tracing root
     outputFileTracingRoot: path.resolve(__dirname),
     serverExternalPackages: ['@bsv/wallet-toolbox', 'better-sqlite3', 'knex'],

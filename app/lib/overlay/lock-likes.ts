@@ -32,6 +32,8 @@ export type OverlayLockLike = {
   locker_address: string
   /** Address that can unlock the sats (wallet payment key). */
   lock_address: string | null
+  /** Overlay ingest timestamp in Unix ms (present once 1sat-stack records lock_likes.timestamp). */
+  timestamp?: number | null
 }
 
 export type OverlayLockLikeWithLocker = OverlayLockLike & {

@@ -1050,25 +1050,32 @@ export async function handleConfirmLockAction(params: {
                     : undefined;
           const errorText =
             broadcastError ?? `Overlay submit failed: ${res.status} ${res.statusText}`;
-          const isRetryableConflict =
+          const isFundingConflict =
             res.status === 409 ||
             /UTXO_SPENT|DOUBLE_SPEND|already spent|Duplicate transaction/i.test(errorText);
+          const isTransientOverlayError =
+            res.status >= 500 ||
+            /Unable to process submitted transaction octet-stream|internal error/i.test(errorText);
+          const isRetryableConflict = isFundingConflict || isTransientOverlayError;
           const MAX_CONFLICT_RETRIES = 3;
           if (isRetryableConflict && _retryAttempt < MAX_CONFLICT_RETRIES) {
             const nextAttempt = _retryAttempt + 1;
             const jitterMs = Math.round(150 + Math.random() * 300);
-            console.warn('[mint-beef] conflict/duplicate detected, retrying with fresh UTXOs', {
+            console.warn('[mint-beef] retryable overlay error detected, retrying with fresh minter', {
               mintId,
               attempt: nextAttempt,
               maxRetries: MAX_CONFLICT_RETRIES,
               jitterMs,
               status: res.status,
               errorText,
-              excludedFunding: reservedFundingOutpointKeys,
+              isFundingConflict,
+              isTransientOverlayError,
+              excludedFunding: isFundingConflict ? reservedFundingOutpointKeys : [],
               excludedContract: reservedContractOutpointKey,
             });
-            // Keep both reservations so the retry excludes the conflicting funding & minter UTXOs.
-            keepFundingReservations = true;
+            // On explicit UTXO conflict, exclude both funding and minter UTXOs.
+            // On transient 500/octet-stream errors, rotate to a fresh minter branch without starving funding.
+            keepFundingReservations = isFundingConflict;
             keepContractReservation = true;
             clearLockMintPrefetch();
             await new Promise((resolve) => setTimeout(resolve, jitterMs));
@@ -1200,12 +1207,6 @@ export async function handleConfirmLockAction(params: {
 
     } catch (e: any) {
       console.warn('mint - broadcast failed:', e);
-      toast({
-        variant: 'destructive',
-        title: 'Overlay Submit Failed',
-        description: e instanceof Error ? e.message : 'Could not submit transaction to the overlay.',
-        duration: 4000,
-      });
       throw e;
     }
 

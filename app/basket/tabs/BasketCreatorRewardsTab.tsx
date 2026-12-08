@@ -13,6 +13,7 @@ import {
   sweepCreatorRewardsToMainWallet,
   type CreatorRewardsSummary,
 } from '@/app/lib/brc100/creator-rewards'
+import { formatBasketUsd } from '../format-fiat'
 
 export default function BasketCreatorRewardsTab({
   calculateUSDValue,
@@ -126,108 +127,122 @@ export default function BasketCreatorRewardsTab({
     })
   }, [summary?.utxos])
 
-  const headerContent = (
-    <>
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-300">
-        <Sparkles className="h-5 w-5" />
-      </div>
-      <div className="min-w-0">
-        <div className="flex items-center gap-1.5">
-          <h3 className="font-nordwand text-base sm:text-lg font-bold tracking-tight text-foreground whitespace-nowrap">
-            Creator Rewards
-          </h3>
-          {canExpand && (
-            <ChevronDown
-              className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out motion-reduce:transition-none ${effectiveExpanded ? 'rotate-180' : ''
-                }`}
-            />
-          )}
+  const usd = formatBasketUsd(calculateUSDValue(totalSatoshis))
+
+  const balanceContent = (
+    <div className="flex min-h-7 sm:min-h-8 flex-col items-end justify-center">
+      {isLoading && !summary ? (
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading creator rewards"
+          className="flex flex-col items-end"
+        >
+          <span className="sr-only">Loading creator rewards…</span>
+          <div className="flex items-center gap-1.5">
+            <Skeleton className="h-5 sm:h-6 w-20 rounded-full" />
+            <Skeleton className="h-3 w-8 rounded-full" />
+          </div>
+          <Skeleton className="mt-1.5 h-3 w-12 rounded-full" />
         </div>
-        <div className="mt-1 flex min-h-7 sm:min-h-8 items-center">
-          {isLoading && !summary ? (
-            <div
-              role="status"
-              aria-busy="true"
-              aria-label="Loading creator rewards"
-              className="flex flex-col sm:flex-row sm:items-center sm:gap-2"
-            >
-              <span className="sr-only">Loading creator rewards…</span>
-              <div className="flex items-center gap-1.5">
-                <Skeleton className="h-5 sm:h-6 w-20 rounded-full" />
-                <Skeleton className="h-3 w-8 rounded-full" />
-              </div>
-              <Skeleton className="mt-1.5 h-3 w-12 rounded-full sm:mt-0" />
-            </div>
-          ) : (
-            <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-1.5">
-              <div className="flex items-baseline gap-1.5">
-                <span className="font-bitcount text-xl sm:text-2xl leading-none font-normal tabular-nums text-foreground">
-                  {totalSatoshis.toLocaleString()}
-                </span>
-                <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
-                  sats
-                </span>
-              </div>
-              <div className="mt-0.5 flex items-baseline gap-1.5 font-mono text-[11px] tabular-nums tracking-[0.08em] text-muted-foreground sm:mt-0">
-                <span aria-hidden="true" className="hidden sm:inline">
-                  ·
-                </span>
-                <span>${calculateUSDValue(totalSatoshis)}</span>
-              </div>
-            </div>
-          )}
+      ) : (
+        <div className="flex flex-col items-end">
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-bitcount text-xl sm:text-2xl leading-none font-normal tabular-nums text-foreground">
+              {totalSatoshis.toLocaleString()}
+            </span>
+            <span className="font-mono text-[11px] tracking-[0.06em] text-muted-foreground">
+              sats
+            </span>
+          </div>
+          <div
+            className="mt-1 font-mono text-[11px] tabular-nums tracking-[0.06em] text-muted-foreground"
+            title={usd.exact}
+          >
+            {effectiveExpanded ? usd.exact : usd.compact}
+          </div>
         </div>
-      </div>
-    </>
+      )}
+    </div>
   )
 
   return (
     <LiquidGlassCard className="rounded-3xl p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3 sm:gap-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-300">
+            <Sparkles className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
             {canExpand ? (
               <button
                 type="button"
                 onClick={() => setIsExpanded((prev) => !prev)}
                 aria-expanded={effectiveExpanded}
-                className="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none"
+                className="flex items-center gap-1.5 text-left focus-visible:outline-none"
               >
-                {headerContent}
+                <h3 className="font-nordwand text-base sm:text-lg font-bold tracking-tight text-foreground whitespace-nowrap">
+                  Creator Rewards
+                </h3>
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out motion-reduce:transition-none ${
+                    effectiveExpanded ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
             ) : (
-          <div className="flex min-w-0 flex-1 items-center gap-3 text-left">
-            {headerContent}
-          </div>
-        )}
+              <h3 className="font-nordwand text-base sm:text-lg font-bold tracking-tight text-foreground whitespace-nowrap">
+                Creator Rewards
+              </h3>
+            )}
 
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            if (isConfirmingWithdraw) {
-              void handleSweep()
-            } else {
-              setIsConfirmingWithdraw(true)
-            }
-          }}
-          onBlur={() => setIsConfirmingWithdraw(false)}
-          disabled={isLoading || isSweeping || utxoCount === 0}
-          className={`vzn-liquid-glass-btn shrink-0 rounded-full px-4 sm:px-5 font-sans font-semibold focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 ${
-            isConfirmingWithdraw && !isSweeping
-              ? 'vzn-liquid-glass-btn-active text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200'
-              : 'text-foreground hover:text-foreground'
-          }`}
-        >
-          {isSweeping ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Withdrawing…</span>
-            </>
-          ) : isConfirmingWithdraw ? (
-            'Confirm'
-          ) : (
-            'Withdraw'
-          )}
-        </Button>
+            <div className="mt-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (isConfirmingWithdraw) {
+                    void handleSweep()
+                  } else {
+                    setIsConfirmingWithdraw(true)
+                  }
+                }}
+                onBlur={() => setIsConfirmingWithdraw(false)}
+                disabled={isLoading || isSweeping || utxoCount === 0}
+                className={`vzn-liquid-glass-btn h-8 shrink-0 rounded-full px-3.5 sm:px-4 font-sans text-xs font-semibold focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 ${
+                  isConfirmingWithdraw && !isSweeping
+                    ? 'vzn-liquid-glass-btn-active text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200'
+                    : 'text-foreground hover:text-foreground'
+                }`}
+              >
+                {isSweeping ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Withdrawing…</span>
+                  </>
+                ) : isConfirmingWithdraw ? (
+                  'Confirm'
+                ) : (
+                  'Withdraw'
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        {canExpand ? (
+          <button
+            type="button"
+            onClick={() => setIsExpanded((prev) => !prev)}
+            aria-expanded={effectiveExpanded}
+            className="shrink-0 text-right focus-visible:outline-none"
+          >
+            {balanceContent}
+          </button>
+        ) : (
+          <div className="shrink-0 text-right">{balanceContent}</div>
+        )}
       </div>
 
         {canExpand && (

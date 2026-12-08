@@ -456,6 +456,7 @@ export default function PostSheet({
           content: finalContent,
           userId: user.id,
           profile: profileData,
+          authorAddress: signerAddress || ownerAddress || null,
           hasImage: Boolean(imagePayload),
           app: process.env.NEXT_PUBLIC_APP_NAME || 'VZN.gold',
         });

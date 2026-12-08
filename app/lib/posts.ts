@@ -82,15 +82,19 @@ export function createOptimisticPost(params: {
   content: string
   userId: string
   profile: Profile
+  authorAddress?: string | null
   createdAt?: string
   hasImage?: boolean
   app?: string | null
 }): HydratedPost {
+  const address = params.authorAddress?.trim() || null
   return normalizePostRow({
     txid: params.txid,
     content: params.content,
     user_id: params.userId,
-    wallet_address: null,
+    author_address: address,
+    wallet_address: address,
+    block_height: 0,
     has_image: params.hasImage ?? false,
     created_at: params.createdAt ?? new Date().toISOString(),
     likes: [],

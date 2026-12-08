@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import type { ReactNode } from 'react'
+import { markFeedRestorePending } from '@/app/lib/feed-scroll'
 
 interface BackButtonProps {
   children?: ReactNode
@@ -11,6 +12,7 @@ export default function BackButton({ children }: BackButtonProps) {
   const router = useRouter()
   
   const handleBack = () => {
+    markFeedRestorePending()
     router.back()
   }
   

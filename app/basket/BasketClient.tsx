@@ -531,8 +531,8 @@ export default function BasketClient() {
         {/* Only show tabs when there's a local wallet initialized AND no wallet mismatch */}
         {isWalletInitialized && !localWalletActiveButMismatched && (
           <div className="w-full max-w-2xl lg:mt-8 mt-8 mx-auto px-4 pb-24 lg:pb-8">
-            {/* Header with Back Button */}
-            <div className="flex items-center justify-between gap-3 mb-6">
+            {/* Header with Back Button (desktop only; mobile uses app bar) */}
+            <div className="hidden lg:flex items-center justify-between gap-3 mb-6">
               <BackButton>
                 <ArrowLeft className="h-5 w-5" />
               </BackButton>
@@ -557,18 +557,24 @@ export default function BasketClient() {
                 setIsSweepDialogOpen={setIsSweepDialogOpen}
               />
 
-              <BasketTokensTab
-                isFetchingVznBalance={isFetchingVznBalance}
-                vznBalance={vznBalance}
-                ownerAddress={ownerAddress}
-              />
+              <div className="space-y-3 pt-1">
+                <p className="px-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                  Earnings &amp; Tokens
+                </p>
 
-              <BasketCreatorRewardsTab
-                calculateUSDValue={calculateUSDValue}
-                onSwept={() => {
-                  void fetchDetailedBalance();
-                }}
-              />
+                <BasketCreatorRewardsTab
+                  calculateUSDValue={calculateUSDValue}
+                  onSwept={() => {
+                    void fetchDetailedBalance();
+                  }}
+                />
+
+                <BasketTokensTab
+                  isFetchingVznBalance={isFetchingVznBalance}
+                  vznBalance={vznBalance}
+                  ownerAddress={ownerAddress}
+                />
+              </div>
             </div>
           </div>
         )}

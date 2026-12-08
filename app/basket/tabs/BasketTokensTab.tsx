@@ -89,28 +89,31 @@ export default function BasketTokensTab({
 
   const headerContent = (
     <>
-      <div className="flex min-w-0 items-center space-x-3">
-        <div className="flex h-16 w-16 shrink-0 items-center justify-center">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-amber-500/25 bg-amber-500/10">
           <ThinkingOrb
             state="searching"
             size={64}
             speed={0.7}
+            style={{ width: 32, height: 32 }}
             aria-label="Vision"
           />
         </div>
-        <div className="flex items-center gap-1.5">
-          <h3 className="font-nordwand text-base sm:text-lg font-bold tracking-tight text-foreground whitespace-nowrap">
-            Vision
-          </h3>
-          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
-            ({ticker})
-          </span>
-          {canExpand && (
-            <ChevronDown
-              className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out motion-reduce:transition-none ${effectiveExpanded ? 'rotate-180' : ''
-                }`}
-            />
-          )}
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <h3 className="font-nordwand text-lg sm:text-xl font-bold tracking-tight text-foreground whitespace-nowrap">
+              Vision
+            </h3>
+            {canExpand && (
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out motion-reduce:transition-none ${effectiveExpanded ? 'rotate-180' : ''
+                  }`}
+              />
+            )}
+          </div>
+          <p className="text-[11px] leading-snug text-muted-foreground">
+            Token balance
+          </p>
         </div>
       </div>
 
@@ -118,9 +121,14 @@ export default function BasketTokensTab({
         {isFetchingVznBalance ? (
           <Loader2 className="h-4 w-4 animate-spin text-amber-500 dark:text-amber-400" />
         ) : (
-          <p className="font-bitcount text-xl sm:text-2xl font-normal tabular-nums text-foreground">
-            {vznBalance.toLocaleString()}
-          </p>
+          <div className="flex items-baseline justify-end gap-1.5">
+            <span className="font-bitcount text-xl sm:text-2xl leading-none font-normal tabular-nums text-foreground">
+              {vznBalance.toLocaleString()}
+            </span>
+            <span className="font-mono text-[11px] tracking-[0.06em] text-muted-foreground">
+              {ticker}
+            </span>
+          </div>
         )}
       </div>
     </>

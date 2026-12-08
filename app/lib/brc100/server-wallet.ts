@@ -196,18 +196,41 @@ export async function createServerWalletInstance(
 }
 
 /**
+ * Start the wallet-toolbox Monitor so mined change UTXOs receive Merkle proofs in SQLite
+ * (`proven_txs`) and BEEF ancestor chains reset to depth 0 instead of hitting the 12-deep limit.
+ */
+function ensureServerWalletMonitorStarted(instance: ServerWalletInstance): void {
+  const monitor = instance.monitor
+  if (!monitor || monitor._tasksRunning) return
+
+  if (monitor._tasks.length === 0) {
+    monitor.addDefaultTasks()
+  }
+
+  // `startTasks()` resolves only after `stopTasks()` is called, so run detached.
+  void monitor.startTasks().catch((error) => {
+    console.warn('[server-wallet] Monitor loop exited with error:', error)
+  })
+}
+
+/**
  * Process-wide BRC-100 server wallet singleton (survives Next.js dev HMR).
  */
 export function getServerWallet(): Promise<ServerWalletInstance> {
   assertServerRuntime()
 
   if (!globalServerWallet.__vznServerWalletPromise) {
-    const promise = createServerWalletInstance().catch((error) => {
-      if (globalServerWallet.__vznServerWalletPromise === promise) {
-        delete globalServerWallet.__vznServerWalletPromise
-      }
-      throw error
-    })
+    const promise = createServerWalletInstance()
+      .then((instance) => {
+        ensureServerWalletMonitorStarted(instance)
+        return instance
+      })
+      .catch((error) => {
+        if (globalServerWallet.__vznServerWalletPromise === promise) {
+          delete globalServerWallet.__vznServerWalletPromise
+        }
+        throw error
+      })
     globalServerWallet.__vznServerWalletPromise = promise
   }
 
@@ -223,6 +246,8 @@ export async function resetServerWalletForTests(): Promise<void> {
   if (existing) {
     try {
       const instance = await existing
+      instance.monitor?.stopTasks()
+      await instance.monitor?.destroy().catch(() => {})
       await instance.wallet.destroy()
     } catch {
       // ignore teardown errors
