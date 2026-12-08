@@ -1385,3 +1385,16 @@ progress.vzn-loading-spinner-sm:indeterminate {
     animation-timing-function: ease-out;
   }
 }
+
+/* ============================================================================
+   Mobile App Bar Bottom Clearance (Normal Browsers vs BSV Browser WebView)
+   ============================================================================ */
+:root {
+  --vzn-mobile-bar-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  --vzn-mobile-main-pb: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+:root[data-bsv-browser="true"] {
+  --vzn-mobile-bar-bottom: calc(3.75rem + env(safe-area-inset-bottom, 0px));
+  --vzn-mobile-main-pb: calc(8.5rem + env(safe-area-inset-bottom, 0px));
+}

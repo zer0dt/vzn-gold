@@ -123,6 +123,13 @@ export default async function RootLayout({
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${spaceGrotesk.variable} ${ibmPlexMono.variable} ${bitcountPropSingle.variable} ${vznHeadingsFont.variable}`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var w=window,ua=navigator.userAgent||"";var isBsv=(typeof w.ReactNativeWebView==="object"&&w.ReactNativeWebView!==null&&typeof w.ReactNativeWebView.postMessage==="function")||(typeof w.CWI==="object"&&w.CWI!==null)||/bsv\\s*browser|metanet/i.test(ua);if(isBsv)document.documentElement.dataset.bsvBrowser="true";}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="dark:antialiased bg-background">
         <Providers>
           <ThemeProvider

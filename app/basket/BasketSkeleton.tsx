@@ -16,9 +16,6 @@ export function BasketDetailsCardSkeleton() {
               <Skeleton className="h-3.5 w-8 rounded-full" />
             </div>
 
-            <div className="mt-1 flex h-4 items-center justify-center">
-              <Skeleton className="h-3 w-14 rounded-full" />
-            </div>
 
             <div className="mt-3 flex justify-center">
               <Skeleton className="h-7 w-44 rounded-full" />

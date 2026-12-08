@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Zap } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
@@ -40,6 +41,7 @@ export default function BasketDetailsTab(props: BasketDetailsTabProps) {
     setIsPrepareMintDialogOpen,
     setIsSweepDialogOpen,
   } = props;
+  const [showFiat, setShowFiat] = useState(false);
   const canPrepareMintUtxos = true;
   const canSweepFunding = walletBalance > 0 && Boolean(setIsSweepDialogOpen);
   const { isInstantMintEnabled, setInstantMint } = useInstantMint();
@@ -71,26 +73,42 @@ export default function BasketDetailsTab(props: BasketDetailsTabProps) {
                   <Skeleton className="h-3.5 w-8 rounded-full" />
                 </div>
               ) : (
-                <div className="flex items-baseline justify-center gap-1.5">
-                  <span className="font-mono text-2xl sm:text-[28px] font-bold leading-none tabular-nums text-foreground">
-                    {walletBalance.toLocaleString("en-US")}
-                  </span>
-                  <span className="font-mono text-xs sm:text-sm font-normal leading-none tracking-[0.06em] text-muted-foreground">
-                    sats
-                  </span>
-                </div>
-              )}
-            </div>
-            <div className="mt-1 flex h-4 items-center justify-center">
-              {isFetchingBalance ? (
-                <Skeleton className="h-3 w-14 rounded-full" />
-              ) : (
-                <p
-                  className="font-mono text-xs leading-4 tabular-nums tracking-[0.06em] text-muted-foreground"
-                  title={usd.exact}
+                <button
+                  type="button"
+                  onClick={() => setShowFiat((prev) => !prev)}
+                  aria-pressed={showFiat}
+                  aria-label={
+                    showFiat
+                      ? `Showing ${usd.exact} USD. Switch to satoshis`
+                      : `Showing ${walletBalance.toLocaleString("en-US")} sats. Switch to USD`
+                  }
+                  title={
+                    showFiat
+                      ? `${walletBalance.toLocaleString("en-US")} sats — click to show sats`
+                      : `${usd.exact} — click to show USD`
+                  }
+                  className="flex cursor-pointer items-baseline justify-center gap-1.5 rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45"
                 >
-                  {usd.compact}
-                </p>
+                  {showFiat ? (
+                    <>
+                      <span className="font-mono text-2xl sm:text-[28px] font-bold leading-none tabular-nums text-foreground">
+                        {usd.exact}
+                      </span>
+                      <span className="font-mono text-xs sm:text-sm font-normal leading-none tracking-[0.06em] text-muted-foreground">
+                        USD
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-mono text-2xl sm:text-[28px] font-bold leading-none tabular-nums text-foreground">
+                        {walletBalance.toLocaleString("en-US")}
+                      </span>
+                      <span className="font-mono text-xs sm:text-sm font-normal leading-none tracking-[0.06em] text-muted-foreground">
+                        sats
+                      </span>
+                    </>
+                  )}
+                </button>
               )}
             </div>
 

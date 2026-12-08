@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
@@ -25,6 +25,24 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
   const isStandalone = STANDALONE_ROUTE_PREFIXES.some((prefix) =>
     pathname === prefix || pathname?.startsWith(`${prefix}/`)
   );
+
+  useEffect(() => {
+    const win = window as Window & {
+      ReactNativeWebView?: { postMessage?: unknown };
+      CWI?: unknown;
+    };
+    const ua = navigator.userAgent || "";
+    const isBsvBrowser =
+      (typeof win.ReactNativeWebView === "object" &&
+        win.ReactNativeWebView !== null &&
+        typeof win.ReactNativeWebView.postMessage === "function") ||
+      (typeof win.CWI === "object" && win.CWI !== null) ||
+      /bsv\s*browser|metanet/i.test(ua);
+
+    if (isBsvBrowser) {
+      document.documentElement.dataset.bsvBrowser = "true";
+    }
+  }, []);
 
   const handleLogoClick = () => {
     const rect = logoButtonRef.current?.getBoundingClientRect();
@@ -67,7 +85,7 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
           </aside>
 
           {/* Main content - with fixed width on desktop */}
-          <main className="flex-1 pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0 lg:pt-0 lg:w-[600px] lg:min-w-[600px] lg:max-w-[600px] lg:ml-6 min-w-0">
+          <main className="flex-1 pb-[var(--vzn-mobile-main-pb)] lg:pb-0 lg:pt-0 lg:w-[600px] lg:min-w-[600px] lg:max-w-[600px] lg:ml-6 min-w-0">
             {/* No wrapper elements - let Feed component handle its own sticky header */}
             {children}
           </main>
@@ -84,8 +102,8 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
         </div >
       </div >
 
-      {/* Mobile App Bar — fixed bottom with safe-area + BSV Browser address-bar lift (48px + 12px gap) */}
-      <div className="fixed inset-x-0 z-[100] lg:hidden bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px))] px-3 pointer-events-none">
+      {/* Mobile App Bar — fixed bottom with safe-area (plus extra lift only inside BSV Browser WebView) */}
+      <div className="fixed inset-x-0 z-[100] lg:hidden bottom-[var(--vzn-mobile-bar-bottom)] px-3 pointer-events-none">
         <MobileAppBar />
       </div>
 
