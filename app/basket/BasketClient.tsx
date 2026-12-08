@@ -26,25 +26,21 @@ import {
   mintFundingOutputSatoshis,
 } from '@/app/lib/mint-funding';
 
-// Import the BackButton as a client component
-const BackButton = dynamic(() => import('@/app/components/BackButton'), {
-  loading: () => <div className="w-9 h-9"></div>
-});
+import BackButton from '@/app/components/BackButton';
+import BasketDetailsTab from './tabs/BasketDetailsTab';
+import BasketCreatorRewardsTab from './tabs/BasketCreatorRewardsTab';
+import {
+  BasketSkeleton,
+  BasketTokensCardSkeleton,
+} from './BasketSkeleton';
+
 const ConnectBrc100View = dynamic(
   () => import('@/app/components/wallet/ConnectBrc100View'),
-  { loading: () => <div className="py-6" /> }
+  { loading: () => <BasketSkeleton label="Loading wallet connection…" /> }
 );
 const BasketTokensTab = dynamic(
   () => import('./tabs/BasketTokensTab'),
-  { loading: () => <div className="py-6" /> }
-);
-const BasketCreatorRewardsTab = dynamic(
-  () => import('./tabs/BasketCreatorRewardsTab'),
-  { loading: () => <div className="h-[92px] sm:h-[100px] rounded-3xl" /> }
-);
-const BasketDetailsTab = dynamic(
-  () => import('./tabs/BasketDetailsTab'),
-  { loading: () => <div className="py-6" /> }
+  { loading: () => <BasketTokensCardSkeleton /> }
 );
 
 export default function BasketClient() {
@@ -190,6 +186,7 @@ export default function BasketClient() {
   // --- State for VZN token balance ---
   const [vznBalance, setVznBalance] = useState<number>(0);
   const [isFetchingVznBalance, setIsFetchingVznBalance] = useState(false);
+  const [loadedVznOwnerAddress, setLoadedVznOwnerAddress] = useState<string | null>(null);
 
   // --- Function to fetch VZN balance ---
   const fetchVznBalance = useCallback(async (opts?: { silent?: boolean }) => {
@@ -222,11 +219,16 @@ export default function BasketClient() {
         setVznBalance(0);
       }
     } finally {
+      setLoadedVznOwnerAddress(ownerAddress);
       if (!silent) {
         setIsFetchingVznBalance(false);
       }
     }
   }, [ownerAddress, toast]);
+
+  const showVznBalanceLoading =
+    isFetchingVznBalance ||
+    (Boolean(ownerAddress) && loadedVznOwnerAddress !== ownerAddress);
 
   useMinterStream({
     enabled: Boolean(ownerAddress),
@@ -453,43 +455,21 @@ export default function BasketClient() {
   // --- Render Logic ---
 
   if (isAuthLoading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-screen p-4">
-        <Loader2 className="h-8 w-8 animate-spin text-amber-500 dark:text-amber-400 mb-4" />
-        <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Checking authentication…</p>
-      </div>
-    );
+    return <BasketSkeleton label="Checking authentication…" />;
   }
 
   if (!authUser) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-screen p-4">
-        <Loader2 className="h-8 w-8 animate-spin text-amber-500 dark:text-amber-400 mb-4" />
-        <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Redirecting to login…</p>
-      </div>
-    );
+    return <BasketSkeleton label="Redirecting to login…" />;
   }
 
   if (isFetchingProfile) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-screen p-4">
-        <Loader2 className="h-8 w-8 animate-spin text-amber-500 dark:text-amber-400 mb-4" />
-        <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Loading wallet details…</p>
-      </div>
-    );
+    return <BasketSkeleton label="Loading wallet details…" />;
   }
 
   // Wallet not initialized: reconnect or connect BRC-100
   if (!isWalletInitialized) {
     if (isRestoringBrc100) {
-      return (
-        <div className="flex flex-col items-center justify-center min-h-screen p-4">
-          <Loader2 className="h-8 w-8 animate-spin text-amber-500 dark:text-amber-400 mb-4" />
-          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
-            Reconnecting BRC-100 wallet…
-          </p>
-        </div>
-      );
+      return <BasketSkeleton label="Reconnecting BRC-100 wallet…" />;
     }
 
     return (
@@ -558,7 +538,7 @@ export default function BasketClient() {
               />
 
               <div className="space-y-3 pt-1">
-                <p className="px-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                <p className="px-1 font-mono text-[10px] leading-[15px] uppercase tracking-[0.14em] text-muted-foreground">
                   Earnings &amp; Tokens
                 </p>
 
@@ -570,7 +550,7 @@ export default function BasketClient() {
                 />
 
                 <BasketTokensTab
-                  isFetchingVznBalance={isFetchingVznBalance}
+                  isFetchingVznBalance={showVznBalanceLoading}
                   vznBalance={vznBalance}
                   ownerAddress={ownerAddress}
                 />
@@ -1337,4 +1317,6 @@ export default function BasketClient() {
       </div>
     );
   }
-} 
+
+  return <BasketSkeleton label="Loading wallet details…" />;
+}

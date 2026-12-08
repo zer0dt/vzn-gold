@@ -3,44 +3,12 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import BackButton from '@/app/components/BackButton'
 import { VznGoldBarLogo } from '@/app/components/layout/VznGoldBarLogo'
-import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
-import { Skeleton } from '@/app/components/ui/skeleton'
 import { getCachedBlockHeight } from '@/app/lib/block-height'
 import { loadOverlayPulse } from '@/app/lib/overlay/pulse'
 import { VznPulseClient } from './VznPulseClient'
+import { VznPulseSkeleton } from './VznPulseSkeleton'
 
 export const dynamic = 'force-dynamic'
-
-function VznPulseSkeleton() {
-  return (
-    <LiquidGlassCard interactive={false} className="rounded-3xl p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <Skeleton className="h-8 w-8 rounded-xl" />
-          <Skeleton className="h-5 w-28 rounded-full" />
-        </div>
-        <Skeleton className="h-7 w-20 rounded-full" />
-      </div>
-      <div className="mt-3.5 flex gap-1.5">
-        <Skeleton className="h-7 w-12 rounded-full" />
-        <Skeleton className="h-7 w-14 rounded-full" />
-        <Skeleton className="h-7 w-16 rounded-full" />
-        <Skeleton className="h-7 w-14 rounded-full" />
-      </div>
-      <div className="vzn-liquid-glass-inset mt-3 divide-y divide-foreground/[0.06] rounded-2xl dark:divide-white/[0.06]">
-        {Array.from({ length: 12 }).map((_, i) => (
-          <div key={i} className="flex items-center gap-2 px-3 py-2.5">
-            <Skeleton className="h-3 w-9 rounded-full" />
-            <Skeleton className="h-3 w-9 rounded-full" />
-            <Skeleton className="h-3 w-20 rounded-full" />
-            <Skeleton className="h-3 flex-1 rounded-full" />
-            <Skeleton className="h-3 w-10 rounded-full" />
-          </div>
-        ))}
-      </div>
-    </LiquidGlassCard>
-  )
-}
 
 async function VznPulseContent() {
   const [initialSnapshot, initialBlockHeight] = await Promise.all([

@@ -30,6 +30,7 @@ export default function BasketCreatorRewardsTab({
   const [sweepStatus, setSweepStatus] = useState<string | null>(null)
   const [lastSweepTxid, setLastSweepTxid] = useState<string | null>(null)
   const [isExpanded, setIsExpanded] = useState(false)
+  const [expandedPosts, setExpandedPosts] = useState<Record<string, boolean>>({})
   const [isConfirmingWithdraw, setIsConfirmingWithdraw] = useState(false)
 
   useEffect(() => {
@@ -95,6 +96,17 @@ export default function BasketCreatorRewardsTab({
   const canExpand = totalSatoshis > 0 && utxoCount > 0
   const effectiveExpanded = canExpand && isExpanded
 
+  const toggleExpanded = () => {
+    setIsExpanded((prev) => {
+      if (prev) setIsConfirmingWithdraw(false)
+      return !prev
+    })
+  }
+
+  const togglePost = (key: string) => {
+    setExpandedPosts((prev) => ({ ...prev, [key]: !prev[key] }))
+  }
+
   const groupedByPost = useMemo(() => {
     const groups = new Map<
       string,
@@ -129,217 +141,242 @@ export default function BasketCreatorRewardsTab({
 
   const usd = formatBasketUsd(calculateUSDValue(totalSatoshis))
 
-  const balanceContent = (
-    <div className="flex min-h-7 sm:min-h-8 flex-col items-end justify-center">
-      {isLoading && !summary ? (
-        <div
-          role="status"
-          aria-busy="true"
-          aria-label="Loading creator rewards"
-          className="flex flex-col items-end"
-        >
-          <span className="sr-only">Loading creator rewards…</span>
-          <div className="flex items-center gap-1.5">
-            <Skeleton className="h-5 sm:h-6 w-20 rounded-full" />
-            <Skeleton className="h-3 w-8 rounded-full" />
-          </div>
-          <Skeleton className="mt-1.5 h-3 w-12 rounded-full" />
+  const headerContent = (
+    <>
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-300">
+          <Sparkles className="h-5 w-5" />
         </div>
-      ) : (
-        <div className="flex flex-col items-end">
-          <div className="flex items-baseline gap-1.5">
-            <span className="font-bitcount text-xl sm:text-2xl leading-none font-normal tabular-nums text-foreground">
-              {totalSatoshis.toLocaleString()}
-            </span>
-            <span className="font-mono text-[11px] tracking-[0.06em] text-muted-foreground">
-              sats
-            </span>
+        <div className="min-w-0">
+          <div className="flex h-7 items-center gap-1.5">
+            <h3 className="font-nordwand text-lg sm:text-xl leading-7 font-bold tracking-tight text-foreground whitespace-nowrap">
+              Creator Rewards
+            </h3>
+            {canExpand && (
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out motion-reduce:transition-none ${
+                  effectiveExpanded ? 'rotate-180' : ''
+                }`}
+              />
+            )}
           </div>
+        </div>
+      </div>
+
+      <div className="flex h-10 sm:h-11 shrink-0 flex-col items-end justify-center text-right">
+        {isLoading && !summary ? (
           <div
-            className="mt-1 font-mono text-[11px] tabular-nums tracking-[0.06em] text-muted-foreground"
-            title={usd.exact}
+            role="status"
+            aria-busy="true"
+            aria-label="Loading creator rewards"
+            className="flex flex-col items-end"
           >
-            {effectiveExpanded ? usd.exact : usd.compact}
+            <span className="sr-only">Loading creator rewards…</span>
+            <div className="flex h-5 sm:h-6 items-center justify-end gap-1.5">
+              <Skeleton className="h-4 sm:h-5 w-20 rounded-full" />
+              <Skeleton className="h-3 w-7 rounded-full" />
+            </div>
+            <div className="mt-1 flex h-4 items-center justify-end">
+              <Skeleton className="h-3 w-12 rounded-full" />
+            </div>
           </div>
-        </div>
-      )}
-    </div>
+        ) : (
+          <div className="flex flex-col items-end">
+            <div className="flex h-5 sm:h-6 items-baseline justify-end gap-1.5">
+              <span className="font-bitcount text-xl sm:text-2xl leading-none font-normal tabular-nums text-foreground">
+                {totalSatoshis.toLocaleString()}
+              </span>
+              <span className="font-mono text-[11px] leading-none tracking-[0.06em] text-muted-foreground">
+                sats
+              </span>
+            </div>
+            <div
+              className="mt-1 flex h-4 items-center justify-end font-mono text-[11px] leading-4 tabular-nums tracking-[0.06em] text-muted-foreground"
+              title={usd.exact}
+            >
+              {effectiveExpanded ? usd.exact : usd.compact}
+            </div>
+          </div>
+        )}
+      </div>
+    </>
   )
 
   return (
     <LiquidGlassCard className="rounded-3xl p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-3 sm:gap-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-300">
-            <Sparkles className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            {canExpand ? (
-              <button
-                type="button"
-                onClick={() => setIsExpanded((prev) => !prev)}
-                aria-expanded={effectiveExpanded}
-                className="flex items-center gap-1.5 text-left focus-visible:outline-none"
-              >
-                <h3 className="font-nordwand text-base sm:text-lg font-bold tracking-tight text-foreground whitespace-nowrap">
-                  Creator Rewards
-                </h3>
-                <ChevronDown
-                  className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out motion-reduce:transition-none ${
-                    effectiveExpanded ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-            ) : (
-              <h3 className="font-nordwand text-base sm:text-lg font-bold tracking-tight text-foreground whitespace-nowrap">
-                Creator Rewards
-              </h3>
-            )}
-
-            <div className="mt-1.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  if (isConfirmingWithdraw) {
-                    void handleSweep()
-                  } else {
-                    setIsConfirmingWithdraw(true)
-                  }
-                }}
-                onBlur={() => setIsConfirmingWithdraw(false)}
-                disabled={isLoading || isSweeping || utxoCount === 0}
-                className={`vzn-liquid-glass-btn h-8 shrink-0 rounded-full px-3.5 sm:px-4 font-sans text-xs font-semibold focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 ${
-                  isConfirmingWithdraw && !isSweeping
-                    ? 'vzn-liquid-glass-btn-active text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200'
-                    : 'text-foreground hover:text-foreground'
-                }`}
-              >
-                {isSweeping ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>Withdrawing…</span>
-                  </>
-                ) : isConfirmingWithdraw ? (
-                  'Confirm'
-                ) : (
-                  'Withdraw'
-                )}
-              </Button>
-            </div>
-          </div>
+      {canExpand ? (
+        <button
+          type="button"
+          onClick={toggleExpanded}
+          aria-expanded={effectiveExpanded}
+          className="flex w-full items-center justify-between gap-3 sm:gap-4 text-left focus-visible:outline-none"
+        >
+          {headerContent}
+        </button>
+      ) : (
+        <div className="flex w-full items-center justify-between gap-3 sm:gap-4 text-left">
+          {headerContent}
         </div>
+      )}
 
-        {canExpand ? (
-          <button
-            type="button"
-            onClick={() => setIsExpanded((prev) => !prev)}
-            aria-expanded={effectiveExpanded}
-            className="shrink-0 text-right focus-visible:outline-none"
-          >
-            {balanceContent}
-          </button>
-        ) : (
-          <div className="shrink-0 text-right">{balanceContent}</div>
-        )}
-      </div>
-
-        {canExpand && (
-          <div
-            aria-hidden={!effectiveExpanded}
-            inert={!effectiveExpanded}
-            className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${effectiveExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
-              }`}
-          >
-            <div className="overflow-hidden">
-              <div className="mt-3.5 space-y-2.5 border-t border-foreground/[0.08] pt-3.5 dark:border-white/[0.08]">
-                {utxoCount === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    No pending creator payouts right now.
-                  </p>
-                ) : (
-                  <div className="vzn-liquid-glass-inset divide-y divide-foreground/[0.08] overflow-hidden rounded-2xl dark:divide-white/[0.08]">
-                    {groupedByPost.map((group) => (
-                      <div key={group.postTxid || 'unknown'} className="px-3.5 py-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0 font-mono text-[11px] font-medium text-foreground">
-                            {group.postTxid ? (
-                              <Link
-                                href={`/tx/${group.postTxid}`}
-                                className="underline underline-offset-2 hover:text-amber-700 dark:hover:text-amber-300"
-                              >
-                                Post {group.postTxid.slice(0, 8)}…
-                              </Link>
-                            ) : (
-                              <span>Post</span>
-                            )}
-                            <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
+      {canExpand && (
+        <div
+          aria-hidden={!effectiveExpanded}
+          inert={!effectiveExpanded}
+          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${
+            effectiveExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+          }`}
+        >
+          <div className="overflow-hidden">
+            <div className="mt-3.5 space-y-3 border-t border-foreground/[0.08] pt-3.5 dark:border-white/[0.08]">
+              {utxoCount === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No pending creator payouts right now.
+                </p>
+              ) : (
+                <div className="vzn-liquid-glass-inset max-h-64 divide-y divide-foreground/[0.08] overflow-y-auto rounded-2xl dark:divide-white/[0.08]">
+                  {groupedByPost.map((group) => {
+                    const groupKey = group.postTxid || 'unknown'
+                    const isPostExpanded = Boolean(expandedPosts[groupKey])
+                    return (
+                      <div key={groupKey} className="px-3.5 py-2.5">
+                        <div className="flex items-center gap-2">
+                          {group.postTxid ? (
+                            <Link
+                              href={`/tx/${group.postTxid}`}
+                              className="shrink-0 font-mono text-[11px] font-medium text-foreground underline underline-offset-2 hover:text-amber-700 dark:hover:text-amber-300"
+                            >
+                              Post {group.postTxid.slice(0, 8)}…
+                            </Link>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => togglePost(groupKey)}
+                            aria-expanded={isPostExpanded}
+                            className="group flex min-w-0 flex-1 items-center justify-between gap-2 text-left focus-visible:outline-none"
+                          >
+                            <span className="min-w-0 truncate font-mono text-[10px] font-normal text-muted-foreground">
+                              {!group.postTxid ? (
+                                <span className="mr-1.5 text-[11px] font-medium text-foreground">
+                                  Post
+                                </span>
+                              ) : null}
                               ({group.utxos.length} {group.utxos.length === 1 ? 'mint' : 'mints'})
                             </span>
-                          </div>
-                          <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-foreground">
-                            +{group.totalSatoshis.toLocaleString()} sats
-                          </span>
+                            <span className="flex shrink-0 items-center gap-1.5">
+                              <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                                +{group.totalSatoshis.toLocaleString()} sats
+                              </span>
+                              <ChevronDown
+                                className={`h-3.5 w-3.5 text-muted-foreground transition-transform duration-200 ease-out group-hover:text-foreground motion-reduce:transition-none ${
+                                  isPostExpanded ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </span>
+                          </button>
                         </div>
 
-                        <div className="mt-1.5 space-y-1 border-l border-foreground/10 pl-2.5 dark:border-white/10">
-                          {group.utxos.map((utxo) => {
-                            const lockerLabel = formatProfileDisplayName(utxo.lockerName, {
-                              bapId: utxo.lockerBapId,
-                              fallback:
-                                utxo.lockerBapId ||
-                                (utxo.lockerAddress
-                                  ? `${utxo.lockerAddress.slice(0, 6)}…${utxo.lockerAddress.slice(-4)}`
-                                  : 'Locker'),
-                            })
-                            return (
-                              <div
-                                key={`${utxo.txid}:${utxo.vout}`}
-                                className="flex items-center justify-between gap-2 text-[11px]"
-                              >
-                                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                                  {utxo.lockerBapId ? (
-                                    <Link
-                                      href={`/bap/${encodeURIComponent(utxo.lockerBapId)}`}
-                                      className="truncate font-mono text-foreground hover:text-amber-700 dark:hover:text-amber-300"
-                                      title={utxo.lockerBapId}
-                                    >
-                                      {lockerLabel}
-                                    </Link>
-                                  ) : (
-                                    <span className="truncate font-mono text-foreground">
-                                      {lockerLabel}
-                                    </span>
-                                  )}
-                                  <a
-                                    href={`https://bananablocks.com/tx/${utxo.txid}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-0.5 font-mono text-[10px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                        <div
+                          aria-hidden={!isPostExpanded}
+                          inert={!isPostExpanded}
+                          className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${
+                            isPostExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                          }`}
+                        >
+                          <div className="overflow-hidden">
+                            <div className="mt-1.5 space-y-1 border-l border-foreground/10 pl-2.5 dark:border-white/10">
+                              {group.utxos.map((utxo) => {
+                                const lockerLabel = formatProfileDisplayName(utxo.lockerName, {
+                                  bapId: utxo.lockerBapId,
+                                  fallback:
+                                    utxo.lockerBapId ||
+                                    (utxo.lockerAddress
+                                      ? `${utxo.lockerAddress.slice(0, 6)}…${utxo.lockerAddress.slice(-4)}`
+                                      : 'Locker'),
+                                })
+                                return (
+                                  <div
+                                    key={`${utxo.txid}:${utxo.vout}`}
+                                    className="flex items-center justify-between gap-2 text-[11px]"
                                   >
-                                    <span>{utxo.txid.slice(0, 6)}…</span>
-                                    <ExternalLink className="h-2.5 w-2.5" />
-                                  </a>
-                                  <span className="font-mono text-[10px] text-muted-foreground">
-                                    {utxo.blockHeight > 0
-                                      ? `#${utxo.blockHeight.toLocaleString()}`
-                                      : 'Mempool'}
-                                  </span>
-                                </div>
-                                <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
-                                  +{utxo.satoshis.toLocaleString()}
-                                </span>
-                              </div>
-                            )
-                          })}
+                                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                                      {utxo.lockerBapId ? (
+                                        <Link
+                                          href={`/bap/${encodeURIComponent(utxo.lockerBapId)}`}
+                                          className="truncate font-mono text-foreground hover:text-amber-700 dark:hover:text-amber-300"
+                                          title={utxo.lockerBapId}
+                                        >
+                                          {lockerLabel}
+                                        </Link>
+                                      ) : (
+                                        <span className="truncate font-mono text-foreground">
+                                          {lockerLabel}
+                                        </span>
+                                      )}
+                                      <a
+                                        href={`https://bananablocks.com/tx/${utxo.txid}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-0.5 font-mono text-[10px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                                      >
+                                        <span>{utxo.txid.slice(0, 6)}…</span>
+                                        <ExternalLink className="h-2.5 w-2.5" />
+                                      </a>
+                                      <span className="font-mono text-[10px] text-muted-foreground">
+                                        {utxo.blockHeight > 0
+                                          ? `#${utxo.blockHeight.toLocaleString()}`
+                                          : 'Mempool'}
+                                      </span>
+                                    </div>
+                                    <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+                                      +{utxo.satoshis.toLocaleString()}
+                                    </span>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          </div>
                         </div>
                       </div>
-                    ))}
-                  </div>
-                )}
+                    )
+                  })}
+                </div>
+              )}
+
+              <div className="flex justify-center">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    if (isConfirmingWithdraw) {
+                      void handleSweep()
+                    } else {
+                      setIsConfirmingWithdraw(true)
+                    }
+                  }}
+                  onBlur={() => setIsConfirmingWithdraw(false)}
+                  disabled={isLoading || isSweeping || utxoCount === 0}
+                  className={`vzn-liquid-glass-btn h-8 shrink-0 rounded-full px-5 font-sans text-xs font-semibold focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 ${
+                    isConfirmingWithdraw && !isSweeping
+                      ? 'vzn-liquid-glass-btn-active text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200'
+                      : 'text-foreground hover:text-foreground'
+                  }`}
+                >
+                  {isSweeping ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Withdrawing…</span>
+                    </>
+                  ) : isConfirmingWithdraw ? (
+                    'Confirm'
+                  ) : (
+                    'Withdraw'
+                  )}
+                </Button>
               </div>
             </div>
+          </div>
         </div>
       )}
 

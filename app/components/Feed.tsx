@@ -84,51 +84,23 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
 
   const previousActiveTabRef = useRef<FeedType | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
-  const pendingRestoreRef = useRef<{ windowY: number; containerY: number } | null>(null)
+  const pendingRestoreRef = useRef<{
+    windowY: number
+    containerY: number
+    tab: FeedType
+    timePeriod: TimePeriod
+  } | null>(null)
   const latestScrollRef = useRef({ windowY: 0, containerY: 0 })
 
-  // Track both mobile inner container scrollTop and desktop window.scrollY; persist on scroll & unmount
-  useEffect(() => {
-    const container = scrollContainerRef.current
-
-    const syncScroll = () => {
-      const windowY = window.scrollY
-      const containerY = container?.scrollTop ?? 0
-      latestScrollRef.current = { windowY, containerY }
-      if (windowY > 0 || containerY > 0) {
-        saveFeedScrollState({
-          windowY,
-          containerY,
-          tab: activeTab,
-          timePeriod,
-        })
-      }
-    }
-
-    window.addEventListener('scroll', syncScroll, { passive: true })
-    container?.addEventListener('scroll', syncScroll, { passive: true })
-    return () => {
-      window.removeEventListener('scroll', syncScroll)
-      container?.removeEventListener('scroll', syncScroll)
-      const { windowY, containerY } = latestScrollRef.current
-      if (windowY > 0 || containerY > 0) {
-        saveFeedScrollState({
-          windowY,
-          containerY,
-          tab: activeTab,
-          timePeriod,
-        })
-      }
-    }
-  }, [activeTab, timePeriod])
-
-  // If returning to the feed via Back button / browser popstate, restore tab + queue scroll position
+  // If returning to the feed via Back button / browser popstate, restore tab + timePeriod + queue scroll position
   useEffect(() => {
     const pending = peekPendingFeedScrollState()
     if (!pending) return
     pendingRestoreRef.current = {
       windowY: pending.windowY,
       containerY: pending.containerY,
+      tab: pending.tab,
+      timePeriod: pending.timePeriod,
     }
     if (pending.tab !== activeTab) {
       setActiveTab(pending.tab)
@@ -138,12 +110,56 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
     }
   }, [])
 
+  // Track both mobile inner container scrollTop and desktop window.scrollY; persist tab/period + scroll on change, scroll, & unmount
+  useEffect(() => {
+    const container = scrollContainerRef.current
+
+    if (pendingRestoreRef.current === null) {
+      const { windowY, containerY } = latestScrollRef.current
+      saveFeedScrollState({
+        windowY,
+        containerY,
+        tab: activeTab,
+        timePeriod,
+      })
+    }
+
+    const syncScroll = () => {
+      const windowY = window.scrollY
+      const containerY = container?.scrollTop ?? 0
+      latestScrollRef.current = { windowY, containerY }
+      if (pendingRestoreRef.current !== null) return
+      saveFeedScrollState({
+        windowY,
+        containerY,
+        tab: activeTab,
+        timePeriod,
+      })
+    }
+
+    window.addEventListener('scroll', syncScroll, { passive: true })
+    container?.addEventListener('scroll', syncScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', syncScroll)
+      container?.removeEventListener('scroll', syncScroll)
+      if (pendingRestoreRef.current !== null) return
+      const { windowY, containerY } = latestScrollRef.current
+      saveFeedScrollState({
+        windowY,
+        containerY,
+        tab: activeTab,
+        timePeriod,
+      })
+    }
+  }, [activeTab, timePeriod])
+
   const scrollFeedToTop = useCallback(() => {
     const container = scrollContainerRef.current
     if (container) {
       container.scrollTop = 0
     }
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+    latestScrollRef.current = { windowY: 0, containerY: 0 }
   }, [])
 
   useEffect(() => {
@@ -181,10 +197,17 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
     enabled: !!currentBlockHeight || activeTab === 'new',
   })
 
-  // Apply queued scroll restoration once cached feed pages are rendered
+  // Apply queued scroll restoration once the restored tab + timePeriod pages are rendered
   useEffect(() => {
     const target = pendingRestoreRef.current
-    if (!target || !data?.pages?.length) return
+    if (
+      !target ||
+      activeTab !== target.tab ||
+      timePeriod !== target.timePeriod ||
+      !data?.pages?.length
+    ) {
+      return
+    }
 
     let cancelled = false
     let raf2 = 0
@@ -534,31 +557,34 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
     isLoading &&
     !(data as InfiniteData<MainFeedPage, number> | undefined)?.pages?.length;
 
-  useEffect(() => {
-    const shouldScroll = scrollContainerRef.current && activeTab === 'top';
-
-    if (shouldScroll) {
-      const timerId = setTimeout(() => {
-        scrollFeedToTop();
-      }, 500);
-
-      return () => clearTimeout(timerId);
-    }
-  }, [activeTab, timePeriod, scrollFeedToTop]);
-
   const handleTabChange = (value: string) => {
     const newTab = value as FeedType
+    pendingRestoreRef.current = null
+    clearFeedRestorePending()
     tabSwitchCooldownUntilRef.current = Date.now() + 500
+    if (newTab !== activeTab) {
+      scrollFeedToTop()
+    }
     if (newTab === 'new' && activeTab !== 'new') {
       const hadPendingPosts = newPostsCount > 0
       setNewPostsCount(0)
-      scrollFeedToTop()
       if (hadPendingPosts) {
         pendingNewTabRefreshRef.current = true
         setIsRefreshingNewFeed(true)
       }
     }
     setActiveTab(newTab)
+  }
+
+  const handleTimePeriodChange = (value: string) => {
+    const nextPeriod = value as TimePeriod
+    pendingRestoreRef.current = null
+    clearFeedRestorePending()
+    tabSwitchCooldownUntilRef.current = Date.now() + 500
+    if (nextPeriod !== timePeriod) {
+      scrollFeedToTop()
+    }
+    setTimePeriod(nextPeriod)
   }
 
   const showNewPosts = useCallback(async () => {
@@ -712,7 +738,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
                       : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
                   }
                 >
-                  <Tabs value={timePeriod} onValueChange={(value) => setTimePeriod(value as TimePeriod)}>
+                  <Tabs value={timePeriod} onValueChange={handleTimePeriodChange}>
                     <LiquidGlassCard className="mt-1 rounded-full p-1">
                       <TabsList className="flex h-auto gap-0.5 bg-transparent p-0">
                         {[
@@ -843,7 +869,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
                  }
                  className="overflow-hidden"
                >
-                 <Tabs value={timePeriod} onValueChange={(value) => setTimePeriod(value as TimePeriod)}>
+                 <Tabs value={timePeriod} onValueChange={handleTimePeriodChange}>
                    <LiquidGlassCard className="mx-auto w-full max-w-[420px] rounded-full p-1">
                      <TabsList className="grid h-auto w-full grid-cols-5 bg-transparent p-0">
                         {[

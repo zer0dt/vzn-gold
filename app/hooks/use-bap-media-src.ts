@@ -13,6 +13,8 @@ export interface BapMediaState {
   src: string | null
   status: BapMediaStatus
   isLoading: boolean
+  /** True when the image resolved synchronously from browser memory cache. */
+  wasCached: boolean
 }
 
 /**
@@ -30,30 +32,47 @@ export function useBapMedia(
     key: string | null
     src: string | null
     status: BapMediaStatus
+    wasCached: boolean
   }>(() => ({
     key: primary,
     src: primary,
     status: primary ? 'loading' : 'idle',
+    wasCached: false,
   }))
 
   useEffect(() => {
     if (!primary) {
-      setState({ key: null, src: null, status: 'idle' })
+      setState({ key: null, src: null, status: 'idle', wasCached: false })
       return
     }
 
     let cancelled = false
     let activeImg: HTMLImageElement | null = null
 
+    const finishDecoded = (
+      img: HTMLImageElement,
+      onReady: () => void
+    ) => {
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => undefined).then(() => {
+          if (!cancelled) onReady()
+        })
+      } else if (!cancelled) {
+        onReady()
+      }
+    }
+
     const startLoad = (
       url: string,
-      onSuccess: () => void,
+      onSuccess: (wasCached: boolean) => void,
       onFailure: () => void
     ) => {
       const img = new Image()
       activeImg = img
       img.onload = () => {
-        if (!cancelled) onSuccess()
+        if (!cancelled) {
+          finishDecoded(img, () => onSuccess(false))
+        }
       }
       img.onerror = () => {
         if (!cancelled) onFailure()
@@ -63,34 +82,65 @@ export function useBapMedia(
         img.onload = null
         img.onerror = null
         activeImg = null
-        onSuccess()
+        onSuccess(true)
+        return true
       }
+      return false
     }
 
-    setState({ key: primary, src: primary, status: 'loading' })
-
-    startLoad(
+    const hitCache = startLoad(
       primary,
-      () => {
-        setState({ key: primary, src: primary, status: 'loaded' })
+      (wasCached) => {
+        setState({ key: primary, src: primary, status: 'loaded', wasCached })
       },
       () => {
         if (fallback && fallback !== primary) {
-          setState({ key: primary, src: fallback, status: 'loading' })
-          startLoad(
+          const hitFallbackCache = startLoad(
             fallback,
-            () => {
-              setState({ key: primary, src: fallback, status: 'loaded' })
+            (wasCached) => {
+              setState({
+                key: primary,
+                src: fallback,
+                status: 'loaded',
+                wasCached,
+              })
             },
             () => {
-              setState({ key: primary, src: null, status: 'error' })
+              setState({
+                key: primary,
+                src: null,
+                status: 'error',
+                wasCached: false,
+              })
             }
           )
+          if (!hitFallbackCache) {
+            setState({
+              key: primary,
+              src: fallback,
+              status: 'loading',
+              wasCached: false,
+            })
+          }
         } else {
-          setState({ key: primary, src: null, status: 'error' })
+          setState({
+            key: primary,
+            src: null,
+            status: 'error',
+            wasCached: false,
+          })
         }
       }
     )
+
+    if (!hitCache) {
+      setState({
+        key: primary,
+        src: primary,
+        status: 'loading',
+        wasCached: false,
+      })
+    }
 
     return () => {
       cancelled = true
@@ -106,6 +156,7 @@ export function useBapMedia(
       src: primary,
       status: primary ? 'loading' : 'idle',
       isLoading: Boolean(primary),
+      wasCached: false,
     }
   }
 
@@ -113,6 +164,7 @@ export function useBapMedia(
     src: state.src,
     status: state.status,
     isLoading: state.status === 'loading',
+    wasCached: state.wasCached,
   }
 }
 

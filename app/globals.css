@@ -1268,3 +1268,120 @@ progress.vzn-loading-spinner-sm:indeterminate {
   }
 }
 
+
+/* ============================================================================
+   Progressive Media Loading (Warm Gold Shimmer + Blur-Up Crossfade Reveal)
+   ============================================================================ */
+.vzn-media-shimmer {
+  overflow: hidden;
+  background: linear-gradient(
+    135deg,
+    rgba(245, 158, 11, 0.14) 0%,
+    rgba(245, 158, 11, 0.05) 55%,
+    rgba(245, 158, 11, 0.02) 100%
+  );
+}
+
+.dark .vzn-media-shimmer {
+  background: linear-gradient(
+    135deg,
+    rgba(251, 191, 36, 0.14) 0%,
+    rgba(251, 191, 36, 0.05) 55%,
+    rgba(251, 191, 36, 0.02) 100%
+  );
+}
+
+.vzn-media-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    105deg,
+    transparent 12%,
+    rgba(255, 251, 235, 0.62) 45%,
+    rgba(245, 158, 11, 0.16) 56%,
+    transparent 88%
+  );
+  animation: vzn-media-shimmer-sweep 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation-play-state: paused;
+}
+
+.dark .vzn-media-shimmer::after {
+  background: linear-gradient(
+    105deg,
+    transparent 12%,
+    rgba(251, 191, 36, 0.16) 45%,
+    rgba(255, 248, 225, 0.08) 56%,
+    transparent 88%
+  );
+}
+
+.vzn-media-shimmer-active::after {
+  animation-play-state: running;
+}
+
+.vzn-media-reveal {
+  animation: vzn-media-reveal 400ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.vzn-media-reveal-avatar {
+  animation-duration: 340ms;
+}
+
+@keyframes vzn-media-shimmer-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes vzn-media-reveal {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: scale(1.035);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: scale(1);
+  }
+}
+
+@keyframes vzn-media-reveal-reduced {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vzn-media-shimmer::after {
+    animation: none;
+    transform: none;
+    background: radial-gradient(
+      ellipse at 30% 30%,
+      rgba(255, 251, 235, 0.35),
+      transparent 70%
+    );
+  }
+
+  .dark .vzn-media-shimmer::after {
+    background: radial-gradient(
+      ellipse at 30% 30%,
+      rgba(251, 191, 36, 0.14),
+      transparent 70%
+    );
+  }
+
+  .vzn-media-reveal {
+    animation-name: vzn-media-reveal-reduced;
+    animation-duration: 200ms;
+    animation-timing-function: ease-out;
+  }
+}

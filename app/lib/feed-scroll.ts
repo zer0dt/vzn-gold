@@ -1,10 +1,16 @@
 'use client'
 
+import {
+  TOP_TIME_PERIODS,
+  type MainFeedTimePeriod,
+  type MainFeedType,
+} from '@/app/lib/query-keys'
+
 export type SavedFeedScrollState = {
   windowY: number
   containerY: number
-  tab: 'new' | 'top'
-  timePeriod: 'all' | '24h' | '7d' | '30d'
+  tab: MainFeedType
+  timePeriod: MainFeedTimePeriod
   savedAt: number
 }
 
@@ -14,6 +20,17 @@ const MAX_AGE_MS = 15 * 60 * 1000
 let memoryState: SavedFeedScrollState | null = null
 let restorePending = false
 let popstateBound = false
+
+function isValidTab(value: unknown): value is MainFeedType {
+  return value === 'new' || value === 'top'
+}
+
+function normalizeTimePeriod(value: unknown): MainFeedTimePeriod {
+  if (typeof value === 'string' && TOP_TIME_PERIODS.includes(value as MainFeedTimePeriod)) {
+    return value as MainFeedTimePeriod
+  }
+  return 'all'
+}
 
 function ensurePopstateListener() {
   if (popstateBound || typeof window === 'undefined') return
@@ -27,7 +44,10 @@ export function saveFeedScrollState(state: Omit<SavedFeedScrollState, 'savedAt'>
   if (typeof window === 'undefined') return
   ensurePopstateListener()
   const payload: SavedFeedScrollState = {
-    ...state,
+    windowY: Number.isFinite(state.windowY) && state.windowY > 0 ? state.windowY : 0,
+    containerY: Number.isFinite(state.containerY) && state.containerY > 0 ? state.containerY : 0,
+    tab: isValidTab(state.tab) ? state.tab : 'new',
+    timePeriod: normalizeTimePeriod(state.timePeriod),
     savedAt: Date.now(),
   }
   memoryState = payload
@@ -64,15 +84,19 @@ export function peekPendingFeedScrollState(): SavedFeedScrollState | null {
     }
   }
 
-  if (!candidate) return null
-  const hasScroll =
-    (typeof candidate.windowY === 'number' && candidate.windowY > 0) ||
-    (typeof candidate.containerY === 'number' && candidate.containerY > 0)
-  if (!hasScroll) {
-    return null
-  }
+  if (!candidate || typeof candidate.savedAt !== 'number') return null
   if (Date.now() - candidate.savedAt > MAX_AGE_MS) {
     return null
   }
-  return candidate
+
+  return {
+    windowY: typeof candidate.windowY === 'number' && candidate.windowY > 0 ? candidate.windowY : 0,
+    containerY:
+      typeof candidate.containerY === 'number' && candidate.containerY > 0
+        ? candidate.containerY
+        : 0,
+    tab: isValidTab(candidate.tab) ? candidate.tab : 'new',
+    timePeriod: normalizeTimePeriod(candidate.timePeriod),
+    savedAt: candidate.savedAt,
+  }
 }

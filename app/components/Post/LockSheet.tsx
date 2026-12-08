@@ -725,11 +725,10 @@ export const LockSheet = ({
                     <div className="vzn-liquid-glass-inset flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5">
                       <div className="flex min-w-0 items-center gap-2.5">
                         <span
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                            isInstantMintEnabled
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors ${isInstantMintEnabled
                               ? 'border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300'
                               : 'border-foreground/10 bg-foreground/[0.04] text-muted-foreground dark:border-white/10 dark:bg-white/[0.05]'
-                          }`}
+                            }`}
                         >
                           <Zap className="h-3.5 w-3.5" aria-hidden="true" />
                         </span>
@@ -738,7 +737,7 @@ export const LockSheet = ({
                             1-tap mint
                           </div>
                           <p className="truncate text-[11px] text-muted-foreground">
-                            Skip this modal next time · toggle anytime in Basket
+                            Skip this window next time · toggle in Basket
                           </p>
                         </div>
                       </div>
@@ -748,17 +747,15 @@ export const LockSheet = ({
                         aria-checked={isInstantMintEnabled}
                         aria-label="Enable 1-tap mint"
                         onClick={() => setInstantMint(!isInstantMintEnabled, contractSats)}
-                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${
-                          isInstantMintEnabled
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${isInstantMintEnabled
                             ? 'border-amber-500/60 bg-amber-500/80 dark:border-amber-400/60 dark:bg-amber-400/80'
                             : 'border-foreground/15 bg-foreground/10 dark:border-white/15 dark:bg-white/10'
-                        }`}
+                          }`}
                       >
                         <span
                           aria-hidden="true"
-                          className={`pointer-events-none block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                            isInstantMintEnabled ? 'translate-x-5' : 'translate-x-0.5'
-                          }`}
+                          className={`pointer-events-none block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${isInstantMintEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                            }`}
                         />
                       </button>
                     </div>

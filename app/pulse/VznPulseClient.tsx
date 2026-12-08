@@ -243,7 +243,151 @@ export function VznPulseClient({
     () => filteredEvents.slice(0, visibleCount),
     [filteredEvents, visibleCount]
   )
+  const visibleBatches = useMemo(() => {
+    const batches: Array<{ id: string; isInitial: boolean; items: PulseEvent[] }> = []
+    for (let i = 0; i < visibleEvents.length; i += VISIBLE_STEP) {
+      batches.push({
+        id: `${filter}-offset-${i}`,
+        isInitial: i === 0,
+        items: visibleEvents.slice(i, i + VISIBLE_STEP),
+      })
+    }
+    return batches
+  }, [filter, visibleEvents])
   const remainingCount = Math.max(0, filteredEvents.length - visibleEvents.length)
+
+  const renderEventRow = (
+    event: PulseEvent,
+    rowIdx: number,
+    animateEntrance: boolean
+  ) => {
+    const typeStyle = TYPE_STYLES[event.type]
+    const fallbackAuthor =
+      event.authorBapId ||
+      (event.authorAddress ? `..${event.authorAddress.slice(-6)}` : 'anon')
+    const authorLabel = formatProfileDisplayName(event.authorName, {
+      bapId: event.authorBapId,
+      fallback: fallbackAuthor,
+    })
+    const authorHref = profilePath({ bap_id: event.authorBapId })
+    const rowTargetTxid = event.targetTxid || event.txid
+    const isFlashing = flashIds.has(event.id)
+
+    const rowClassName = `flex cursor-pointer items-center gap-2 px-3.5 py-1.5 font-mono text-[11px] sm:text-xs leading-snug transition-colors hover:bg-foreground/[0.04] dark:hover:bg-white/[0.05] focus-visible:outline-none focus-visible:bg-foreground/[0.05] ${
+      isFlashing ? 'bg-amber-400/15 dark:bg-amber-400/10' : ''
+    }`
+
+    const rowChildren = (
+      <>
+        {/* Blocks since latest — links to tx on BananaBlocks */}
+        <a
+          href={bananaBlocksTxUrl(event.txid)}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          className="w-[54px] shrink-0 tabular-nums text-muted-foreground/75 whitespace-nowrap transition-colors hover:text-amber-700 hover:underline underline-offset-2 dark:hover:text-amber-300"
+          title={
+            event.blockHeight > 0
+              ? `Block #${event.blockHeight.toLocaleString()} · View ${event.txid} on BananaBlocks`
+              : `0 blocks (mempool) · View ${event.txid} on BananaBlocks`
+          }
+        >
+          {formatBlocksAge(event.blockHeight, blockHeight, event.type)}
+        </a>
+
+        {/* Type */}
+        <span className={`w-[38px] shrink-0 font-semibold ${typeStyle.className}`}>
+          {typeStyle.label}
+        </span>
+
+        {/* Author -> snippet */}
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          {authorHref ? (
+            <Link
+              href={authorHref}
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-[92px] sm:max-w-[120px] shrink-0 truncate font-semibold text-foreground hover:text-amber-700 dark:hover:text-amber-300 hover:underline underline-offset-2"
+              title={event.authorName || event.authorBapId || authorLabel}
+            >
+              {authorLabel}
+            </Link>
+          ) : (
+            <span
+              className="max-w-[92px] sm:max-w-[120px] shrink-0 truncate font-semibold text-foreground"
+              title={authorLabel}
+            >
+              {authorLabel}
+            </span>
+          )}
+
+          <span className="shrink-0 text-muted-foreground/50" aria-hidden="true">
+            →
+          </span>
+
+          <span className="min-w-0 flex-1 truncate text-foreground/75 dark:text-foreground/70">
+            {event.summary || `#${rowTargetTxid.slice(0, 8)}…`}
+          </span>
+        </div>
+
+        {/* Right value column (sats for mints) */}
+        {event.type === 'mint' && typeof event.satsAmount === 'number' ? (
+          <span
+            className="shrink-0 tabular-nums font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap"
+            title={
+              bsvPrice
+                ? `${event.satsAmount.toLocaleString()} sats (${formatUSD(event.satsAmount, bsvPrice)})`
+                : `${event.satsAmount.toLocaleString()} sats`
+            }
+          >
+            🔒 {formatSatsAbbreviated(event.satsAmount)} sats
+          </span>
+        ) : null}
+      </>
+    )
+
+    const handleActivate = () => router.push(`/tx/${rowTargetTxid}`)
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        handleActivate()
+      }
+    }
+
+    if (!animateEntrance || reduceMotion) {
+      return (
+        <div
+          key={event.id}
+          role="link"
+          tabIndex={0}
+          onClick={handleActivate}
+          onKeyDown={handleKeyDown}
+          className={rowClassName}
+        >
+          {rowChildren}
+        </div>
+      )
+    }
+
+    return (
+      <motion.div
+        key={event.id}
+        role="link"
+        tabIndex={0}
+        onClick={handleActivate}
+        onKeyDown={handleKeyDown}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{
+          duration: 0.24,
+          delay: Math.min(rowIdx, 14) * 0.015,
+          ease: [0.22, 1, 0.36, 1],
+        }}
+        className={rowClassName}
+      >
+        {rowChildren}
+      </motion.div>
+    )
+  }
 
   return (
     <div className="space-y-3">
@@ -326,115 +470,67 @@ export function VznPulseClient({
                 </div>
               ) : (
                 <div>
-                  {visibleEvents.map((event) => {
-                    const typeStyle = TYPE_STYLES[event.type]
-                    const fallbackAuthor =
-                      event.authorBapId ||
-                      (event.authorAddress ? `..${event.authorAddress.slice(-6)}` : 'anon')
-                    const authorLabel = formatProfileDisplayName(event.authorName, {
-                      bapId: event.authorBapId,
-                      fallback: fallbackAuthor,
-                    })
-                    const authorHref = profilePath({ bap_id: event.authorBapId })
-                    const rowTargetTxid = event.targetTxid || event.txid
-                    const isFlashing = flashIds.has(event.id)
-
-                    return (
-                      <div
-                        key={event.id}
-                        role="link"
-                        tabIndex={0}
-                        onClick={() => router.push(`/tx/${rowTargetTxid}`)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault()
-                            router.push(`/tx/${rowTargetTxid}`)
-                          }
-                        }}
-                        className={`flex cursor-pointer items-center gap-2 px-3.5 py-1.5 font-mono text-[11px] sm:text-xs leading-snug transition-colors hover:bg-foreground/[0.04] dark:hover:bg-white/[0.05] focus-visible:outline-none focus-visible:bg-foreground/[0.05] ${
-                          isFlashing ? 'bg-amber-400/15 dark:bg-amber-400/10' : ''
-                        }`}
-                      >
-                        {/* Blocks since latest — links to tx on BananaBlocks */}
-                        <a
-                          href={bananaBlocksTxUrl(event.txid)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="w-[54px] shrink-0 tabular-nums text-muted-foreground/75 whitespace-nowrap transition-colors hover:text-amber-700 hover:underline underline-offset-2 dark:hover:text-amber-300"
-                          title={
-                            event.blockHeight > 0
-                              ? `Block #${event.blockHeight.toLocaleString()} · View ${event.txid} on BananaBlocks`
-                              : `0 blocks (mempool) · View ${event.txid} on BananaBlocks`
-                          }
-                        >
-                          {formatBlocksAge(event.blockHeight, blockHeight, event.type)}
-                        </a>
-
-                        {/* Type */}
-                        <span
-                          className={`w-[38px] shrink-0 font-semibold ${typeStyle.className}`}
-                        >
-                          {typeStyle.label}
-                        </span>
-
-                        {/* Author -> snippet */}
-                        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                          {authorHref ? (
-                            <Link
-                              href={authorHref}
-                              onClick={(e) => e.stopPropagation()}
-                              className="max-w-[92px] sm:max-w-[120px] shrink-0 truncate font-semibold text-foreground hover:text-amber-700 dark:hover:text-amber-300 hover:underline underline-offset-2"
-                              title={event.authorName || event.authorBapId || authorLabel}
-                            >
-                              {authorLabel}
-                            </Link>
-                          ) : (
-                            <span
-                              className="max-w-[92px] sm:max-w-[120px] shrink-0 truncate font-semibold text-foreground"
-                              title={authorLabel}
-                            >
-                              {authorLabel}
-                            </span>
-                          )}
-
-                          <span className="shrink-0 text-muted-foreground/50" aria-hidden="true">
-                            →
-                          </span>
-
-                          <span className="min-w-0 flex-1 truncate text-foreground/75 dark:text-foreground/70">
-                            {event.summary || `#${rowTargetTxid.slice(0, 8)}…`}
-                          </span>
-                        </div>
-
-                        {/* Right value column (sats for mints) */}
-                        {event.type === 'mint' && typeof event.satsAmount === 'number' ? (
-                          <span
-                            className="shrink-0 tabular-nums font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap"
-                            title={
-                              bsvPrice
-                                ? `${event.satsAmount.toLocaleString()} sats (${formatUSD(event.satsAmount, bsvPrice)})`
-                                : `${event.satsAmount.toLocaleString()} sats`
-                            }
-                          >
-                            🔒 {formatSatsAbbreviated(event.satsAmount)} sats
-                          </span>
-                        ) : null}
+                  {visibleBatches.map((batch) =>
+                    batch.isInitial ? (
+                      <div key={batch.id}>
+                        {batch.items.map((event, rowIdx) =>
+                          renderEventRow(event, rowIdx, false)
+                        )}
                       </div>
-                    )
-                  })}
-
-                  {remainingCount > 0 && (
-                    <div className="border-t border-foreground/[0.06] dark:border-white/[0.06] px-3.5 pt-2 pb-1 text-center">
-                      <button
-                        type="button"
-                        onClick={() => setVisibleCount((prev) => prev + VISIBLE_STEP)}
-                        className="inline-flex items-center rounded-md px-3 py-1 font-mono text-[11px] text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground dark:hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
+                    ) : (
+                      <motion.div
+                        key={batch.id}
+                        initial={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        transition={
+                          reduceMotion
+                            ? { duration: 0.12 }
+                            : {
+                                height: { duration: 0.36, ease: [0.22, 1, 0.36, 1] },
+                                opacity: { duration: 0.24, ease: [0.22, 1, 0.36, 1] },
+                              }
+                        }
+                        className="overflow-hidden"
                       >
-                        show more ({remainingCount})
-                      </button>
-                    </div>
+                        {batch.items.map((event, rowIdx) =>
+                          renderEventRow(event, rowIdx, true)
+                        )}
+                      </motion.div>
+                    )
                   )}
+
+                  <AnimatePresence initial={false}>
+                    {remainingCount > 0 && (
+                      <motion.div
+                        key="pulse-show-more"
+                        initial={false}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={
+                          reduceMotion
+                            ? { opacity: 0 }
+                            : { height: 0, opacity: 0 }
+                        }
+                        transition={
+                          reduceMotion
+                            ? { duration: 0.12 }
+                            : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+                        }
+                        className="overflow-hidden"
+                      >
+                        <div className="border-t border-foreground/[0.06] dark:border-white/[0.06] px-3.5 pt-2 pb-1 text-center">
+                          <motion.button
+                            type="button"
+                            whileTap={reduceMotion ? undefined : { scale: 0.97 }}
+                            transition={{ duration: 0.1 }}
+                            onClick={() => setVisibleCount((prev) => prev + VISIBLE_STEP)}
+                            className="inline-flex items-center rounded-md px-3 py-1 font-mono text-[11px] text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground dark:hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
+                          >
+                            show more ({remainingCount})
+                          </motion.button>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               )}
             </motion.div>

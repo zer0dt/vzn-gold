@@ -17,6 +17,21 @@ import { formatProfileDisplayName, isBapIdLikeUsername } from '@/app/lib/display
 import type { UpdateBapProfileResult } from '@/app/lib/brc100/update-bap-profile'
 import type { Profile } from '@/types'
 
+function useDelayedLoading(isLoading: boolean, delayMs = 120): boolean {
+  const [visible, setVisible] = useState(false)
+
+  useEffect(() => {
+    if (!isLoading) {
+      setVisible(false)
+      return
+    }
+    const timer = window.setTimeout(() => setVisible(true), delayMs)
+    return () => window.clearTimeout(timer)
+  }, [isLoading, delayMs])
+
+  return visible
+}
+
 interface UserProfileClientProps {
   profile: Profile;
 }
@@ -54,6 +69,8 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
   const avatarMedia = useBapMedia(currentProfile.avatar_url)
   const coverUrl = coverMedia.status === 'loaded' ? coverMedia.src : null
   const avatarUrl = avatarMedia.status === 'loaded' ? avatarMedia.src : null
+  const showCoverShimmer = useDelayedLoading(coverMedia.isLoading)
+  const showAvatarShimmer = useDelayedLoading(avatarMedia.isLoading)
 
   const handleProfileUpdated = (result: UpdateBapProfileResult) => {
     setCurrentProfile((prev) => ({
@@ -105,63 +122,85 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
         {/* Cover Image */}
         <div className="px-4">
           <div
-            className={`vzn-liquid-glass-inset relative w-full h-48 rounded-2xl overflow-hidden ${coverUrl ? 'cursor-pointer' : ''}`}
+            aria-busy={coverMedia.isLoading}
+            className={`vzn-liquid-glass-inset relative isolate z-0 w-full h-48 rounded-2xl overflow-hidden ${coverUrl ? 'cursor-pointer' : ''}`}
             style={{
               background:
                 'linear-gradient(135deg, rgba(245,158,11,0.18) 0%, rgba(245,158,11,0.06) 50%, rgba(245,158,11,0.02) 100%)',
             }}
             onClick={() => openModal(coverUrl)}
           >
+            <div
+              aria-hidden="true"
+              className={`vzn-media-shimmer pointer-events-none absolute inset-0 transition-opacity duration-300 ease-out ${
+                showCoverShimmer ? 'vzn-media-shimmer-active opacity-100' : 'opacity-0'
+              }`}
+            />
+            {coverMedia.isLoading ? (
+              <span className="sr-only" role="status">
+                Loading profile banner
+              </span>
+            ) : null}
             {coverUrl ? (
               <Image
+                key={coverUrl}
                 src={coverUrl}
                 alt={`${shownUsername} profile banner`}
                 fill
                 unoptimized
-                className="object-cover"
+                className={`object-cover ${
+                  coverMedia.wasCached ? '' : 'vzn-media-reveal'
+                }`}
               />
-            ) : null}
-            {coverMedia.isLoading ? (
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <progress
-                  aria-label="Loading profile banner"
-                  className="vzn-loading-spinner"
-                />
-              </div>
             ) : null}
           </div>
         </div>
 
         {/* Profile section */}
         <div className="px-6 sm:px-6">
-          <div className="relative -mt-16">
+          <div className="relative z-10 -mt-16">
             <div className="flex items-end justify-between gap-4">
               {/* Wrap Avatar interaction */}
               <div
                 className={`inline-block group ${avatarUrl ? 'cursor-pointer' : ''}`}
                 onClick={() => openModal(avatarUrl)}
               >
-                <Avatar className="h-32 w-32 ring-4 ring-white/80 dark:ring-black/60 bg-muted shadow-[0_12px_32px_-12px_rgba(245,158,11,0.35)] transition-transform group-hover:scale-[1.02]">
+                <Avatar
+                  aria-busy={avatarMedia.isLoading}
+                  className="isolate h-32 w-32 ring-4 ring-white/80 dark:ring-black/60 bg-muted shadow-[0_12px_32px_-12px_rgba(245,158,11,0.35)] transition-transform group-hover:scale-[1.02]"
+                >
+                  <div
+                    aria-hidden="true"
+                    className={`vzn-media-shimmer pointer-events-none absolute inset-0 rounded-full transition-opacity duration-300 ease-out ${
+                      showAvatarShimmer ? 'vzn-media-shimmer-active opacity-100' : 'opacity-0'
+                    }`}
+                  />
+                  {avatarMedia.isLoading ? (
+                    <span className="sr-only" role="status">
+                      Loading profile avatar
+                    </span>
+                  ) : null}
                   {avatarUrl ? (
                     <AvatarImage
+                      key={avatarUrl}
                       src={avatarUrl}
                       alt={currentProfile.username || 'User Avatar'}
-                      className="object-cover"
+                      className={`relative z-10 object-cover ${
+                        avatarMedia.wasCached ? '' : 'vzn-media-reveal vzn-media-reveal-avatar'
+                      }`}
                     />
                   ) : !avatarMedia.isLoading ? (
-                    <>
-                      <AvatarImage src="/default-avy.png" alt="Default Avatar" className="transition-opacity duration-200 dark:opacity-0" />
-                      <AvatarImage src="/default-avy.png" alt="Default Avatar" className="absolute inset-0 transition-opacity duration-200 opacity-0 dark:opacity-100" />
-                    </>
+                    <AvatarImage
+                      src="/default-avy.png"
+                      alt="Default Avatar"
+                      className={`relative z-10 object-cover ${
+                        avatarMedia.status === 'error'
+                          ? 'vzn-media-reveal vzn-media-reveal-avatar'
+                          : ''
+                      }`}
+                    />
                   ) : null}
-                  <AvatarFallback className="bg-muted">
-                    {avatarMedia.isLoading ? (
-                      <progress
-                        aria-label="Loading profile avatar"
-                        className="vzn-loading-spinner vzn-loading-spinner-sm"
-                      />
-                    ) : null}
-                  </AvatarFallback>
+                  <AvatarFallback className="bg-transparent" />
                 </Avatar>
               </div>
 
@@ -301,4 +340,4 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
       )}
     </div>
   );
-} 
+}

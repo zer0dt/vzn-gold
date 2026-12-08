@@ -7,6 +7,7 @@ import { Post } from './Post/index'
 import CommentSheet from './CommentSheet'
 import { LiquidGlassCard } from './ui/liquid-glass-card'
 import { useBlockHeightContext } from '@/app/contexts/BlockHeightContext'
+import { formatProfileDisplayName } from '@/app/lib/display-username'
 import { useMinterStream } from '@/app/hooks/useMinterStream'
 import {
   patchLockSummariesAcrossPostCaches,
@@ -52,8 +53,13 @@ export function ClientPost({ post }: ClientPostProps) {
 
   useMinterStream({ enabled: Boolean(post.txid), onMint: handleNewMint })
 
+  const ownerUsername = formatProfileDisplayName(post.profile?.username, {
+    bapId: post.profile?.bap_id,
+    fallback: '',
+  })
+
   return (
-    <LiquidGlassCard interactive={false} className="rounded-3xl">
+    <LiquidGlassCard interactive={false} className="rounded-none">
       <Post
         post={post}
         blockHeight={blockHeight}
@@ -68,6 +74,7 @@ export function ClientPost({ post }: ClientPostProps) {
         postTxid={post.txid}
         ownerUserId={post.user_id ?? ''}
         ownerBapId={post.profile?.bap_id}
+        ownerUsername={ownerUsername || null}
       />
     </LiquidGlassCard>
   )

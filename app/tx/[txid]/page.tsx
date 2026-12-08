@@ -93,7 +93,7 @@ async function PostWithData({ params }: { params: Promise<{ txid: string }> }) {
       </div>
 
       <Suspense fallback={
-        <LiquidGlassCard interactive={false} className="rounded-3xl">
+        <LiquidGlassCard interactive={false} className="rounded-none">
           <PostSkeleton />
         </LiquidGlassCard>
       }>
@@ -115,7 +115,7 @@ function TxPageSkeleton() {
         <div className="h-7 w-28 bg-muted rounded-full animate-pulse"></div>
       </div>
       
-      <LiquidGlassCard interactive={false} className="rounded-3xl">
+      <LiquidGlassCard interactive={false} className="rounded-none">
         <PostSkeleton />
       </LiquidGlassCard>
     </div>

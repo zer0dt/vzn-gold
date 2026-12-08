@@ -39,6 +39,7 @@ import {
 import { replyQueryKeys } from "@/app/lib/query-keys";
 import { syncReplyCountAcrossPostCaches } from "@/app/lib/posts";
 import {
+  cn,
   formatPublicKey,
   formatShortTxid,
   formatTimeAgo,
@@ -86,6 +87,7 @@ type CommentSheetProps = {
   postTxid: string;
   ownerUserId: string;
   ownerBapId?: string | null;
+  ownerUsername?: string | null;
   onReplyAdded?: () => void;
   inline?: boolean;
 };
@@ -244,6 +246,7 @@ export default function CommentSheet({
   postTxid,
   ownerUserId,
   ownerBapId,
+  ownerUsername,
   onReplyAdded,
   inline = false,
 }: CommentSheetProps) {
@@ -279,12 +282,20 @@ export default function CommentSheet({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isImageProcessing, setIsImageProcessing] = useState(false);
   const [selectedImage, setSelectedImage] = useState<PreparedPostImage | null>(null);
+  const [isRemovingImage, setIsRemovingImage] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
-  const [progress, setProgress] = useState(0);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [isInlineExpanded, setIsInlineExpanded] = useState(false);
   const commentsContainerRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const inlineTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const removeImageTimerRef = useRef<number | null>(null);
   const queryClient = useQueryClient();
+
+  const isComposerActive =
+    isInlineExpanded ||
+    comment.length > 0 ||
+    Boolean(selectedImage) ||
+    isSubmitting;
 
   // Extract the query function to avoid duplication
   const fetchRepliesWithProfiles = async () => {
@@ -320,25 +331,30 @@ export default function CommentSheet({
     }
   }, [replies]);
 
+  // Auto-grow inline reply textarea smoothly just like PostSheet
   useEffect(() => {
-    let interval: number | undefined;
+    const el = inlineTextareaRef.current;
+    if (!inline || !el) return;
+    const hasVisibleImage = Boolean(selectedImage && !isRemovingImage);
+    const minHeight = isComposerActive
+      ? hasVisibleImage
+        ? 40
+        : 56
+      : 36;
+    const maxHeight = 240;
+    el.style.height = "auto";
+    const nextHeight =
+      comment.length === 0
+        ? minHeight
+        : Math.min(Math.max(el.scrollHeight, minHeight), maxHeight);
+    el.style.height = `${nextHeight}px`;
+  }, [inline, comment, isComposerActive, selectedImage, isRemovingImage]);
 
-    if (isSubmitting) {
-      setElapsedSeconds(0);
-      interval = window.setInterval(() => {
-        setElapsedSeconds((seconds) => seconds + 1);
-      }, 1000);
-    }
-
+  useEffect(() => {
     return () => {
-      if (interval) {
-        window.clearInterval(interval);
+      if (removeImageTimerRef.current !== null) {
+        window.clearTimeout(removeImageTimerRef.current);
       }
-    };
-  }, [isSubmitting]);
-
-  useEffect(() => {
-    return () => {
       if (selectedImage?.previewUrl) {
         URL.revokeObjectURL(selectedImage.previewUrl);
       }
@@ -358,6 +374,11 @@ export default function CommentSheet({
       return;
     }
 
+    if (removeImageTimerRef.current !== null) {
+      window.clearTimeout(removeImageTimerRef.current);
+      removeImageTimerRef.current = null;
+    }
+    setIsRemovingImage(false);
     setImageError(null);
     setIsImageProcessing(true);
 
@@ -380,20 +401,32 @@ export default function CommentSheet({
   };
 
   const handleRemoveImage = () => {
-    if (selectedImage?.previewUrl) {
-      URL.revokeObjectURL(selectedImage.previewUrl);
-    }
-    setSelectedImage(null);
+    if (!selectedImage || isRemovingImage) return;
+    setIsRemovingImage(true);
     setImageError(null);
     if (imageInputRef.current) {
       imageInputRef.current.value = "";
     }
+    const urlToRevoke = selectedImage.previewUrl;
+    removeImageTimerRef.current = window.setTimeout(() => {
+      removeImageTimerRef.current = null;
+      if (urlToRevoke) {
+        URL.revokeObjectURL(urlToRevoke);
+      }
+      setSelectedImage(null);
+      setIsRemovingImage(false);
+    }, 220);
   };
 
   const resetImageState = () => {
+    if (removeImageTimerRef.current !== null) {
+      window.clearTimeout(removeImageTimerRef.current);
+      removeImageTimerRef.current = null;
+    }
     if (selectedImage?.previewUrl) {
       URL.revokeObjectURL(selectedImage.previewUrl);
     }
+    setIsRemovingImage(false);
     setSelectedImage(null);
     setImageError(null);
     if (imageInputRef.current) {
@@ -431,7 +464,6 @@ export default function CommentSheet({
     }
     try {
       setIsSubmitting(true);
-      setProgress(25);
 
       // Generate AIP signature via builtin WIF or BRC-100 wallet
       const aipData = await signContentWithActiveWallet(
@@ -455,8 +487,6 @@ export default function CommentSheet({
         return;
       }
 
-      setProgress(50);
-
       // Call server-side API to sign and broadcast the reply transaction
       // This keeps the APP_PAYMENT_KEY secure on the server
       const signResponse = await fetch("/api/sign-and-pay", {
@@ -475,8 +505,6 @@ export default function CommentSheet({
         }),
       });
 
-      setProgress(80);
-
       if (!signResponse.ok) {
         const error = await signResponse.json();
         console.error("Sign and pay error:", error);
@@ -484,7 +512,6 @@ export default function CommentSheet({
       }
 
       const { txid } = await signResponse.json();
-      setProgress(85);
 
       const newReply: Reply = {
         txid,
@@ -564,21 +591,13 @@ export default function CommentSheet({
         });
 
       // Reset form
-      setProgress(100);
-      setElapsedSeconds(0);
       setComment("");
       resetImageState();
+      setIsInlineExpanded(false);
       commentDrafts.delete(postTxid);
       onReplyAdded?.();
-
-      // Reset progress after a brief delay
-      setTimeout(() => {
-        setProgress(0);
-      }, 500);
     } catch (error) {
       console.error("Error submitting reply:", error);
-      setProgress(0);
-      setElapsedSeconds(0);
       // Show error to user
       toast({
         title: "Error posting reply",
@@ -723,24 +742,64 @@ export default function CommentSheet({
           </span>
         </button>
       </div>
-      {progress > 0 && (
-        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-border/60">
-          <div
-            className="h-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 transition-[width] duration-150"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-      )}
     </div>
   );
 
   if (inline) {
     return (
       <div className="border-t border-foreground/10 dark:border-white/10 font-post-sans">
-        {/* Minimal X-style inline reply composer */}
-        <div className="px-4 py-3.5 border-b border-foreground/10 dark:border-white/10">
-          <div className="flex gap-3">
-            <Avatar className="h-9 w-9 flex-shrink-0 bg-muted ring-1 ring-foreground/10 dark:ring-white/15 mt-0.5">
+        {/* X-style inline reply composer (mirrors PostSheet typography & polish) */}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleSubmit();
+          }}
+          className="border-b border-foreground/10 px-4 py-3.5 dark:border-white/10"
+          onFocus={() => setIsInlineExpanded(true)}
+          onBlur={(event) => {
+            if (
+              !event.currentTarget.contains(event.relatedTarget as Node | null) &&
+              !comment.trim() &&
+              !selectedImage &&
+              !isSubmitting
+            ) {
+              setIsInlineExpanded(false);
+            }
+          }}
+        >
+          {ownerUsername && (
+            <div
+              aria-hidden={!isComposerActive}
+              className={cn(
+                "grid pl-[52px] transition-[grid-template-rows,opacity,margin] duration-200 ease-out motion-reduce:transition-none",
+                isComposerActive
+                  ? "mb-1.5 grid-rows-[1fr] opacity-100"
+                  : "pointer-events-none mb-0 grid-rows-[0fr] opacity-0",
+              )}
+            >
+              <div className="overflow-hidden">
+                <p className="truncate text-[13px] text-muted-foreground">
+                  Replying to{" "}
+                  <span className="font-medium text-amber-700 dark:text-amber-300">
+                    {ownerUsername}
+                  </span>
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div
+            className={cn(
+              "flex gap-3",
+              isComposerActive ? "items-start" : "items-center",
+            )}
+          >
+            <Avatar
+              className={cn(
+                "h-10 w-10 flex-shrink-0 bg-muted ring-1 ring-foreground/10 dark:ring-white/15",
+                isComposerActive && "mt-0.5",
+              )}
+            >
               {viewerAvatarSrc ? (
                 <AvatarImage src={viewerAvatarSrc} alt={profileUsername || "You"} />
               ) : (
@@ -750,19 +809,60 @@ export default function CommentSheet({
                 {(profileUsername?.charAt(0) || "U").toUpperCase()}
               </AvatarFallback>
             </Avatar>
+
             <div className="min-w-0 flex-1">
-              <Textarea
-                id="inline-reply-textarea"
-                placeholder={selectedImage ? "Add a caption…" : "Post your reply"}
-                value={comment}
-                onChange={handleCommentChange}
-                rows={2}
-                className="vzn-liquid-glass-input min-h-[60px] w-full resize-none rounded-2xl px-3.5 py-2.5 text-[15px] leading-6 text-foreground placeholder:text-muted-foreground/75 focus-visible:ring-2 focus-visible:ring-amber-400/30 focus-visible:ring-offset-0"
-                disabled={!user || !isWalletReady}
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="off"
-              />
+              <div
+                className={cn(
+                  "flex gap-3",
+                  isComposerActive ? "items-start" : "items-center",
+                )}
+              >
+                <Textarea
+                  ref={inlineTextareaRef}
+                  id="inline-reply-textarea"
+                  placeholder={selectedImage ? "Add a caption…" : "Post your reply"}
+                  value={comment}
+                  onChange={handleCommentChange}
+                  rows={1}
+                  className={cn(
+                    "w-full resize-none rounded-none border-0 bg-transparent px-0 font-nordwand text-[17px] leading-relaxed font-normal text-foreground shadow-none placeholder:text-muted-foreground/75 focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0",
+                    isComposerActive
+                      ? selectedImage && !isRemovingImage
+                        ? "min-h-[40px] py-1"
+                        : "min-h-[56px] py-1"
+                      : "min-h-[36px] overflow-hidden py-1.5",
+                  )}
+                  style={{
+                    WebkitAppearance: "none",
+                    WebkitTapHighlightColor: "transparent",
+                    fontSize: "17px",
+                  }}
+                  maxLength={2000}
+                  disabled={!user || !isWalletReady || isSubmitting}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                />
+
+                {!isComposerActive && (
+                  <button
+                    type="button"
+                    onClick={handleSubmit}
+                    disabled={
+                      isSubmitting ||
+                      isImageProcessing ||
+                      !user ||
+                      !isWalletReady ||
+                      (!comment.trim() && !selectedImage)
+                    }
+                    className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active inline-flex h-9 min-w-[78px] shrink-0 items-center justify-center rounded-full px-5 text-sm font-semibold text-amber-800 hover:text-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-45 dark:text-amber-300 dark:hover:text-amber-200"
+                  >
+                    Reply
+                  </button>
+                )}
+              </div>
+
               <input
                 ref={imageInputRef}
                 type="file"
@@ -773,81 +873,107 @@ export default function CommentSheet({
               />
 
               {selectedImage && (
-                <div className="vzn-liquid-glass-inset mt-2.5 overflow-hidden rounded-2xl">
-                  <div className="relative flex max-h-48 items-center justify-center bg-foreground/5 dark:bg-black/20 p-2">
-                    <Image
-                      src={selectedImage.previewUrl}
-                      alt="Selected reply attachment"
-                      width={selectedImage.width}
-                      height={selectedImage.height}
-                      className="block h-auto max-h-44 w-auto max-w-full rounded-xl ring-1 ring-black/10"
-                      unoptimized
-                    />
-                    <span className="absolute right-2 top-2">
+                <div
+                  className={cn(
+                    "mt-2 grid transition-[grid-template-rows,opacity,transform] duration-200 ease-out motion-reduce:transition-none",
+                    isRemovingImage
+                      ? "grid-rows-[0fr] opacity-0 scale-[0.97]"
+                      : "grid-rows-[1fr] opacity-100 scale-100 animate-in fade-in zoom-in-[0.98] duration-200",
+                  )}
+                >
+                  <div className="overflow-hidden">
+                    <div className="relative inline-block max-w-full overflow-hidden rounded-2xl ring-1 ring-black/10 dark:ring-white/15 shadow-sm">
+                      <Image
+                        src={selectedImage.previewUrl}
+                        alt="Selected reply attachment"
+                        width={selectedImage.width}
+                        height={selectedImage.height}
+                        className="block h-auto max-h-[300px] w-auto max-w-full object-contain"
+                        unoptimized
+                      />
                       <button
                         type="button"
                         onClick={handleRemoveImage}
-                        className="vzn-liquid-glass-btn flex h-7 w-7 items-center justify-center rounded-full text-foreground"
+                        className="absolute right-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-md transition-colors hover:bg-black/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 disabled:pointer-events-none disabled:opacity-50"
                         aria-label="Remove selected image"
-                        disabled={isSubmitting}
+                        disabled={isSubmitting || isRemovingImage}
                       >
-                        <X className="h-3.5 w-3.5" />
+                        <X className="h-4 w-4" />
                       </button>
-                    </span>
+                      <span className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-full bg-black/65 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-white/90 backdrop-blur-md">
+                        {selectedImage.mediaType.replace("image/", "")} · {formatImageSize(selectedImage.size)}
+                      </span>
+                    </div>
                   </div>
                 </div>
               )}
 
               {imageError && (
-                <p className="mt-1.5 text-xs text-destructive">{imageError}</p>
+                <p className="mt-1.5 text-sm text-destructive">{imageError}</p>
               )}
 
-              <div className="mt-2.5 flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => imageInputRef.current?.click()}
-                  disabled={isSubmitting || isImageProcessing || !user || !isWalletReady}
-                  className="-ml-1.5 inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/40 hover:text-amber-700 disabled:pointer-events-none disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-amber-300"
-                  aria-label="Add image"
-                  title="Add image"
-                >
-                  {isImageProcessing ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <ImagePlus className="h-4 w-4" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSubmit}
-                  disabled={
-                    isSubmitting ||
-                    isImageProcessing ||
-                    !user ||
-                    !isWalletReady ||
-                    (!comment.trim() && !selectedImage)
-                  }
-                  className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active inline-flex h-8 items-center justify-center rounded-full px-4 text-xs font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-45"
-                >
-                  {isSubmitting ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    "Reply"
-                  )}
-                </button>
-              </div>
+              <div
+                aria-hidden={!isComposerActive}
+                className={cn(
+                  "grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
+                  isComposerActive
+                    ? "grid-rows-[1fr] opacity-100"
+                    : "pointer-events-none grid-rows-[0fr] opacity-0",
+                )}
+              >
+                <div className="overflow-hidden">
+                  <div className="mt-2.5 flex items-center justify-between gap-3 border-t border-foreground/[0.08] pt-2.5 dark:border-white/[0.09]">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        tabIndex={isComposerActive ? 0 : -1}
+                        onClick={() => imageInputRef.current?.click()}
+                        disabled={isSubmitting || isImageProcessing || !user || !isWalletReady}
+                        className="-ml-2 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-foreground/75 transition-colors hover:bg-white/60 hover:text-amber-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-50 dark:text-muted-foreground dark:hover:bg-white/[0.08] dark:hover:text-amber-300"
+                        aria-label="Add image"
+                        title="Add image"
+                      >
+                        {isImageProcessing ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <ImagePlus className="h-4 w-4" />
+                        )}
+                      </button>
+                      {comment.length > 0 && (
+                        <span className="font-mono text-[10px] tabular-nums uppercase tracking-[0.14em] text-muted-foreground">
+                          {comment.length}/2000
+                        </span>
+                      )}
+                    </div>
 
-              {progress > 0 && (
-                <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full border border-white/40 bg-foreground/10 dark:border-white/10 dark:bg-black/35">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_12px_-2px_rgba(245,158,11,0.7)] transition-[width] duration-150"
-                    style={{ width: `${progress}%` }}
-                  />
+                    <button
+                      type="button"
+                      tabIndex={isComposerActive ? 0 : -1}
+                      onClick={handleSubmit}
+                      disabled={
+                        isSubmitting ||
+                        isImageProcessing ||
+                        !user ||
+                        !isWalletReady ||
+                        (!comment.trim() && !selectedImage)
+                      }
+                      className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active group inline-flex h-9 min-w-[84px] shrink-0 items-center justify-center rounded-full px-5 text-sm font-semibold text-amber-800 hover:text-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-45 dark:text-amber-300 dark:hover:text-amber-200"
+                    >
+                      <span className="pointer-events-none absolute inset-0 bg-gradient-to-r from-amber-400/0 via-amber-400/10 to-amber-400/0 opacity-0 transition-opacity group-hover:opacity-100" />
+                      <span className="relative flex h-5 items-center justify-center">
+                        {isSubmitting ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <span>Reply</span>
+                        )}
+                      </span>
+                    </button>
+                  </div>
                 </div>
-              )}
+              </div>
             </div>
           </div>
-        </div>
+        </form>
 
         {/* Edge-to-edge replies thread */}
         <div ref={commentsContainerRef}>

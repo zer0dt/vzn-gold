@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Loader2, Zap } from "lucide-react";
+import { ArrowRight, Zap } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card";
+import { Skeleton } from "@/app/components/ui/skeleton";
 import { useInstantMint } from "@/app/hooks/use-instant-mint";
 import { useVznContractConfig } from "@/app/hooks/use-vzn-contract-config";
 import { formatBasketUsd } from "../format-fiat";
@@ -54,48 +55,62 @@ export default function BasketDetailsTab(props: BasketDetailsTabProps) {
       <LiquidGlassCard className="w-full rounded-3xl p-5 sm:p-6">
         <div className="space-y-4">
           <div className="text-center">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+            <p className="font-mono text-[10px] leading-[15px] uppercase tracking-[0.14em] text-muted-foreground">
               Basket balance
             </p>
-            <div className="mt-1 flex items-baseline justify-center gap-1.5">
+            <div className="mt-1 flex h-7 sm:h-8 items-center justify-center gap-1.5">
               {isFetchingBalance ? (
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-2xl font-bold tabular-nums text-foreground">
-                    …
-                  </span>
-                  <Loader2 className="h-4 w-4 animate-spin text-amber-500 dark:text-amber-400" />
+                <div
+                  role="status"
+                  aria-busy="true"
+                  aria-label="Loading basket balance"
+                  className="flex items-center justify-center gap-1.5"
+                >
+                  <span className="sr-only">Loading basket balance…</span>
+                  <Skeleton className="h-6 sm:h-7 w-28 rounded-full" />
+                  <Skeleton className="h-3.5 w-8 rounded-full" />
                 </div>
               ) : (
-                <>
+                <div className="flex items-baseline justify-center gap-1.5">
                   <span className="font-mono text-2xl sm:text-[28px] font-bold leading-none tabular-nums text-foreground">
                     {walletBalance.toLocaleString("en-US")}
                   </span>
-                  <span className="font-mono text-xs sm:text-sm font-normal tracking-[0.06em] text-muted-foreground">
+                  <span className="font-mono text-xs sm:text-sm font-normal leading-none tracking-[0.06em] text-muted-foreground">
                     sats
                   </span>
-                </>
+                </div>
               )}
             </div>
-            <p
-              className="mt-1 font-mono text-xs tabular-nums tracking-[0.06em] text-muted-foreground"
-              title={isFetchingBalance ? undefined : usd.exact}
-            >
-              {isFetchingBalance ? "…" : usd.compact}
-            </p>
+            <div className="mt-1 flex h-4 items-center justify-center">
+              {isFetchingBalance ? (
+                <Skeleton className="h-3 w-14 rounded-full" />
+              ) : (
+                <p
+                  className="font-mono text-xs leading-4 tabular-nums tracking-[0.06em] text-muted-foreground"
+                  title={usd.exact}
+                >
+                  {usd.compact}
+                </p>
+              )}
+            </div>
 
             <div className="mt-3 flex justify-center">
               <Link
                 href="/basket/details"
                 onClick={(e) => e.stopPropagation()}
-                className="vzn-liquid-glass-btn group inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs text-foreground/85 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45"
+                className="vzn-liquid-glass-btn group inline-flex h-7 items-center gap-1.5 rounded-full px-3.5 text-xs text-foreground/85 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45"
               >
-                <span className="font-mono tabular-nums">
-                  {isFetchingBalance ? "…" : utxoStatusLabel}
-                </span>
+                {isFetchingBalance ? (
+                  <Skeleton className="h-3 w-28 rounded-full" />
+                ) : (
+                  <span className="font-mono leading-4 tabular-nums">
+                    {utxoStatusLabel}
+                  </span>
+                )}
                 <span aria-hidden="true" className="text-muted-foreground">
                   ·
                 </span>
-                <span className="font-sans font-medium">Inspect</span>
+                <span className="font-sans font-medium leading-4">Inspect</span>
                 <ArrowRight
                   className="h-3 w-3 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground"
                   aria-hidden="true"
@@ -139,10 +154,10 @@ export default function BasketDetailsTab(props: BasketDetailsTabProps) {
               <Zap className="h-[18px] w-[18px]" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <div className="text-sm font-semibold leading-tight text-foreground">
+              <div className="text-sm font-semibold leading-[18px] text-foreground">
                 1-tap mint
               </div>
-              <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+              <p className="mt-0.5 text-[11px] leading-[15px] text-muted-foreground">
                 Skip lock-like confirmation
               </p>
             </div>
