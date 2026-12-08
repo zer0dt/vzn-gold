@@ -8,6 +8,7 @@ import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
 import { Skeleton } from '@/app/components/ui/skeleton'
 import { useNetworkStats } from '@/app/hooks/use-network-stats'
 import { formatTokenTicker } from '@/app/lib/formatTokenTicker'
+import { formatCompactBasketAmount } from '../format-fiat'
 import type { Bsv21UnspentUtxo } from '@/app/api/overlay/bsv21/unspent/route'
 
 export default function BasketTokensTab({
@@ -21,6 +22,8 @@ export default function BasketTokensTab({
 }) {
   const { data } = useNetworkStats()
   const ticker = formatTokenTicker(data?.symbol ?? 'VZN')
+  const exactBalanceLabel = vznBalance.toLocaleString('en-US')
+  const compactBalanceLabel = formatCompactBasketAmount(vznBalance)
 
   const [isExpanded, setIsExpanded] = useState(false)
   const [expandedPosts, setExpandedPosts] = useState<Record<string, boolean>>({})
@@ -107,7 +110,7 @@ export default function BasketTokensTab({
         </div>
         <div className="min-w-0">
           <div className="flex h-7 items-center gap-1.5">
-            <h3 className="font-nordwand text-lg sm:text-xl leading-7 font-bold tracking-tight text-foreground whitespace-nowrap">
+            <h3 className="font-nordwand text-base sm:text-xl leading-7 font-bold tracking-tight text-foreground whitespace-nowrap">
               Vision Token
             </h3>
             {canExpand && (
@@ -133,9 +136,13 @@ export default function BasketTokensTab({
             <Skeleton className="h-3 w-8 rounded-full" />
           </div>
         ) : (
-          <div className="flex items-baseline justify-end gap-1.5">
-            <span className="font-bitcount text-xl sm:text-2xl leading-none font-normal tabular-nums text-foreground">
-              {vznBalance.toLocaleString()}
+          <div
+            className="flex items-baseline justify-end gap-1.5"
+            title={`${exactBalanceLabel} ${ticker}`}
+          >
+            <span className="font-bitcount text-lg sm:text-2xl leading-none font-normal tabular-nums text-foreground">
+              <span className="sm:hidden">{compactBalanceLabel}</span>
+              <span className="hidden sm:inline">{exactBalanceLabel}</span>
             </span>
             <span className="font-mono text-[11px] leading-none tracking-[0.06em] text-muted-foreground">
               {ticker}
@@ -153,12 +160,12 @@ export default function BasketTokensTab({
           type="button"
           onClick={() => setIsExpanded((prev) => !prev)}
           aria-expanded={effectiveExpanded}
-          className="flex w-full items-center justify-between gap-3 text-left focus-visible:outline-none"
+          className="flex w-full items-center justify-between gap-2 sm:gap-4 text-left focus-visible:outline-none"
         >
           {headerContent}
         </button>
       ) : (
-        <div className="flex w-full items-center justify-between gap-3 text-left">
+        <div className="flex w-full items-center justify-between gap-2 sm:gap-4 text-left">
           {headerContent}
         </div>
       )}

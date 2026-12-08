@@ -65,14 +65,9 @@ export function BasketCreatorRewardsCardSkeleton() {
           </div>
         </div>
 
-        <div className="flex h-10 sm:h-11 shrink-0 flex-col items-end justify-center">
-          <div className="flex h-5 sm:h-6 items-center justify-end gap-1.5">
-            <Skeleton className="h-4 sm:h-5 w-20 rounded-full" />
-            <Skeleton className="h-3 w-7 rounded-full" />
-          </div>
-          <div className="mt-1 flex h-4 items-center justify-end">
-            <Skeleton className="h-3 w-12 rounded-full" />
-          </div>
+        <div className="flex h-6 shrink-0 items-center justify-end gap-1.5">
+          <Skeleton className="h-5 sm:h-6 w-20 rounded-full" />
+          <Skeleton className="h-3 w-7 rounded-full" />
         </div>
       </div>
     </LiquidGlassCard>
@@ -120,8 +115,14 @@ export function BasketSkeleton({ label = 'Loading basket…' }: { label?: string
           <BasketDetailsCardSkeleton />
 
           <div className="space-y-3 pt-1">
-            <div className="flex h-[15px] items-center px-1">
-              <Skeleton className="h-2.5 w-28 rounded-full" />
+            <div className="flex items-center gap-3 px-1 pt-2">
+              <div className="flex h-7 items-center">
+                <Skeleton className="h-5 w-24 rounded-full" />
+              </div>
+              <span
+                aria-hidden="true"
+                className="h-px flex-1 bg-gradient-to-r from-amber-500/25 via-foreground/10 to-transparent dark:from-amber-400/20 dark:via-white/10"
+              />
             </div>
             <BasketCreatorRewardsCardSkeleton />
             <BasketTokensCardSkeleton />

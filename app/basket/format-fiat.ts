@@ -1,3 +1,16 @@
+const compactAmountFormatter = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumSignificantDigits: 3,
+});
+
+export function formatCompactBasketAmount(value: number): string {
+  if (!Number.isFinite(value)) return "0";
+  if (Math.abs(value) >= 10_000) {
+    return compactAmountFormatter.format(value);
+  }
+  return value.toLocaleString("en-US");
+}
+
 export function formatBasketUsd(rawUsd: string | number): {
   compact: string;
   exact: string;

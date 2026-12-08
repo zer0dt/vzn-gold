@@ -13,7 +13,7 @@ import {
   sweepCreatorRewardsToMainWallet,
   type CreatorRewardsSummary,
 } from '@/app/lib/brc100/creator-rewards'
-import { formatBasketUsd } from '../format-fiat'
+import { formatBasketUsd, formatCompactBasketAmount } from '../format-fiat'
 
 export default function BasketCreatorRewardsTab({
   calculateUSDValue,
@@ -31,6 +31,7 @@ export default function BasketCreatorRewardsTab({
   const [lastSweepTxid, setLastSweepTxid] = useState<string | null>(null)
   const [isExpanded, setIsExpanded] = useState(false)
   const [expandedPosts, setExpandedPosts] = useState<Record<string, boolean>>({})
+  const [showFiat, setShowFiat] = useState(false)
   const [isConfirmingWithdraw, setIsConfirmingWithdraw] = useState(false)
 
   useEffect(() => {
@@ -140,84 +141,102 @@ export default function BasketCreatorRewardsTab({
   }, [summary?.utxos])
 
   const usd = formatBasketUsd(calculateUSDValue(totalSatoshis))
+  const exactSatoshisLabel = totalSatoshis.toLocaleString('en-US')
+  const compactSatoshisLabel = formatCompactBasketAmount(totalSatoshis)
 
-  const headerContent = (
+  const titleContent = (
     <>
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-300">
-          <Sparkles className="h-5 w-5" />
-        </div>
-        <div className="min-w-0">
-          <div className="flex h-7 items-center gap-1.5">
-            <h3 className="font-nordwand text-lg sm:text-xl leading-7 font-bold tracking-tight text-foreground whitespace-nowrap">
-              Creator Rewards
-            </h3>
-            {canExpand && (
-              <ChevronDown
-                className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out motion-reduce:transition-none ${
-                  effectiveExpanded ? 'rotate-180' : ''
-                }`}
-              />
-            )}
-          </div>
-        </div>
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-300">
+        <Sparkles className="h-5 w-5" />
       </div>
-
-      <div className="flex h-10 sm:h-11 shrink-0 flex-col items-end justify-center text-right">
-        {isLoading && !summary ? (
-          <div
-            role="status"
-            aria-busy="true"
-            aria-label="Loading creator rewards"
-            className="flex flex-col items-end"
-          >
-            <span className="sr-only">Loading creator rewards…</span>
-            <div className="flex h-5 sm:h-6 items-center justify-end gap-1.5">
-              <Skeleton className="h-4 sm:h-5 w-20 rounded-full" />
-              <Skeleton className="h-3 w-7 rounded-full" />
-            </div>
-            <div className="mt-1 flex h-4 items-center justify-end">
-              <Skeleton className="h-3 w-12 rounded-full" />
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col items-end">
-            <div className="flex h-5 sm:h-6 items-baseline justify-end gap-1.5">
-              <span className="font-bitcount text-xl sm:text-2xl leading-none font-normal tabular-nums text-foreground">
-                {totalSatoshis.toLocaleString()}
-              </span>
-              <span className="font-mono text-[11px] leading-none tracking-[0.06em] text-muted-foreground">
-                sats
-              </span>
-            </div>
-            <div
-              className="mt-1 flex h-4 items-center justify-end font-mono text-[11px] leading-4 tabular-nums tracking-[0.06em] text-muted-foreground"
-              title={usd.exact}
-            >
-              {effectiveExpanded ? usd.exact : usd.compact}
-            </div>
-          </div>
-        )}
+      <div className="min-w-0">
+        <div className="flex h-7 items-center gap-1.5">
+          <h3 className="font-nordwand text-base sm:text-xl leading-7 font-bold tracking-tight text-foreground whitespace-nowrap">
+            Creator Rewards
+          </h3>
+          {canExpand && (
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out motion-reduce:transition-none ${
+                effectiveExpanded ? 'rotate-180' : ''
+              }`}
+            />
+          )}
+        </div>
       </div>
     </>
   )
 
   return (
     <LiquidGlassCard className="rounded-3xl p-4 sm:p-5">
-      {canExpand ? (
-        <button
-          type="button"
-          onClick={toggleExpanded}
-          aria-expanded={effectiveExpanded}
-          className="flex w-full items-center justify-between gap-3 sm:gap-4 text-left focus-visible:outline-none"
-        >
-          {headerContent}
-        </button>
-      ) : (
-        <div className="flex w-full items-center justify-between gap-3 sm:gap-4 text-left">
-          {headerContent}
+      <div className="flex w-full items-center justify-between gap-2 sm:gap-4">
+        {canExpand ? (
+          <button
+            type="button"
+            onClick={toggleExpanded}
+            aria-expanded={effectiveExpanded}
+            className="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none"
+          >
+            {titleContent}
+          </button>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-3 text-left">
+            {titleContent}
+          </div>
+        )}
+
+        <div className="flex h-6 shrink-0 items-center justify-end text-right">
+          {isLoading && !summary ? (
+            <div
+              role="status"
+              aria-busy="true"
+              aria-label="Loading creator rewards"
+              className="flex items-center justify-end gap-1.5"
+            >
+              <span className="sr-only">Loading creator rewards…</span>
+              <Skeleton className="h-5 sm:h-6 w-20 rounded-full" />
+              <Skeleton className="h-3 w-7 rounded-full" />
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowFiat((prev) => !prev)}
+              aria-pressed={showFiat}
+              aria-label={
+                showFiat
+                  ? `Showing ${usd.exact} USD. Switch to satoshis`
+                  : `Showing ${totalSatoshis.toLocaleString()} sats. Switch to USD`
+              }
+              title={
+                showFiat
+                  ? `${totalSatoshis.toLocaleString()} sats — click to show sats`
+                  : `${usd.exact} — click to show USD`
+              }
+              className="flex cursor-pointer items-baseline justify-end gap-1.5 rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45"
+            >
+              {showFiat ? (
+                <>
+                  <span className="font-bitcount text-lg sm:text-2xl leading-none font-normal tabular-nums text-foreground">
+                    {usd.exact}
+                  </span>
+                  <span className="font-mono text-[11px] leading-none tracking-[0.06em] text-muted-foreground">
+                    USD
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="font-bitcount text-lg sm:text-2xl leading-none font-normal tabular-nums text-foreground">
+                    <span className="sm:hidden">{compactSatoshisLabel}</span>
+                    <span className="hidden sm:inline">{exactSatoshisLabel}</span>
+                  </span>
+                  <span className="font-mono text-[11px] leading-none tracking-[0.06em] text-muted-foreground">
+                    sats
+                  </span>
+                </>
+              )}
+            </button>
+          )}
         </div>
-      )}
+      </div>
 
       {canExpand && (
         <div

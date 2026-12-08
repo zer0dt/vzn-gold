@@ -538,9 +538,15 @@ export default function BasketClient() {
               />
 
               <div className="space-y-3 pt-1">
-                <p className="px-1 font-mono text-[10px] leading-[15px] uppercase tracking-[0.14em] text-muted-foreground">
-                  Earnings &amp; Tokens
-                </p>
+                <div className="flex items-center gap-3 px-1 pt-2">
+                  <h2 className="font-nordwand text-xl leading-7 font-bold uppercase tracking-[0.14em] text-foreground">
+                    Assets
+                  </h2>
+                  <span
+                    aria-hidden="true"
+                    className="h-px flex-1 bg-gradient-to-r from-amber-500/35 via-foreground/10 to-transparent dark:from-amber-400/30 dark:via-white/10"
+                  />
+                </div>
 
                 <BasketCreatorRewardsTab
                   calculateUSDValue={calculateUSDValue}

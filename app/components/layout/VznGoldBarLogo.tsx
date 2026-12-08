@@ -21,11 +21,11 @@ export function VznGoldBarLogo({ className }: VznGoldBarLogoProps) {
       <Image
         src="/icons/vzn.png"
         alt="VZN.gold"
-        width={1832}
-        height={471}
+        width={2172}
+        height={724}
         priority
         className={cn(
-          'relative h-11 w-auto select-none object-contain [filter:drop-shadow(0_2px_4px_rgba(120,53,15,0.22))_drop-shadow(0_0_14px_rgba(245,158,11,0.42))] dark:[filter:drop-shadow(0_0_16px_rgba(245,158,11,0.34))]',
+          'relative h-11 w-auto -translate-x-[2.5%] select-none object-contain [filter:drop-shadow(0_2px_4px_rgba(120,53,15,0.22))_drop-shadow(0_0_14px_rgba(245,158,11,0.42))] dark:[filter:drop-shadow(0_0_16px_rgba(245,158,11,0.34))]',
           className,
         )}
       />
