@@ -2,6 +2,7 @@ import { bsv, PubKeyHash, toByteString, TestWallet, type MethodCallOptions } fro
 import { LockLikeMint1ColorParallel } from '@/src/contracts/LockLikeMint1ColorParallel';
 import type { Post as PostType } from '@/types';
 import {
+  areAllRecentLocalLikesPresent,
   patchLockSummariesAcrossPostCaches,
   syncLikeAcrossPostCaches,
   type HydratedPost,
@@ -29,6 +30,9 @@ type ToastFunction = typeof import('@/app/hooks/use-toast').toast;
 
 /** Same baseline as mint broadcast path. If ARC returns fee-too-low, raise temporarily. */
 const MINT_TX_FEE_PER_KB = 150;
+
+/** Monotonic per-post sequence counter so earlier post-mint readbacks cannot overwrite later mints. */
+const postReadbackSeq = new Map<string, number>();
 
 type OverlayMinterResponse = {
   txid: string;
@@ -790,7 +794,7 @@ export async function handleConfirmLockAction(params: {
         toast({
           variant: 'destructive',
           title: 'Insufficient Funds',
-          description: 'No payment UTXOs found. Open Wallet → Prepare UTXOs, then try again.',
+          description: 'Go to Basket to prepare UTXOs, then try again.',
           duration: 4000,
         });
         return null;
@@ -830,7 +834,19 @@ export async function handleConfirmLockAction(params: {
       reservePendingMintFundingOutpointKeys(reservedFundingOutpointKeys);
 
       builtTx.from(fundingUtxos);
+      // Estimate final serialized size INCLUDING input 0's sCrypt unlocking script
+      // (which embeds the full contract locking script as scriptCode in SigHashPreimage
+      // plus method args), since `builtTx.change()` runs BEFORE `getUnlockingScript()`.
+      const contractLockingScriptBytes = Math.ceil((selectedMinter.script?.length ?? 0) / 2);
+      const estimatedUnlockingScriptBytes = contractLockingScriptBytes + 1024;
+      const baseEstimatedBytes =
+        typeof (builtTx as any)._estimateSize === 'function'
+          ? Number((builtTx as any)._estimateSize())
+          : builtTx.toBuffer().length + fundingUtxos.length * 148;
+      const estimatedFinalBytes = baseEstimatedBytes + estimatedUnlockingScriptBytes + 256;
+      const estimatedFeeSats = Math.ceil((estimatedFinalBytes / 1000) * MINT_TX_FEE_PER_KB);
       builtTx.feePerKb(MINT_TX_FEE_PER_KB);
+      builtTx.fee(estimatedFeeSats);
       builtTx.change(fundingAddress);
       fundingAdded = true;
 
@@ -900,10 +916,15 @@ export async function handleConfirmLockAction(params: {
     const tSign1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
     const rawtx = builtTx.toString();
+    const rawTxBytes = Math.floor(rawtx.length / 2);
+    const actualFeeSats = builtTx.getFee();
     console.log('[mint-beef] tx serialized (pre-beef-cache)', {
       mintId,
       signMs: fundingAdded ? Math.round(tSign1 - tSign0) : 0,
       rawtxChars: rawtx.length,
+      rawTxBytes,
+      actualFeeSats,
+      effectiveFeePerKb: rawTxBytes > 0 ? Math.round((actualFeeSats / rawTxBytes) * 1000) : 0,
       inputCount: builtTx.inputs.length,
       outputCount: builtTx.outputs.length,
       fundingAdded,
@@ -1121,6 +1142,9 @@ export async function handleConfirmLockAction(params: {
 
       // Read back the freshly admitted lock-likes directly from 1sat-stack (bypassing CloudFront
       // and Lambda's 5s snapshot) so both the Lock Terminal popover and exact sat totals sync.
+      const postKey = post.txid.toLowerCase();
+      const readbackSeq = (postReadbackSeq.get(postKey) ?? 0) + 1;
+      postReadbackSeq.set(postKey, readbackSeq);
       const refreshParams = new URLSearchParams({
         post: post.txid,
         refresh: '1',
@@ -1133,18 +1157,27 @@ export async function handleConfirmLockAction(params: {
       })
         .then(async (refreshRes) => {
           if (!refreshRes.ok) throw new Error(`refresh failed (${refreshRes.status})`);
+          if (postReadbackSeq.get(postKey) !== readbackSeq) return;
           const body = (await refreshRes.json()) as {
-            likesByPost?: Record<string, Array<{ sats_amount: number; unlock_height: number }>>;
+            likesByPost?: Record<
+              string,
+              Array<{ txid?: string; sats_amount: number; unlock_height: number }>
+            >;
           };
-          const freshLikes = body.likesByPost?.[post.txid.toLowerCase()];
+          if (postReadbackSeq.get(postKey) !== readbackSeq) return;
+          const freshLikes = body.likesByPost?.[postKey];
           if (Array.isArray(freshLikes)) {
-            queryClient.setQueryData(['lock-likes', post.txid], freshLikes);
             const activeFresh =
               latestBlockHeight > 0
                 ? freshLikes.filter((row) => row.unlock_height > latestBlockHeight)
                 : freshLikes;
+            if (areAllRecentLocalLikesPresent(post.txid, freshLikes)) {
+              queryClient.setQueryData(['lock-likes', post.txid], freshLikes);
+            } else {
+              void queryClient.invalidateQueries({ queryKey: ['lock-likes', post.txid] });
+            }
             patchLockSummariesAcrossPostCaches(queryClient, {
-              [post.txid.toLowerCase()]: {
+              [postKey]: {
                 totalSats: activeFresh.reduce((sum, row) => sum + row.sats_amount, 0),
                 count: activeFresh.length,
               },
@@ -1152,7 +1185,9 @@ export async function handleConfirmLockAction(params: {
           }
         })
         .catch(() => {
-          void queryClient.invalidateQueries({ queryKey: ['lock-likes', post.txid] });
+          if (postReadbackSeq.get(postKey) === readbackSeq) {
+            void queryClient.invalidateQueries({ queryKey: ['lock-likes', post.txid] });
+          }
         });
 
       // Refresh all visited TOP sub-tabs and user vault-locks totals in the background

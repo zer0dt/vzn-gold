@@ -18,6 +18,7 @@ import { useToast } from "@/app/hooks/use-toast";
 import { formatProfileDisplayName } from "@/app/lib/display-username";
 import { profilePath } from "@/app/lib/profile-path";
 import type { OverlayLockLikeWithLocker } from "@/app/lib/overlay/lock-likes";
+import { patchLockSummariesAcrossPostCaches } from "@/app/lib/posts";
 import { cn, formatSatsAbbreviated, formatShortTxid } from "@/app/lib/utils";
 import type { PostProps } from "./postTypes";
 
@@ -27,12 +28,19 @@ export const lockLikesQueryKey = (postTxid: string) => ["lock-likes", postTxid] 
 async function fetchLockLikes(
   postTxid: string,
   blockHeight?: number,
+  refresh = false,
 ): Promise<OverlayLockLikeWithLocker[]> {
   const params = new URLSearchParams({ post: postTxid });
   if (blockHeight && blockHeight > 0) {
     params.set("tip", String(Math.floor(blockHeight)));
   }
-  const response = await fetch(`/api/overlay/lock-likes?${params.toString()}`);
+  if (refresh) {
+    params.set("refresh", "1");
+  }
+  const response = await fetch(
+    `/api/overlay/lock-likes?${params.toString()}`,
+    refresh ? { cache: "no-store" } : undefined,
+  );
   const body = (await response.json().catch(() => ({}))) as {
     likesByPost?: Record<string, OverlayLockLikeWithLocker[]>;
     error?: string;
@@ -79,10 +87,16 @@ export const PostActions = React.memo(
     };
 
     const hasHydratedSummary = typeof post.locked_sats === "number";
+    const forceFreshDetailsRef = useRef(false);
+    const lastRevalidatedSummaryRef = useRef<number | null>(null);
 
     const { data: likes, isPending: likesPending, isFetching: likesFetching } = useQuery({
       queryKey: lockLikesQueryKey(post.txid),
-      queryFn: () => fetchLockLikes(post.txid, blockHeight),
+      queryFn: () => {
+        const refresh = forceFreshDetailsRef.current;
+        forceFreshDetailsRef.current = false;
+        return fetchLockLikes(post.txid, blockHeight, refresh);
+      },
       staleTime: 30_000,
       enabled: isPopoverOpen || !hasHydratedSummary,
     });
@@ -128,8 +142,30 @@ export const PostActions = React.memo(
       : (post.lock_count ?? (totalLockedSats > 0 ? 1 : 0));
 
     useEffect(() => {
-      if (!isPopoverOpen || !hasHydratedSummary || !hasDetailData) return;
-      if (detailTotalSats !== (post.locked_sats ?? 0)) {
+      if (!isPopoverOpen) {
+        lastRevalidatedSummaryRef.current = null;
+        return;
+      }
+      if (!hasHydratedSummary || !hasDetailData || likesFetching) return;
+      const summarySats = post.locked_sats ?? 0;
+      if (detailTotalSats === summarySats) {
+        lastRevalidatedSummaryRef.current = null;
+        return;
+      }
+      if (detailTotalSats > summarySats) {
+        // Lock Terminal loaded a fresher total than the card summary; sync it back
+        // so closing the popover never reverts the card to an older amount.
+        patchLockSummariesAcrossPostCaches(queryClient, {
+          [post.txid.toLowerCase()]: {
+            totalSats: detailTotalSats,
+            count: activeLikes.length,
+          },
+        });
+        return;
+      }
+      if (lastRevalidatedSummaryRef.current !== summarySats) {
+        lastRevalidatedSummaryRef.current = summarySats;
+        forceFreshDetailsRef.current = true;
         void queryClient.invalidateQueries({
           queryKey: lockLikesQueryKey(post.txid),
           exact: true,
@@ -139,7 +175,9 @@ export const PostActions = React.memo(
       isPopoverOpen,
       hasHydratedSummary,
       hasDetailData,
+      likesFetching,
       detailTotalSats,
+      activeLikes.length,
       post.locked_sats,
       post.txid,
       queryClient,

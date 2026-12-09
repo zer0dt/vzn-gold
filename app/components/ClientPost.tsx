@@ -1,7 +1,8 @@
 'use client'
 
-import { useCallback } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useCallback, useRef } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { singlePostQueryKeys } from '@/app/lib/query-keys'
 
 import { Post } from './Post/index'
 import CommentSheet from './CommentSheet'
@@ -20,11 +21,22 @@ interface ClientPostProps {
   showDivider?: boolean
 }
 
-export function ClientPost({ post }: ClientPostProps) {
+export function ClientPost({ post: initialPost }: ClientPostProps) {
   const { blockHeight } = useBlockHeightContext()
   const queryClient = useQueryClient()
+  const mintSummarySeqRef = useRef(0)
+
+  const { data: livePost } = useQuery<HydratedPost | null>({
+    queryKey: singlePostQueryKeys.byTxid(initialPost.txid),
+    queryFn: () => initialPost,
+    initialData: initialPost,
+    staleTime: Infinity,
+    enabled: false,
+  })
+  const post = livePost ?? initialPost
 
   const handleNewMint = useCallback(() => {
+    const seq = ++mintSummarySeqRef.current
     const params = new URLSearchParams({
       post: post.txid,
       summary: '1',
@@ -35,11 +47,11 @@ export function ClientPost({ post }: ClientPostProps) {
     }
     void fetch(`/api/overlay/lock-likes?${params.toString()}`, { cache: 'no-store' })
       .then(async (res) => {
-        if (!res.ok) return
+        if (!res.ok || seq !== mintSummarySeqRef.current) return
         const payload = (await res.json()) as {
           summariesByPost?: Record<string, LockLikeSummary>
         }
-        if (!payload.summariesByPost) return
+        if (!payload.summariesByPost || seq !== mintSummarySeqRef.current) return
         const changed = patchLockSummariesAcrossPostCaches(
           queryClient,
           payload.summariesByPost

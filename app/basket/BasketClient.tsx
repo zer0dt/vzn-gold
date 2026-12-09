@@ -158,11 +158,13 @@ export default function BasketClient() {
         maxMintFundingSplitCount(prepareSourceBalance, mintOutputSatoshis)
       )
       : 0;
-  const mintReadyUtxoCount = fundingOutputSummaries.filter((output) =>
+  const mintReadyOutputs = fundingOutputSummaries.filter((output) =>
     mintOutputSatoshis !== null
       ? output.satoshis >= mintOutputSatoshis
       : !output.isChangeTag
-  ).length;
+  );
+  const mintReadyUtxoCount = mintReadyOutputs.length;
+  const mintReadySats = mintReadyOutputs.reduce((sum, output) => sum + output.satoshis, 0);
   const changeUtxoCount = Math.max(0, fundingOutputSummaries.length - mintReadyUtxoCount);
 
   const requestedMintSplits = (() => {
@@ -331,8 +333,6 @@ export default function BasketClient() {
     }
 
     try {
-      setPrepareMintProgress({ stage: 'building' });
-      await new Promise((resolve) => setTimeout(resolve, 250));
       setPrepareMintProgress({ stage: 'broadcasting' });
 
       const txid = await prepareMintFundingOutputs(mintOutputSatoshis, requestedMintSplits);
@@ -341,8 +341,6 @@ export default function BasketClient() {
         return;
       }
 
-      setPrepareMintProgress({ stage: 'completed', txid });
-      await new Promise((resolve) => setTimeout(resolve, 1200));
       setIsPrepareMintDialogOpen(false);
       setMintSplitCount('1');
       setPrepareMintProgress({ stage: 'idle' });
@@ -529,6 +527,7 @@ export default function BasketClient() {
                 unconfirmedTxs={unconfirmedTxs}
                 fundingUtxoCount={fundingUtxoCount}
                 mintReadyUtxoCount={mintReadyUtxoCount}
+                mintReadySats={mintReadySats}
                 changeUtxoCount={changeUtxoCount}
                 isUpdatingProfile={isUpdatingProfile}
                 isSending={isSending}
@@ -930,99 +929,6 @@ export default function BasketClient() {
                     </p>
                   </div>
 
-                  {prepareMintProgress.stage !== 'idle' && (() => {
-                    const steps = [
-                      { stage: 'building', label: 'Building transaction' },
-                      { stage: 'broadcasting', label: 'Authorizing' },
-                      { stage: 'completed', label: 'Done' },
-                    ] as const;
-                    const order = ['building', 'broadcasting', 'completed'] as const;
-                    const currentIndex = order.indexOf(
-                      prepareMintProgress.stage as typeof order[number]
-                    );
-                    const isAllDone = prepareMintProgress.stage === 'completed';
-                    const progressPct = isAllDone
-                      ? 100
-                      : Math.round(((currentIndex + 0.5) / steps.length) * 100);
-
-                    return (
-                      <div className="vzn-liquid-glass-inset rounded-2xl p-3.5 sm:p-4 space-y-2.5">
-                        <div className="flex items-center justify-between px-1">
-                          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                            Transaction progress
-                          </span>
-                          <span
-                            className={`font-mono text-[10px] font-semibold uppercase tracking-[0.12em] ${isAllDone
-                              ? 'text-emerald-700 dark:text-emerald-300'
-                              : 'text-amber-700 dark:text-amber-300'
-                              }`}
-                          >
-                            {isAllDone
-                              ? 'Complete'
-                              : `Step ${Math.max(1, currentIndex + 1)} of ${steps.length}`}
-                          </span>
-                        </div>
-
-                        <div className="h-1 w-full overflow-hidden rounded-full bg-foreground/[0.08] dark:bg-white/[0.08]">
-                          <div
-                            className={`h-full rounded-full transition-all duration-500 ease-out ${isAllDone
-                              ? 'bg-gradient-to-r from-emerald-500 to-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.45)]'
-                              : 'bg-gradient-to-r from-amber-500 to-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.45)]'
-                              }`}
-                            style={{ width: `${progressPct}%` }}
-                          />
-                        </div>
-
-                        <div className="space-y-1.5 pt-0.5">
-                          {steps.map((step, stepIndex) => {
-                            const isCompletedStep =
-                              currentIndex > stepIndex ||
-                              (isAllDone && step.stage === 'completed');
-                            const isActive =
-                              !isCompletedStep &&
-                              prepareMintProgress.stage === step.stage;
-
-                            return (
-                              <div
-                                key={step.stage}
-                                className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 backdrop-blur-md transition-all duration-300 ${isActive
-                                  ? 'border-amber-500/35 bg-gradient-to-r from-amber-400/[0.16] via-amber-300/[0.09] to-white/60 text-amber-900 shadow-[0_4px_14px_-6px_rgba(217,119,6,0.28),inset_0_1px_0_rgba(255,255,255,0.85)] dark:border-amber-400/30 dark:from-amber-400/[0.18] dark:via-amber-500/[0.08] dark:to-white/[0.03] dark:text-amber-200 dark:shadow-[0_4px_16px_-6px_rgba(251,191,36,0.22),inset_0_1px_0_rgba(255,246,222,0.14)]'
-                                  : isCompletedStep
-                                    ? 'border-emerald-500/25 bg-gradient-to-r from-emerald-500/[0.12] via-emerald-400/[0.06] to-white/50 text-emerald-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] dark:border-emerald-400/25 dark:from-emerald-500/[0.15] dark:via-emerald-400/[0.07] dark:to-white/[0.02] dark:text-emerald-200 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-                                    : 'border-foreground/[0.06] bg-white/30 text-muted-foreground/75 dark:border-white/[0.06] dark:bg-white/[0.02] dark:text-muted-foreground/60'
-                                  }`}
-                              >
-                                <span
-                                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-all ${isCompletedStep
-                                    ? 'border-emerald-500/40 bg-emerald-500/20 text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-400/20 dark:text-emerald-300'
-                                    : isActive
-                                      ? 'border-amber-500/45 bg-amber-400/20 text-amber-700 dark:border-amber-400/45 dark:bg-amber-400/20 dark:text-amber-300'
-                                      : 'border-foreground/15 bg-foreground/[0.04] dark:border-white/15 dark:bg-white/[0.04]'
-                                    }`}
-                                >
-                                  {isCompletedStep ? (
-                                    <Check className="h-3 w-3 stroke-[2.5]" />
-                                  ) : isActive ? (
-                                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse dark:bg-amber-300" />
-                                  ) : (
-                                    <span className="h-1.5 w-1.5 rounded-full bg-foreground/20 dark:bg-white/20" />
-                                  )}
-                                </span>
-
-                                <span className="text-sm font-medium tracking-[-0.01em]">
-                                  {step.label}
-                                </span>
-
-                                {isActive && (
-                                  <Loader2 className="ml-auto h-3.5 w-3.5 animate-spin text-amber-700 dark:text-amber-300" />
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })()}
                 </div>
               </div>
 

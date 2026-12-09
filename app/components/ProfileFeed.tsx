@@ -227,10 +227,12 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
 
   const mountedProfileTxidsRef = useRef<string[]>([])
   mountedProfileTxidsRef.current = knownProfileTxids
+  const mintSummarySeqRef = useRef(0)
 
   const handleNewMint = useCallback(() => {
     const txids = mountedProfileTxidsRef.current.slice(0, 100)
     if (txids.length > 0) {
+      const seq = ++mintSummarySeqRef.current
       const params = new URLSearchParams({
         post: txids.join(','),
         summary: '1',
@@ -241,11 +243,11 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
       }
       void fetch(`/api/overlay/lock-likes?${params.toString()}`, { cache: 'no-store' })
         .then(async (res) => {
-          if (!res.ok) return
+          if (!res.ok || seq !== mintSummarySeqRef.current) return
           const payload = (await res.json()) as {
             summariesByPost?: Record<string, LockLikeSummary>
           }
-          if (!payload.summariesByPost) return
+          if (!payload.summariesByPost || seq !== mintSummarySeqRef.current) return
           const changed = patchLockSummariesAcrossPostCaches(
             queryClient,
             payload.summariesByPost

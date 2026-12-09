@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Zap } from "lucide-react";
+import { ArrowUpRight, Zap } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card";
 import { Skeleton } from "@/app/components/ui/skeleton";
@@ -21,6 +21,7 @@ export type BasketDetailsTabProps = {
   unconfirmedTxs: UnconfirmedTx[];
   fundingUtxoCount?: number;
   mintReadyUtxoCount?: number;
+  mintReadySats?: number;
   changeUtxoCount?: number;
   isUpdatingProfile: boolean;
   isSending: boolean;
@@ -36,6 +37,7 @@ export default function BasketDetailsTab(props: BasketDetailsTabProps) {
     calculateUSDValue,
     fundingUtxoCount = 0,
     mintReadyUtxoCount,
+    mintReadySats,
     isUpdatingProfile,
     isSending,
     setIsPrepareMintDialogOpen,
@@ -46,32 +48,61 @@ export default function BasketDetailsTab(props: BasketDetailsTabProps) {
   const canSweepFunding = walletBalance > 0 && Boolean(setIsSweepDialogOpen);
   const { isInstantMintEnabled, setInstantMint } = useInstantMint();
   const { contractSats } = useVznContractConfig(true);
-  const usd = formatBasketUsd(calculateUSDValue(walletBalance));
-  const utxoStatusLabel =
-    typeof mintReadyUtxoCount === "number"
-      ? `${mintReadyUtxoCount} mint-ready ${mintReadyUtxoCount === 1 ? "UTXO" : "UTXOs"}`
-      : `${fundingUtxoCount} ${fundingUtxoCount === 1 ? "UTXO" : "UTXOs"}`;
+  const displayUtxoCount =
+    typeof mintReadyUtxoCount === "number" ? mintReadyUtxoCount : fundingUtxoCount;
+  const displaySats =
+    typeof mintReadySats === "number" ? mintReadySats : walletBalance;
+  const usd = formatBasketUsd(calculateUSDValue(displaySats));
 
   return (
     <div className="w-full space-y-3">
       <LiquidGlassCard className="w-full rounded-3xl p-5 sm:p-6">
+        <Link
+          href="/basket/details"
+          onClick={(e) => e.stopPropagation()}
+          aria-label="Basket details"
+          title="Basket details"
+          className="group absolute -top-1 -right-1 inline-flex items-center gap-0.5 rounded-full px-2 py-1 font-mono text-[10px] leading-[15px] uppercase tracking-[0.12em] text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground dark:hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45"
+        >
+          <span>Details</span>
+          <ArrowUpRight
+            className="h-3 w-3 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+            aria-hidden="true"
+          />
+        </Link>
+
         <div className="space-y-4">
           <div className="text-center">
             <p className="font-mono text-[10px] leading-[15px] uppercase tracking-[0.14em] text-muted-foreground">
-              Basket balance
+              Mint-ready
             </p>
             <div className="mt-1 flex h-7 sm:h-8 items-center justify-center gap-1.5">
               {isFetchingBalance ? (
                 <div
                   role="status"
                   aria-busy="true"
-                  aria-label="Loading basket balance"
+                  aria-label="Loading mint-ready UTXOs"
                   className="flex items-center justify-center gap-1.5"
                 >
-                  <span className="sr-only">Loading basket balance…</span>
-                  <Skeleton className="h-6 sm:h-7 w-28 rounded-full" />
-                  <Skeleton className="h-3.5 w-8 rounded-full" />
+                  <span className="sr-only">Loading mint-ready UTXOs…</span>
+                  <Skeleton className="h-6 sm:h-7 w-14 rounded-full" />
+                  <Skeleton className="h-3.5 w-12 rounded-full" />
                 </div>
+              ) : (
+                <div className="flex items-baseline justify-center gap-1.5">
+                  <span className="font-mono text-2xl sm:text-[28px] font-bold leading-none tabular-nums text-foreground">
+                    {displayUtxoCount.toLocaleString("en-US")}
+                  </span>
+                  <span className="font-mono text-xs sm:text-sm font-normal leading-none tracking-[0.06em] text-muted-foreground">
+                    {displayUtxoCount === 1 ? "UTXO" : "UTXOs"}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-1.5 flex h-5 items-center justify-center">
+              {isFetchingBalance ? (
+                <Skeleton className="h-3.5 w-24 rounded-full" />
               ) : (
                 <button
                   type="button"
@@ -80,30 +111,26 @@ export default function BasketDetailsTab(props: BasketDetailsTabProps) {
                   aria-label={
                     showFiat
                       ? `Showing ${usd.exact} USD. Switch to satoshis`
-                      : `Showing ${walletBalance.toLocaleString("en-US")} sats. Switch to USD`
+                      : `Showing ${displaySats.toLocaleString("en-US")} sats. Switch to USD`
                   }
                   title={
                     showFiat
-                      ? `${walletBalance.toLocaleString("en-US")} sats — click to show sats`
+                      ? `${displaySats.toLocaleString("en-US")} sats — click to show sats`
                       : `${usd.exact} — click to show USD`
                   }
-                  className="flex cursor-pointer items-baseline justify-center gap-1.5 rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45"
+                  className="inline-flex cursor-pointer items-baseline justify-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-xs sm:text-[13px] leading-none tabular-nums text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45"
                 >
                   {showFiat ? (
                     <>
-                      <span className="font-mono text-2xl sm:text-[28px] font-bold leading-none tabular-nums text-foreground">
-                        {usd.exact}
-                      </span>
-                      <span className="font-mono text-xs sm:text-sm font-normal leading-none tracking-[0.06em] text-muted-foreground">
+                      <span>{usd.exact}</span>
+                      <span className="text-[11px] tracking-[0.06em] opacity-80">
                         USD
                       </span>
                     </>
                   ) : (
                     <>
-                      <span className="font-mono text-2xl sm:text-[28px] font-bold leading-none tabular-nums text-foreground">
-                        {walletBalance.toLocaleString("en-US")}
-                      </span>
-                      <span className="font-mono text-xs sm:text-sm font-normal leading-none tracking-[0.06em] text-muted-foreground">
+                      <span>{displaySats.toLocaleString("en-US")}</span>
+                      <span className="text-[11px] tracking-[0.06em] opacity-80">
                         sats
                       </span>
                     </>
@@ -112,29 +139,6 @@ export default function BasketDetailsTab(props: BasketDetailsTabProps) {
               )}
             </div>
 
-            <div className="mt-3 flex justify-center">
-              <Link
-                href="/basket/details"
-                onClick={(e) => e.stopPropagation()}
-                className="vzn-liquid-glass-btn group inline-flex h-7 items-center gap-1.5 rounded-full px-3.5 text-xs text-foreground/85 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45"
-              >
-                {isFetchingBalance ? (
-                  <Skeleton className="h-3 w-28 rounded-full" />
-                ) : (
-                  <span className="font-mono leading-4 tabular-nums">
-                    {utxoStatusLabel}
-                  </span>
-                )}
-                <span aria-hidden="true" className="text-muted-foreground">
-                  ·
-                </span>
-                <span className="font-sans font-medium leading-4">Inspect</span>
-                <ArrowRight
-                  className="h-3 w-3 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground"
-                  aria-hidden="true"
-                />
-              </Link>
-            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-0.5">

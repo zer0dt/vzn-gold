@@ -12,14 +12,14 @@ export function BasketDetailsCardSkeleton() {
             </div>
 
             <div className="mt-1 flex h-7 sm:h-8 items-center justify-center gap-1.5">
-              <Skeleton className="h-6 sm:h-7 w-28 rounded-full" />
-              <Skeleton className="h-3.5 w-8 rounded-full" />
+              <Skeleton className="h-6 sm:h-7 w-14 rounded-full" />
+              <Skeleton className="h-3.5 w-12 rounded-full" />
             </div>
 
-
-            <div className="mt-3 flex justify-center">
-              <Skeleton className="h-7 w-44 rounded-full" />
+            <div className="mt-1.5 flex h-5 items-center justify-center">
+              <Skeleton className="h-3.5 w-24 rounded-full" />
             </div>
+
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-0.5">

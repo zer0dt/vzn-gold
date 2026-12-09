@@ -351,16 +351,8 @@ function LockOutputTableRow({
         onClick={instructions ? () => setIsOpen((prev) => !prev) : undefined}
         className={`border-b border-foreground/[0.06] last:border-b-0 hover:bg-foreground/[0.02] dark:border-white/[0.06] dark:hover:bg-white/[0.03] transition-colors ${instructions ? 'cursor-pointer' : ''}`}
       >
-        <td className="px-2.5 py-2 sm:px-3 sm:py-2.5 whitespace-nowrap">
-          <span className="font-mono text-xs sm:text-sm font-semibold tabular-nums">
-            {output.satoshis.toLocaleString()}{' '}
-            <span className="text-[10px] sm:text-[11px] font-sans font-medium text-muted-foreground">
-              sats
-            </span>
-          </span>
-        </td>
         <td
-          className="px-2 py-2 sm:px-3 sm:py-2.5 whitespace-nowrap cursor-default"
+          className="px-2.5 py-2 sm:px-3 sm:py-2.5 whitespace-nowrap cursor-default"
           onClick={(e) => e.stopPropagation()}
         >
           {txid !== null && vout !== null ? (
@@ -382,6 +374,14 @@ function LockOutputTableRow({
               {output.outpoint}
             </span>
           )}
+        </td>
+        <td className="px-2 py-2 sm:px-3 sm:py-2.5 whitespace-nowrap">
+          <span className="font-mono text-xs sm:text-sm font-semibold tabular-nums">
+            {output.satoshis.toLocaleString()}{' '}
+            <span className="text-[10px] sm:text-[11px] font-sans font-medium text-muted-foreground">
+              sats
+            </span>
+          </span>
         </td>
         <td className="px-2 py-2 sm:px-3 sm:py-2.5 text-right whitespace-nowrap">
           {mode === 'locked' && typeof blocksRemaining === 'number' && blocksRemaining > 0 ? (
@@ -462,10 +462,10 @@ function LockOutputTable({
             <thead>
               <tr className="border-b border-foreground/[0.07] bg-foreground/[0.025] dark:border-white/[0.07] dark:bg-white/[0.03]">
                 <th className="px-2.5 py-2 sm:px-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] sm:tracking-[0.14em] text-muted-foreground">
-                  Amount
+                  Output
                 </th>
                 <th className="px-2 py-2 sm:px-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] sm:tracking-[0.14em] text-muted-foreground">
-                  Outpoint
+                  Amount
                 </th>
                 <th className="px-2 py-2 sm:px-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.12em] sm:tracking-[0.14em] text-muted-foreground whitespace-nowrap">
                   {mode === 'locked' ? 'Unlocks in' : 'Block'}
@@ -497,130 +497,60 @@ function FundingOutputTableRow({
   variant?: 'funding' | 'change'
 }) {
   const parsed = parseOutpoint(output.outpoint)
-  const instructions = parseCustomInstructions(output.customInstructions)
-  const visibleTags = variant === 'change' ? [] : (output.tags ?? [])
-  const visibleLabels =
-    variant === 'change'
-      ? []
-      : (output.labels ?? []).filter(
-          (label) => !/^admin\s+(originator|month)\b/i.test(label.trim())
-        )
-  const hasDetails = Boolean(
-    instructions || visibleTags.length || visibleLabels.length
-  )
-  const [isOpen, setIsOpen] = useState(false)
 
   return (
-    <>
-      <tr
-        data-utxo-row
-        onClick={hasDetails ? () => setIsOpen((prev) => !prev) : undefined}
-        className={`border-b border-foreground/[0.06] last:border-b-0 hover:bg-foreground/[0.02] dark:border-white/[0.06] dark:hover:bg-white/[0.03] transition-colors ${hasDetails ? 'cursor-pointer' : ''}`}
-      >
-        <td className="px-2.5 py-2 sm:px-3 sm:py-2.5 whitespace-nowrap">
-          <span className="font-mono text-xs sm:text-sm font-semibold tabular-nums">
-            {output.satoshis.toLocaleString()}{' '}
-            <span className="text-[10px] sm:text-[11px] font-sans font-medium text-muted-foreground">
-              sats
-            </span>
-          </span>
-        </td>
-        <td
-          className="px-2 py-2 sm:px-3 sm:py-2.5 whitespace-nowrap cursor-default"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {parsed ? (
-            <a
-              href={bananaBlocksTxUrl(parsed.txid)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-mono text-[11px] sm:text-xs text-muted-foreground hover:text-amber-600 dark:hover:text-amber-300 transition-colors"
-            >
-              <span className="sm:hidden">
-                {formatShortTxid(parsed.txid, { headChars: 4, tailChars: 4 })}.
-                {parsed.vout}
-              </span>
-              <span className="hidden sm:inline">
-                {formatShortTxid(parsed.txid, { headChars: 6, tailChars: 6 })}.
-                {parsed.vout}
-              </span>
-            </a>
-          ) : (
-            <span className="font-mono text-[11px] sm:text-xs text-muted-foreground">
-              {output.outpoint}
-            </span>
-          )}
-        </td>
-        <td className="px-2 py-2 sm:px-3 sm:py-2.5 text-right whitespace-nowrap">
-          <span
-            className={`inline-block rounded-full border px-1.5 sm:px-2 py-0.5 font-mono text-[9px] sm:text-[10px] uppercase tracking-[0.1em] sm:tracking-[0.12em] ${!output.spendable
-              ? 'border-foreground/10 bg-foreground/[0.05] text-muted-foreground dark:border-white/10 dark:bg-white/[0.06]'
-              : variant === 'change'
-                ? 'border-amber-400/35 bg-amber-400/10 text-amber-800 dark:text-amber-300'
-                : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-              }`}
+    <tr
+      data-utxo-row
+      className="border-b border-foreground/[0.06] last:border-b-0 hover:bg-foreground/[0.02] dark:border-white/[0.06] dark:hover:bg-white/[0.03] transition-colors"
+    >
+      <td className="px-2.5 py-2 sm:px-3 sm:py-2.5 whitespace-nowrap">
+        {parsed ? (
+          <a
+            href={bananaBlocksTxUrl(parsed.txid)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-mono text-[11px] sm:text-xs text-muted-foreground hover:text-amber-600 dark:hover:text-amber-300 transition-colors"
           >
-            {!output.spendable
-              ? 'unspendable'
-              : variant === 'change'
-                ? 'change'
-                : 'ready'}
+            <span className="sm:hidden">
+              {formatShortTxid(parsed.txid, { headChars: 4, tailChars: 4 })}.
+              {parsed.vout}
+            </span>
+            <span className="hidden sm:inline">
+              {formatShortTxid(parsed.txid, { headChars: 6, tailChars: 6 })}.
+              {parsed.vout}
+            </span>
+          </a>
+        ) : (
+          <span className="font-mono text-[11px] sm:text-xs text-muted-foreground">
+            {output.outpoint}
           </span>
-        </td>
-        <td className="w-7 pr-1.5 sm:w-9 sm:pr-2 py-1.5 sm:py-2 text-right">
-          {hasDetails ? (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                setIsOpen((prev) => !prev)
-              }}
-              aria-expanded={isOpen}
-              aria-label={isOpen ? 'Hide details' : 'Show details'}
-              title={isOpen ? 'Hide details' : 'Show details'}
-              className="inline-flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-full text-muted-foreground/80 hover:bg-foreground/[0.06] hover:text-foreground dark:hover:bg-white/[0.08] transition-colors"
-            >
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
-          ) : null}
-        </td>
-      </tr>
-      {isOpen && hasDetails ? (
-        <tr className="border-b border-foreground/[0.06] last:border-b-0 bg-foreground/[0.015] dark:border-white/[0.06] dark:bg-white/[0.02]">
-          <td colSpan={4} className="max-w-0 px-3 pb-3 pt-1 space-y-2">
-            {instructions ? (
-              <pre className="w-full overflow-x-auto rounded-xl border border-foreground/[0.07] bg-foreground/[0.03] p-2.5 font-mono text-[10px] leading-relaxed text-muted-foreground dark:border-white/[0.08] dark:bg-black/25">
-                {typeof instructions === 'string'
-                  ? instructions
-                  : JSON.stringify(instructions, null, 2)}
-              </pre>
-            ) : null}
-            {visibleTags.length || visibleLabels.length ? (
-              <div className="flex flex-wrap gap-1.5">
-                {visibleTags.map((tag) => (
-                  <span
-                    key={`tag-${tag}`}
-                    className="rounded-full border border-foreground/10 bg-white/40 px-2 py-0.5 font-mono text-[10px] text-muted-foreground dark:border-white/10 dark:bg-white/[0.05]"
-                  >
-                    #{tag}
-                  </span>
-                ))}
-                {visibleLabels.map((label) => (
-                  <span
-                    key={`label-${label}`}
-                    className="rounded-full border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 font-mono text-[10px] text-amber-800 dark:text-amber-300"
-                  >
-                    {label}
-                  </span>
-                ))}
-              </div>
-            ) : null}
-          </td>
-        </tr>
-      ) : null}
-    </>
+        )}
+      </td>
+      <td className="px-2 py-2 sm:px-3 sm:py-2.5 whitespace-nowrap">
+        <span className="font-mono text-xs sm:text-sm font-semibold tabular-nums">
+          {output.satoshis.toLocaleString()}{' '}
+          <span className="text-[10px] sm:text-[11px] font-sans font-medium text-muted-foreground">
+            sats
+          </span>
+        </span>
+      </td>
+      <td className="px-2.5 py-2 sm:px-3 sm:py-2.5 text-right whitespace-nowrap">
+        <span
+          className={`inline-block rounded-full border px-1.5 sm:px-2 py-0.5 font-mono text-[9px] sm:text-[10px] uppercase tracking-[0.1em] sm:tracking-[0.12em] ${!output.spendable
+            ? 'border-foreground/10 bg-foreground/[0.05] text-muted-foreground dark:border-white/10 dark:bg-white/[0.06]'
+            : variant === 'change'
+              ? 'border-amber-400/35 bg-amber-400/10 text-amber-800 dark:text-amber-300'
+              : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+            }`}
+        >
+          {!output.spendable
+            ? 'unspendable'
+            : variant === 'change'
+              ? 'change'
+              : 'ready'}
+        </span>
+      </td>
+    </tr>
   )
 }
 
@@ -649,15 +579,14 @@ function FundingOutputTable({
             <thead>
               <tr className="border-b border-foreground/[0.07] bg-foreground/[0.025] dark:border-white/[0.07] dark:bg-white/[0.03]">
                 <th className="px-2.5 py-2 sm:px-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] sm:tracking-[0.14em] text-muted-foreground">
-                  Amount
+                  Output
                 </th>
                 <th className="px-2 py-2 sm:px-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] sm:tracking-[0.14em] text-muted-foreground">
-                  Outpoint
+                  Amount
                 </th>
-                <th className="px-2 py-2 sm:px-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.12em] sm:tracking-[0.14em] text-muted-foreground whitespace-nowrap">
+                <th className="px-2.5 py-2 sm:px-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.12em] sm:tracking-[0.14em] text-muted-foreground whitespace-nowrap">
                   Status
                 </th>
-                <th className="w-7 pr-1.5 sm:w-9 sm:pr-2 py-2" aria-label="Details" />
               </tr>
             </thead>
             <tbody>
@@ -1609,16 +1538,33 @@ export default function Brc100Client() {
 
   const spendableFundingOutputs = baskets.funding?.spendableOutputs ?? []
   const fundingSats = baskets.funding?.spendableSatoshis ?? 0
-  const mintReadyFundingOutputs = spendableFundingOutputs.filter((output) =>
-    mintOutputSatoshis !== null
-      ? (output.satoshis ?? 0) >= mintOutputSatoshis
-      : !output.tags?.includes('change')
+  const compareByOutputNumber = (a: WalletOutput, b: WalletOutput) => {
+    const parsedA = parseOutpoint(a.outpoint)
+    const parsedB = parseOutpoint(b.outpoint)
+    if (!parsedA && !parsedB) return a.outpoint.localeCompare(b.outpoint)
+    if (!parsedA) return 1
+    if (!parsedB) return -1
+    if (parsedA.vout !== parsedB.vout) return parsedA.vout - parsedB.vout
+    return parsedA.txid.localeCompare(parsedB.txid)
+  }
+  const mintReadyFundingOutputs = spendableFundingOutputs
+    .filter((output) =>
+      mintOutputSatoshis !== null
+        ? (output.satoshis ?? 0) >= mintOutputSatoshis
+        : !output.tags?.includes('change')
+    )
+    .sort(compareByOutputNumber)
+  const mintReadyFundingSats = mintReadyFundingOutputs.reduce(
+    (sum, output) => sum + (output.satoshis ?? 0),
+    0
   )
-  const changeFundingOutputs = spendableFundingOutputs.filter((output) =>
-    mintOutputSatoshis !== null
-      ? (output.satoshis ?? 0) < mintOutputSatoshis
-      : Boolean(output.tags?.includes('change'))
-  )
+  const changeFundingOutputs = spendableFundingOutputs
+    .filter((output) =>
+      mintOutputSatoshis !== null
+        ? (output.satoshis ?? 0) < mintOutputSatoshis
+        : Boolean(output.tags?.includes('change'))
+    )
+    .sort(compareByOutputNumber)
   const changeFundingSats = changeFundingOutputs.reduce(
     (sum, output) => sum + (output.satoshis ?? 0),
     0
@@ -1708,27 +1654,29 @@ export default function Brc100Client() {
                 }`}
             >
               <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
-                Basket
+                Mint-ready
+              </p>
+              <p className="mt-1 flex items-baseline gap-1 font-mono tabular-nums">
+                {isLoading && !baskets.funding ? (
+                  <span className="text-sm sm:text-base font-semibold text-foreground">…</span>
+                ) : (
+                  <>
+                    <span className="text-sm sm:text-base font-semibold text-foreground">
+                      {mintReadyFundingOutputs.length.toLocaleString()}
+                    </span>
+                    <span className="text-[10px] sm:text-xs font-normal text-muted-foreground">
+                      UTXO{mintReadyFundingOutputs.length === 1 ? '' : 's'}
+                    </span>
+                  </>
+                )}
               </p>
               <p
-                className="mt-1 font-mono text-sm sm:text-base font-semibold tabular-nums text-foreground"
-                title={`${fundingSats.toLocaleString()} sats`}
+                className="font-mono text-[10px] text-muted-foreground tabular-nums"
+                title={`${mintReadyFundingSats.toLocaleString()} sats`}
               >
                 {isLoading && !baskets.funding
                   ? '…'
-                  : formatSatsAbbreviated(fundingSats)}
-              </p>
-              <p className="font-mono text-[10px] text-muted-foreground tabular-nums">
-                {spendableFundingOutputs.length > 0 ? (
-                  <>
-                    {mintReadyFundingOutputs.length} mint-ready
-                    {changeFundingOutputs.length > 0
-                      ? ` · ${changeFundingOutputs.length} chg`
-                      : ''}
-                  </>
-                ) : (
-                  '0 UTXOs'
-                )}
+                  : formatSatsAbbreviated(mintReadyFundingSats)}
               </p>
             </button>
 
@@ -1743,16 +1691,27 @@ export default function Brc100Client() {
               <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-amber-800/85 dark:text-amber-300/90">
                 Still locked
               </p>
+              <p className="mt-1 flex items-baseline gap-1 font-mono tabular-nums">
+                {isLoading && !baskets.locks ? (
+                  <span className="text-sm sm:text-base font-semibold text-amber-800 dark:text-amber-300">…</span>
+                ) : (
+                  <>
+                    <span className="text-sm sm:text-base font-semibold text-amber-800 dark:text-amber-300">
+                      {stillLockedLocks.length.toLocaleString()}
+                    </span>
+                    <span className="text-[10px] sm:text-xs font-normal text-muted-foreground">
+                      UTXO{stillLockedLocks.length === 1 ? '' : 's'}
+                    </span>
+                  </>
+                )}
+              </p>
               <p
-                className="mt-1 font-mono text-sm sm:text-base font-semibold tabular-nums text-amber-800 dark:text-amber-300"
+                className="font-mono text-[10px] text-muted-foreground tabular-nums"
                 title={`${stillLockedSats.toLocaleString()} sats`}
               >
                 {isLoading && !baskets.locks
                   ? '…'
                   : formatSatsAbbreviated(stillLockedSats)}
-              </p>
-              <p className="font-mono text-[10px] text-muted-foreground tabular-nums">
-                {stillLockedLocks.length} lock{stillLockedLocks.length === 1 ? '' : 's'}
               </p>
             </button>
 
@@ -1767,16 +1726,27 @@ export default function Brc100Client() {
               <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-emerald-700/90 dark:text-emerald-300/90">
                 Unlockable
               </p>
+              <p className="mt-1 flex items-baseline gap-1 font-mono tabular-nums">
+                {isLoading && !baskets.locks ? (
+                  <span className="text-sm sm:text-base font-semibold text-emerald-800 dark:text-emerald-300">…</span>
+                ) : (
+                  <>
+                    <span className="text-sm sm:text-base font-semibold text-emerald-800 dark:text-emerald-300">
+                      {unlockableLocks.length.toLocaleString()}
+                    </span>
+                    <span className="text-[10px] sm:text-xs font-normal text-muted-foreground">
+                      UTXO{unlockableLocks.length === 1 ? '' : 's'}
+                    </span>
+                  </>
+                )}
+              </p>
               <p
-                className="mt-1 font-mono text-sm sm:text-base font-semibold tabular-nums text-emerald-800 dark:text-emerald-300"
+                className="font-mono text-[10px] text-muted-foreground tabular-nums"
                 title={`${unlockableSats.toLocaleString()} sats`}
               >
                 {isLoading && !baskets.locks
                   ? '…'
                   : formatSatsAbbreviated(unlockableSats)}
-              </p>
-              <p className="font-mono text-[10px] text-muted-foreground tabular-nums">
-                {unlockableLocks.length} UTXO{unlockableLocks.length === 1 ? '' : 's'}
               </p>
             </button>
           </div>
