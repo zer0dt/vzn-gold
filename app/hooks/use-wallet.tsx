@@ -160,13 +160,28 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     }
     setIsFetchingBalance(true);
     try {
-      const [{ listBrc100BasketOutputs }, { BRC100_FUNDING_BASKET }] = await Promise.all([
+      const [
+        { listBrc100BasketOutputs, parseOutpoint },
+        { BRC100_FUNDING_BASKET },
+        { getPendingFundingOutpointKeys },
+      ] = await Promise.all([
         import('@/app/lib/brc100/baskets'),
         import('@/app/lib/brc100/constants'),
+        import('@/app/lib/mint-prefetch'),
       ]);
       const listing = await listBrc100BasketOutputs(BRC100_FUNDING_BASKET);
-      const spendableSats = listing.spendableSatoshis;
-      const utxoCount = listing.spendableOutputs.length;
+      const pendingFundingKeys = new Set(getPendingFundingOutpointKeys());
+      const availableSpendableOutputs = listing.spendableOutputs.filter((output) => {
+        if (pendingFundingKeys.size === 0) return true;
+        const parsed = parseOutpoint(output.outpoint);
+        if (!parsed) return true;
+        return !pendingFundingKeys.has(`${parsed.txid}:${parsed.vout}`);
+      });
+      const spendableSats = availableSpendableOutputs.reduce(
+        (sum, output) => sum + (output.satoshis ?? 0),
+        0
+      );
+      const utxoCount = availableSpendableOutputs.length;
 
       setWalletBalance(spendableSats);
       setConfirmedBalance(spendableSats);
@@ -174,7 +189,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
       setUnconfirmedTxs([]);
       setFundingUtxoCount(utxoCount);
       setFundingOutputSummaries(
-        listing.spendableOutputs.map((output) => ({
+        availableSpendableOutputs.map((output) => ({
           satoshis: output.satoshis ?? 0,
           isChangeTag: Boolean(output.tags?.includes('change')),
         }))
@@ -385,8 +400,12 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
       setIsSending(true);
       try {
         // Move sats from the wallet change pool onto the derived funding address.
-        const { topUpBrc100Funding } = await import('@/app/lib/brc100/funding');
+        const [{ topUpBrc100Funding }, { clearFundingPrefetch }] = await Promise.all([
+          import('@/app/lib/brc100/funding'),
+          import('@/app/lib/mint-prefetch'),
+        ]);
         const { txid } = await topUpBrc100Funding(outputSatoshis, count);
+        clearFundingPrefetch();
         await fetchDetailedBalance();
         return txid;
       } catch (error) {
@@ -412,8 +431,12 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
 
     setIsSending(true);
     try {
-      const { sweepBrc100FundingToDefault } = await import('@/app/lib/brc100/funding');
+      const [{ sweepBrc100FundingToDefault }, { clearFundingPrefetch }] = await Promise.all([
+        import('@/app/lib/brc100/funding'),
+        import('@/app/lib/mint-prefetch'),
+      ]);
       const { txid, satoshis, outputCount } = await sweepBrc100FundingToDefault();
+      clearFundingPrefetch();
       await fetchDetailedBalance();
       toast({
         description: `Swept ${satoshis.toLocaleString()} sats from ${outputCount} funding UTXO${outputCount === 1 ? '' : 's'}: ${txid.substring(0, 8)}...`,

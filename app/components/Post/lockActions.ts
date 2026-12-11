@@ -16,6 +16,7 @@ import { buildDirectMintUnlockingScript } from '@/app/lib/direct-mint-unlock';
 import { pkhHexFromAddress } from '@/app/lib/brc100/mint';
 import { signBrc100FundingInputs } from '@/app/lib/brc100/funding';
 import {
+  clearFundingPrefetch,
   clearLockMintPrefetch,
   ensureLlmArtifactPrefetch,
   getPrefetchedFundingState,
@@ -753,7 +754,7 @@ export async function handleConfirmLockAction(params: {
     const fundingInputPrevouts = new Map<number, FundingInputPrevout>();
     try {
       const tFunding0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const { selectPaymentUTXOs } = await walletPaymentModulePromise;
+      const { fetchAvailablePaymentUTXOs, selectPaymentUTXOs } = await walletPaymentModulePromise;
       const excludedOutpointsBeforeFundingFetch = getPendingMintFundingOutpointKeys();
       debugLog('[mint-beef] funding UTXOs select start', {
         mintId,
@@ -793,14 +794,33 @@ export async function handleConfirmLockAction(params: {
         ),
         timing: mintTiming(undefined, { mark: false }),
       });
-      const fundingUtxos = selectPaymentUTXOs(
+      let fundingUtxos = selectPaymentUTXOs(
         fundingAddress,
         requiredFundingSatoshis,
         availableFundingUtxos,
         getPendingMintFundingOutpointKeys()
       ) as PaymentUtxo[];
 
+      if (!fundingUtxos.length && prefetchedFundingState) {
+        clearFundingPrefetch();
+        const freshFundingUtxos = (await fetchAvailablePaymentUTXOs(
+          fundingAddress
+        )) as AvailablePaymentUtxo[];
+        debugLog('[mint-beef] funding UTXOs live retry after empty prefetch', {
+          mintId,
+          freshCount: freshFundingUtxos.length,
+          timing: mintTiming(undefined, { mark: false }),
+        });
+        fundingUtxos = selectPaymentUTXOs(
+          fundingAddress,
+          requiredFundingSatoshis,
+          freshFundingUtxos,
+          getPendingMintFundingOutpointKeys()
+        ) as PaymentUtxo[];
+      }
+
       if (!fundingUtxos.length) {
+        clearFundingPrefetch();
         setProgress(0);
         toast({
           variant: 'destructive',
@@ -1117,8 +1137,13 @@ export async function handleConfirmLockAction(params: {
               excludedContract: reservedContractOutpointKey,
             });
             // On explicit UTXO conflict, exclude both funding and minter UTXOs.
-            // On transient 500/octet-stream errors, rotate to a fresh minter branch without starving funding.
+            // On transient 500/octet-stream errors, release funding BEFORE recursing — otherwise
+            // `finally` wouldn't run until after the retry returns, starving a 1-UTXO wallet.
             keepFundingReservations = isFundingConflict;
+            if (!isFundingConflict && reservedFundingOutpointKeys.length > 0) {
+              releasePendingMintFundingOutpointKeys(reservedFundingOutpointKeys);
+              reservedFundingOutpointKeys = [];
+            }
             keepContractReservation = true;
             clearLockMintPrefetch();
             await new Promise((resolve) => setTimeout(resolve, jitterMs));

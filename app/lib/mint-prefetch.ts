@@ -227,7 +227,7 @@ function getPendingContractOutpointKeys(): string[] {
   return prunePendingReservations(PENDING_MINT_CONTRACT_UTXOS_KEY).map((reservation) => reservation.key);
 }
 
-function getPendingFundingOutpointKeys(): string[] {
+export function getPendingFundingOutpointKeys(): string[] {
   return prunePendingReservations(PENDING_MINT_FUNDING_UTXOS_KEY).map((reservation) => reservation.key);
 }
 
@@ -413,6 +413,10 @@ export async function takePrefetchedOverlayMinter({
  * Re-warms the minter and funding prefetches for a likely follow-up lock. Called after a
  * successful mint, once the spent outpoints are reserved so they are excluded from selection.
  */
+export function clearFundingPrefetch(): void {
+  fundingEntries.clear();
+}
+
 export function clearLockMintPrefetch(): void {
   overlayMinterEntries.clear();
   overlayMinterBeefEntries.clear();
