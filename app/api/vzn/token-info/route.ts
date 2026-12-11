@@ -9,8 +9,7 @@ import {
 import { decodeBrc162 } from '@/app/lib/brc162'
 import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 import { parseFeeOutputSatoshis } from '@/app/lib/mint-funding'
-import oneColorArtifact from '@/artifacts/LockLikeMint1ColorParallel.json'
-import { LockLikeMint1ColorParallel } from '@/src/contracts/LockLikeMint1ColorParallel'
+import { LockLikeMint1ColorParallelRunar } from '@/src/contracts/LockLikeMint1ColorParallelRunar'
 import type { TokenMeta } from '@/types'
 
 const IMMUTABLE_TOKEN_INFO_REVALIDATE_SECONDS = 60 * 60 * 24 * 365
@@ -99,7 +98,6 @@ async function fetchLatestContractTipCandidates(
   }
 }
 
-let oneColorArtifactLoaded = false
 
 type MinterContractState = {
   config: ContractConfig
@@ -156,12 +154,7 @@ async function readMinterContractState(
     satoshis: Number(output.satoshis ?? 0),
   }
 
-  if (!oneColorArtifactLoaded) {
-    LockLikeMint1ColorParallel.loadArtifact(oneColorArtifact as never)
-    oneColorArtifactLoaded = true
-  }
-
-  const minter = LockLikeMint1ColorParallel.fromMinterUtxo(utxo)
+  const minter = LockLikeMint1ColorParallelRunar.fromMinterUtxo(utxo)
   const platformFeeSats = parseFeeOutputSatoshis(minter.platformFeeOutput)
   const creatorFeeSats = Number(minter.creatorFeeSats)
 

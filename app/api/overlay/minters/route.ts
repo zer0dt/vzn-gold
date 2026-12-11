@@ -1,5 +1,5 @@
+import { Transaction } from '@bsv/sdk'
 import { NextResponse } from 'next/server'
-import { bsv } from 'scrypt-ts'
 
 import { getRawTransactionHexForTxid } from '@/app/lib/beef-cache'
 import { isBsv21MinterPoolOp } from '@/app/lib/bsv21-minter-pool'
@@ -168,7 +168,7 @@ async function validateCandidate(
     }
 
     const rawtx = await getRawTransactionHexForTxid(candidate.txid)
-    const tx = new bsv.Transaction(rawtx)
+    const tx = Transaction.fromHex(rawtx)
     const output = tx.outputs[candidate.outputIndex]
     if (!output) {
       const skipped = {
@@ -195,8 +195,8 @@ async function validateCandidate(
       index,
       candidate,
       rawtx,
-      satoshis: output.satoshis,
-      script: output.script.toHex(),
+      satoshis: Number(output.satoshis ?? 0),
+      script: output.lockingScript.toHex(),
       supply,
       elapsedMs: Date.now() - startedAt,
     }

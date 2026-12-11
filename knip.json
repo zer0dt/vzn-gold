@@ -2,7 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     "app/**/{page,layout,loading,error,not-found,route,template,default}.{ts,tsx}",
-    "app/lib/{scrypt-ts-facade,scrypt-ord-facade,empty-node-module}.ts",
+    "app/lib/empty-node-module.ts",
     "app/**/*.test.ts"
   ],
   "project": [

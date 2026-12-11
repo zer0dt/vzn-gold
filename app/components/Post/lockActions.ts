@@ -1,5 +1,9 @@
-import { bsv, PubKeyHash, toByteString, type MethodCallOptions } from 'scrypt-ts';
-import { LockLikeMint1ColorParallel } from '@/src/contracts/LockLikeMint1ColorParallel';
+import { LockingScript, P2PKH, type Transaction, UnlockingScript } from '@bsv/sdk';
+import {
+  LockLikeMint1ColorParallelRunar,
+  utf8ToHex,
+} from '@/src/contracts/LockLikeMint1ColorParallelRunar';
+import type { FundingInputPrevout } from '@/app/lib/brc100/funding';
 import type { Post as PostType } from '@/types';
 import {
   areAllRecentLocalLikesPresent,
@@ -268,10 +272,7 @@ async function fetchBlockHeight(
 
 function internalizeMintAfterBroadcast(params: {
   rawtx: string;
-  builtTx: {
-    outputs: Array<{ satoshis: number; script: { isPublicKeyHashOut?: () => boolean; toHex: () => string } }>;
-    _changeIndex?: number;
-  };
+  builtTx: Transaction;
   contractSats: number;
   fundingAddress: string;
   unlockHeight: number;
@@ -286,15 +287,12 @@ function internalizeMintAfterBroadcast(params: {
   void (async () => {
     try {
       const {
-        findMintOutputIndexes,
+        findMintOutputIndexesFromSdkTx,
         internalizeBrc100MintResults,
       } = await import('@/app/lib/brc100/internalize');
-      const fundingScriptHex = bsv.Script.buildPublicKeyHashOut(
-        bsv.Address.fromString(params.fundingAddress)
-      ).toHex();
-      const { lockOutputIndex, changeOutputIndex } = findMintOutputIndexes(
+      const fundingScriptHex = new P2PKH().lock(params.fundingAddress).toHex();
+      const { lockOutputIndex, changeOutputIndex } = findMintOutputIndexesFromSdkTx(
         params.builtTx,
-        params.contractSats,
         fundingScriptHex
       );
       const internalizeResult = await internalizeBrc100MintResults({
@@ -680,9 +678,9 @@ export async function handleConfirmLockAction(params: {
       script: selectedMinter.script,
     };
 
-    const latestContract = LockLikeMint1ColorParallel.fromMinterUtxo(fromUTXO);
-    const likedTxid = toByteString(post.txid, true);
-    const appName = toByteString(process.env.NEXT_PUBLIC_APP_NAME || 'bitcoin', true);
+    const latestContract = LockLikeMint1ColorParallelRunar.fromMinterUtxo(fromUTXO);
+    const likedTxid = utf8ToHex(post.txid);
+    const appName = utf8ToHex(process.env.NEXT_PUBLIC_APP_NAME || 'bitcoin');
     const contractSats = Number(latestContract.sats);
     const contractBlocks = Number(latestContract.blocks);
     const contractPlatformFeeSats = parseFeeOutputSatoshis(latestContract.platformFeeOutput);
@@ -709,11 +707,8 @@ export async function handleConfirmLockAction(params: {
     const ownerPkhHex = pkhHexFromAddress(senderOwnerAddress || senderWalletAddress);
     const changePkhHex = pkhHexFromAddress(fundingAddress);
 
-    // lockPkh receives the locked satoshis, rewardPkh the minted VZN.
-    const lockPkh = PubKeyHash(toByteString(payPkhHex));
-    const rewardPkh = PubKeyHash(toByteString(ownerPkhHex));
-
-    // For LockLikeMint1ColorParallel, resolve creatorPkh from the post author's address.
+    // payPkhHex receives the locked satoshis, ownerPkhHex the minted VZN.
+    // Resolve creatorPkhHex from the post author's address.
     // Never fall back to the locker's own address — posts without a valid creator address cannot be lock-liked.
     const resolveCreatorPkhHex = (): string => {
       const candidates = [
@@ -731,24 +726,26 @@ export async function handleConfirmLockAction(params: {
       throw new Error('This post has no valid creator address and cannot be lock-liked.');
     };
     const creatorPkhHex = resolveCreatorPkhHex();
-    const creatorPkh = PubKeyHash(toByteString(creatorPkhHex));
 
-    const { tx: builtTx } = await LockLikeMint1ColorParallel.buildTxForMint(
+    const { tx: builtTx } = LockLikeMint1ColorParallelRunar.buildTxForMint(
       latestContract,
       {
         lockTime: latestBlockHeight,
         sequence: 0xfffffffe,
         changeAddress: fundingAddress,
-      } as MethodCallOptions<LockLikeMint1ColorParallel>,
-      lockPkh,
-      rewardPkh,
-      creatorPkh,
+      },
+      payPkhHex,
+      ownerPkhHex,
+      creatorPkhHex,
       lockAmount,
       likedTxid,
       appName
     );
 
     let fundingAdded = false;
+    let changeAmountSats = 0;
+    let actualFeeSats = 0;
+    const fundingInputPrevouts = new Map<number, FundingInputPrevout>();
     try {
       const tFunding0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const { selectPaymentUTXOs } = await walletPaymentModulePromise;
@@ -759,7 +756,10 @@ export async function handleConfirmLockAction(params: {
         fundingAddress,
         timing: mintTiming(undefined, { mark: false }),
       });
-      const outputSatoshis = builtTx.outputs.reduce((sum: number, output: any) => sum + output.satoshis, 0);
+      const outputSatoshis = builtTx.outputs.reduce(
+        (sum, output) => sum + Number(output.satoshis ?? 0),
+        0
+      );
       const contractInputSatoshis = Number(selectedMinter.satoshis ?? 1);
       // Match Prepare UTXOs (lock + contract service fee + miner headroom) while also
       // guaranteeing we never underfund actual built outputs + miner fee.
@@ -841,24 +841,40 @@ export async function handleConfirmLockAction(params: {
       });
       reservePendingMintFundingOutpointKeys(reservedFundingOutpointKeys);
 
-      builtTx.from(fundingUtxos);
-      // Estimate final serialized size INCLUDING input 0's sCrypt unlocking script
-      // (which embeds the full contract locking script as scriptCode in SigHashPreimage
-      // plus method args), since `builtTx.change()` runs BEFORE `getUnlockingScript()`.
+      for (const utxo of fundingUtxos) {
+        const inputIndex = builtTx.inputs.length;
+        builtTx.addInput({
+          sourceTXID: utxo.txId,
+          sourceOutputIndex: utxo.outputIndex,
+          sequence: 0xffffffff,
+          unlockingScript: new UnlockingScript(),
+        });
+        fundingInputPrevouts.set(inputIndex, {
+          lockingScript: LockingScript.fromHex(utxo.script),
+          satoshis: utxo.satoshis,
+        });
+      }
+      // Estimate final serialized size INCLUDING input 0's Rúnar unlocking script
+      // (which embeds _codePart + SigHashPreimage + method args), since change is
+      // finalized BEFORE computing the input-0 preimage.
       const contractLockingScriptBytes = Math.ceil((selectedMinter.script?.length ?? 0) / 2);
       const estimatedUnlockingScriptBytes = contractLockingScriptBytes + 1024;
-      const baseEstimatedBytes =
-        typeof (builtTx as any)._estimateSize === 'function'
-          ? Number((builtTx as any)._estimateSize())
-          : builtTx.toBuffer().length + fundingUtxos.length * 148;
+      const baseEstimatedBytes = builtTx.toBinary().length + fundingUtxos.length * 148 + 34;
       const estimatedFinalBytes = baseEstimatedBytes + estimatedUnlockingScriptBytes + 256;
       const estimatedFeeSats = Math.ceil((estimatedFinalBytes / 1000) * MINT_TX_FEE_PER_KB);
-      builtTx.feePerKb(MINT_TX_FEE_PER_KB);
-      builtTx.fee(estimatedFeeSats);
-      builtTx.change(fundingAddress);
+      const fundingSatSum = fundingUtxos.reduce((sum, u) => sum + u.satoshis, 0);
+      const totalInputSatoshis = contractInputSatoshis + fundingSatSum;
+      const rawChangeSats = totalInputSatoshis - outputSatoshis - estimatedFeeSats;
+      if (rawChangeSats >= 546) {
+        changeAmountSats = rawChangeSats;
+        builtTx.addOutput({
+          lockingScript: new P2PKH().lock(fundingAddress),
+          satoshis: changeAmountSats,
+        });
+      }
+      actualFeeSats = totalInputSatoshis - outputSatoshis - changeAmountSats;
       fundingAdded = true;
 
-      const fundingSatSum = fundingUtxos.reduce((sum, u) => sum + u.satoshis, 0);
       debugLog('[mint-beef] funding UTXOs attached', {
         mintId,
         count: fundingUtxos.length,
@@ -896,7 +912,7 @@ export async function handleConfirmLockAction(params: {
     const unlockingScript = buildDirectMintUnlockingScript({
       tx: builtTx,
       inputIndex: 0,
-      lockingScript: bsv.Script.fromHex(fromUTXO.script),
+      lockingScriptHex: fromUTXO.script,
       satoshis: fromUTXO.satoshis,
       lockPkhHex: payPkhHex,
       rewardPkhHex: ownerPkhHex,
@@ -905,21 +921,19 @@ export async function handleConfirmLockAction(params: {
       likedTxidHex: likedTxid,
       appNameHex: appName,
       changePkhHex,
-      changeAmount: BigInt(builtTx.getChangeAmount()),
+      changeAmount: BigInt(changeAmountSats),
     });
     const tUnlock1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     console.log('[mint-beef] unlock script', {
       mintId,
       ms: Math.round(tUnlock1 - tUnlock0),
-      scriptBytes: unlockingScript.toBuffer().length,
+      scriptBytes: unlockingScript.toBinary().length,
       inputCount: builtTx.inputs.length,
       outputCount: builtTx.outputs.length,
       timing: mintTiming(tUnlock0),
     });
 
-    // Set the Script directly. Round-tripping a multi-KB script through ASM only costs a
-    // serialize plus a re-parse; this is what scrypt-ts does internally.
-    builtTx.inputs[0].setScript(unlockingScript);
+    builtTx.inputs[0].unlockingScript = unlockingScript;
 
     const tSign0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (fundingAdded) {
@@ -928,13 +942,12 @@ export async function handleConfirmLockAction(params: {
       const fundingInputIndexes = builtTx.inputs
         .map((_: unknown, index: number) => index)
         .filter((index: number) => index !== 0);
-      await signBrc100FundingInputs(builtTx, fundingInputIndexes);
+      await signBrc100FundingInputs(builtTx, fundingInputIndexes, fundingInputPrevouts);
     }
     const tSign1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
-    const rawtx = builtTx.toString();
+    const rawtx = builtTx.toHex();
     const rawTxBytes = Math.floor(rawtx.length / 2);
-    const actualFeeSats = builtTx.getFee();
     console.log('[mint-beef] tx serialized (pre-beef-cache)', {
       mintId,
       signMs: fundingAdded ? Math.round(tSign1 - tSign0) : 0,

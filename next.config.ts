@@ -59,9 +59,6 @@ const nextConfig = async (phase: string, defaultConfig: NextConfig = {}): Promis
     },
     turbopack: {
       resolveAlias: {
-        'scrypt-ts': './app/lib/scrypt-ts-facade.ts',
-        'scrypt-ord': './app/lib/scrypt-ord-facade.ts',
-        'scrypt-ts-lib': './app/lib/empty-node-module.ts',
         // Browser-only stubs so Node.js SSR keeps real built-ins (e.g. module.findSourceMap, path.posix).
         fs: { browser: './app/lib/empty-node-module.ts' },
         os: { browser: './app/lib/empty-node-module.ts' },

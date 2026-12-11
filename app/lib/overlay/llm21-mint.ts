@@ -1,5 +1,4 @@
 import { Transaction, Utils } from '@bsv/sdk'
-import { bsv } from 'scrypt-ts'
 
 import { getRawTransactionHexForTxid } from '@/app/lib/beef-cache'
 import { decodeBrc162 } from '@/app/lib/brc162'
@@ -405,10 +404,7 @@ export function pkhHexToAddress(pkhHex: string): string | null {
   const clean = pkhHex.trim().toLowerCase()
   if (!/^[0-9a-f]{40}$/.test(clean)) return null
   try {
-    return bsv.Address.fromPublicKeyHash(
-      Buffer.from(clean, 'hex'),
-      bsv.Networks.mainnet
-    ).toString()
+    return Utils.toBase58Check(Utils.toArray(clean, 'hex'), [0x00])
   } catch {
     return null
   }

@@ -1,12 +1,21 @@
 'use client'
 
 import {
+  BigNumber,
+  ECDSA,
+  Hash,
+  LockingScript,
+  P2PKH,
+  PublicKey,
   Script,
+  Signature,
   Transaction,
+  TransactionSignature,
+  UnlockingScript,
+  Utils,
   type ActionStatus,
   type WalletAction,
 } from '@bsv/sdk'
-import { bsv } from 'scrypt-ts'
 import { getBrc100WalletClient } from '@/app/lib/brc100/client'
 import { listBrc100BasketOutputs, parseOutpoint } from '@/app/lib/brc100/baskets'
 import {
@@ -25,7 +34,7 @@ export type Brc100FundingIdentity = {
 }
 
 const SIGHASH_TYPE =
-  bsv.crypto.Signature.SIGHASH_ALL | bsv.crypto.Signature.SIGHASH_FORKID
+  TransactionSignature.SIGHASH_ALL | TransactionSignature.SIGHASH_FORKID
 
 let cachedIdentity: Brc100FundingIdentity | null = null
 
@@ -46,13 +55,13 @@ export async function getBrc100FundingIdentity(): Promise<Brc100FundingIdentity>
     forSelf: true,
   })
 
-  const pub = bsv.PublicKey.fromString(publicKey)
-  const address = pub.toAddress(bsv.Networks.mainnet)
+  const pub = PublicKey.fromString(publicKey)
+  const address = pub.toAddress()
 
   cachedIdentity = {
     publicKeyHex: publicKey,
-    address: address.toString(),
-    pkhHex: address.hashBuffer.toString('hex'),
+    address,
+    pkhHex: Utils.toHex(Hash.hash160(pub.toDER() as number[])),
   }
   return cachedIdentity
 }
@@ -84,9 +93,7 @@ export async function topUpBrc100Funding(
   await wallet.connectToSubstrate()
 
   const identity = await getBrc100FundingIdentity()
-  const lockingScript = bsv.Script.buildPublicKeyHashOut(
-    bsv.Address.fromString(identity.address)
-  ).toHex()
+  const lockingScript = new P2PKH().lock(identity.address).toHex()
 
   const customInstructions = JSON.stringify({
     protocolID: BRC100_FUNDING_PROTOCOL_ID,
@@ -119,34 +126,6 @@ export async function topUpBrc100Funding(
 function outpointKey(txid: string | undefined, vout: number | undefined): string | null {
   if (!txid || typeof vout !== 'number' || !Number.isInteger(vout) || vout < 0) return null
   return `${txid}.${vout}`
-}
-
-/**
- * Convert a signable AtomicBEEF into a bsv.Transaction with prevout data so
- * `signBrc100FundingInputs` can compute sighashes.
- */
-function bsvTxFromAtomicBeef(atomicBeef: number[]): bsv.Transaction {
-  const sdkTx = Transaction.fromAtomicBEEF(atomicBeef)
-  const bsvTx = new bsv.Transaction(sdkTx.toHex())
-
-  for (let i = 0; i < sdkTx.inputs.length; i += 1) {
-    const input = sdkTx.inputs[i]
-    const source = input.sourceTransaction
-    const vout = input.sourceOutputIndex
-    if (!source || typeof vout !== 'number') {
-      throw new Error(`Signable sweep tx input ${i} is missing its source transaction`)
-    }
-    const prev = source.outputs[vout]
-    if (!prev) {
-      throw new Error(`Signable sweep tx input ${i} references a missing source output`)
-    }
-    bsvTx.inputs[i].output = new bsv.Transaction.Output({
-      satoshis: Number(prev.satoshis ?? 0),
-      script: bsv.Script.fromHex(prev.lockingScript.toHex()),
-    })
-  }
-
-  return bsvTx
 }
 
 /**
@@ -491,69 +470,85 @@ export async function abortBrc100Action(
 }
 
 async function createBrc100FundingSignature(
-  sighash: Buffer
-): Promise<{ derBuffer: Buffer; pubKey: InstanceType<typeof bsv.PublicKey> }> {
+  sighash: number[]
+): Promise<{ derBytes: number[]; pubKey: PublicKey }> {
   const wallet = getBrc100WalletClient()
   await wallet.connectToSubstrate()
 
   const identity = await getBrc100FundingIdentity()
-  const pubKey = bsv.PublicKey.fromString(identity.publicKeyHex)
+  const pubKey = PublicKey.fromString(identity.publicKeyHex)
 
   const { signature } = await wallet.createSignature({
     protocolID: BRC100_FUNDING_PROTOCOL_ID,
     keyID: BRC100_FUNDING_KEY_ID,
     counterparty: 'self',
-    hashToDirectlySign: Array.from(sighash),
+    hashToDirectlySign: sighash,
   })
 
-  const derBuffer = Buffer.from(signature)
-  const parsedSignature = bsv.crypto.Signature.fromDER(derBuffer)
+  const parsedSignature = Signature.fromDER(signature)
   // Catch a derivation mismatch here rather than as an obscure broadcast rejection.
-  if (!bsv.crypto.ECDSA.verify(sighash, parsedSignature, pubKey)) {
+  if (!ECDSA.verify(new BigNumber(sighash), parsedSignature, pubKey)) {
     throw new Error(
       'Wallet signature does not match the derived mint-funding key'
     )
   }
 
-  return { derBuffer, pubKey }
+  return { derBytes: signature, pubKey }
+}
+
+export type FundingInputPrevout = {
+  lockingScript: LockingScript
+  satoshis: number
 }
 
 /**
  * Sign P2PKH funding inputs with the wallet-held key.
- *
- * bsv's `Sighash.sign` reverses the sighash and signs little-endian; we build
- * the preimage ourselves and hand the wallet the plain double-SHA256 so
- * `hashToDirectlySign` produces an equivalent signature.
  */
 export async function signBrc100FundingInputs(
-  tx: bsv.Transaction,
-  inputIndexes: number[]
+  tx: Transaction,
+  inputIndexes: number[],
+  inputPrevouts?: Map<number, FundingInputPrevout>
 ): Promise<void> {
   if (inputIndexes.length === 0) return
 
   for (const inputIndex of inputIndexes) {
     const input = tx.inputs[inputIndex]
-    if (!input?.output) {
+    const prevFromSource = input?.sourceTransaction?.outputs?.[input.sourceOutputIndex]
+    const prev = inputPrevouts?.get(inputIndex) ?? (
+      prevFromSource
+        ? {
+          lockingScript: prevFromSource.lockingScript,
+          satoshis: Number(prevFromSource.satoshis ?? 0),
+        }
+        : undefined
+    )
+    if (!input || !prev) {
       throw new Error(`Funding input ${inputIndex} is missing its previous output`)
     }
+    const sourceTXID = input.sourceTXID ?? input.sourceTransaction?.id('hex')
+    if (!sourceTXID) {
+      throw new Error(`Funding input ${inputIndex} is missing its source txid`)
+    }
 
-    const subscript = input.output.script
-    const satoshisBN = bsv.crypto.BN.fromNumber(input.output.satoshis)
-    const preimage = bsv.Transaction.Sighash.sighashPreimage(
-      tx,
-      SIGHASH_TYPE,
+    const preimage = TransactionSignature.format({
+      sourceTXID,
+      sourceOutputIndex: input.sourceOutputIndex,
+      sourceSatoshis: prev.satoshis,
+      transactionVersion: tx.version,
+      otherInputs: tx.inputs.filter((_, idx) => idx !== inputIndex),
+      outputs: tx.outputs,
       inputIndex,
-      subscript,
-      satoshisBN
-    )
-    const sighash = bsv.crypto.Hash.sha256sha256(preimage)
-    const { derBuffer, pubKey } = await createBrc100FundingSignature(sighash)
+      subscript: prev.lockingScript,
+      inputSequence: input.sequence ?? 0xffffffff,
+      scope: SIGHASH_TYPE,
+      lockTime: tx.lockTime,
+    })
+    const sighash = Hash.hash256(preimage)
+    const { derBytes, pubKey } = await createBrc100FundingSignature(sighash)
 
-    input.setScript(
-      bsv.Script.empty()
-        .add(Buffer.concat([derBuffer, Buffer.from([SIGHASH_TYPE])]))
-        .add(pubKey.toBuffer())
-    )
+    input.unlockingScript = new UnlockingScript()
+      .writeBin([...derBytes, SIGHASH_TYPE])
+      .writeBin(pubKey.toDER() as number[])
   }
 }
 
@@ -567,23 +562,33 @@ export async function signBrc100LockUnlockScript(args: {
   lockScriptHex: string
   satoshis: number
 }): Promise<string> {
-  const tx = new bsv.Transaction(args.txHex)
-  const scriptCode = bsv.Script.fromHex(args.lockScriptHex)
-  const value = new bsv.crypto.BN(args.satoshis)
-  const preimage = bsv.Transaction.Sighash.sighashPreimage(
-    tx,
-    SIGHASH_TYPE,
-    args.inputIndex,
-    scriptCode,
-    value
-  )
-  const sighash = bsv.crypto.Hash.sha256sha256(preimage)
-  const { derBuffer, pubKey } = await createBrc100FundingSignature(sighash)
-  const sigWithType = Buffer.concat([derBuffer, Buffer.from([SIGHASH_TYPE])])
+  const tx = Transaction.fromHex(args.txHex)
+  const input = tx.inputs[args.inputIndex]
+  if (!input?.sourceTXID) {
+    throw new Error(`Lock unlock input ${args.inputIndex} is missing its source txid`)
+  }
+  const scriptCode = LockingScript.fromHex(args.lockScriptHex)
+  const preimage = TransactionSignature.format({
+    sourceTXID: input.sourceTXID,
+    sourceOutputIndex: input.sourceOutputIndex,
+    sourceSatoshis: args.satoshis,
+    transactionVersion: tx.version,
+    otherInputs: tx.inputs.filter((_, idx) => idx !== args.inputIndex),
+    outputs: tx.outputs,
+    inputIndex: args.inputIndex,
+    subscript: scriptCode,
+    inputSequence: input.sequence ?? 0xffffffff,
+    scope: SIGHASH_TYPE,
+    lockTime: tx.lockTime,
+  })
+  const sighash = Hash.hash256(preimage)
+  const { derBytes, pubKey } = await createBrc100FundingSignature(sighash)
 
-  return bsv.Script.fromASM(
-    `${sigWithType.toString('hex')} ${pubKey.toHex()} ${preimage.toString('hex')}`
-  ).toHex()
+  return new UnlockingScript()
+    .writeBin([...derBytes, SIGHASH_TYPE])
+    .writeBin(pubKey.toDER() as number[])
+    .writeBin(preimage)
+    .toHex()
 }
 
 const BRC29_PROTOCOL_ID: [2, string] = [2, '3241645161d8']
@@ -654,10 +659,10 @@ export function getPendingDirectSweepInternalizations(): PendingDirectSweepRecor
       (item): item is PendingDirectSweepRecord =>
         Boolean(
           item &&
-            typeof item.txid === 'string' &&
-            typeof item.derivationPrefix === 'string' &&
-            typeof item.derivationSuffix === 'string' &&
-            typeof item.senderIdentityKey === 'string'
+          typeof item.txid === 'string' &&
+          typeof item.derivationPrefix === 'string' &&
+          typeof item.derivationSuffix === 'string' &&
+          typeof item.senderIdentityKey === 'string'
         )
     )
   } catch {
@@ -746,9 +751,7 @@ export async function deriveBrc29MainWalletDestination(): Promise<Brc29MainWalle
     )
   }
 
-  const receiveAddress = bsv.PublicKey.fromString(pubForSelf)
-    .toAddress(bsv.Networks.mainnet)
-    .toString()
+  const receiveAddress = PublicKey.fromString(pubForSelf).toAddress()
 
   return {
     receiveAddress,
@@ -848,12 +851,8 @@ export async function directSweepWocUtxosToMainWallet(
     senderIdentityKey: identityKey,
   } = destination
 
-  const receiveLockingScript = bsv.Script.buildPublicKeyHashOut(
-    bsv.Address.fromString(receiveAddress)
-  )
-  const fundingScriptHex = bsv.Script.buildPublicKeyHashOut(
-    bsv.Address.fromString(fundingIdentity.address)
-  ).toHex()
+  const receiveLockingScript = new P2PKH().lock(receiveAddress)
+  const fundingLockingScript = new P2PKH().lock(fundingIdentity.address)
 
   const totalInputSatoshis = cleanUtxos.reduce((sum, u) => sum + u.satoshis, 0)
   // Conservative 100 sats/KB fee (well above 1 sat/KB relay fee).
@@ -866,27 +865,31 @@ export async function directSweepWocUtxosToMainWallet(
     )
   }
 
-  const tx = new bsv.Transaction()
-  for (const utxo of cleanUtxos) {
-    tx.from({
-      txId: utxo.txid.trim().toLowerCase(),
-      outputIndex: utxo.vout,
-      script: fundingScriptHex,
+  const tx = new Transaction()
+  const inputPrevouts = new Map<number, FundingInputPrevout>()
+  for (let i = 0; i < cleanUtxos.length; i += 1) {
+    const utxo = cleanUtxos[i]
+    tx.addInput({
+      sourceTXID: utxo.txid.trim().toLowerCase(),
+      sourceOutputIndex: utxo.vout,
+      sequence: 0xffffffff,
+      unlockingScript: new UnlockingScript(),
+    })
+    inputPrevouts.set(i, {
+      lockingScript: fundingLockingScript,
       satoshis: utxo.satoshis,
     })
   }
-  tx.addOutput(
-    new bsv.Transaction.Output({
-      script: receiveLockingScript,
-      satoshis: outputSatoshis,
-    })
-  )
+  tx.addOutput({
+    lockingScript: receiveLockingScript,
+    satoshis: outputSatoshis,
+  })
 
   onStatus?.(`Signing ${cleanUtxos.length} input${cleanUtxos.length === 1 ? '' : 's'}…`)
   const inputIndexes = cleanUtxos.map((_, index) => index)
-  await signBrc100FundingInputs(tx, inputIndexes)
+  await signBrc100FundingInputs(tx, inputIndexes, inputPrevouts)
 
-  const rawtx = tx.toString()
+  const rawtx = tx.toHex()
   const knownTxids = Array.from(
     new Set(cleanUtxos.map((u) => u.txid.trim().toLowerCase()))
   )

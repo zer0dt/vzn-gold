@@ -1,4 +1,4 @@
-import { bsv } from 'scrypt-ts';
+import { LockingScript, P2PKH, Transaction, UnlockingScript, Utils } from '@bsv/sdk';
 
 /** Unlock: fee = ceil(txSizeBytes / 1000) * FEE_PER_KB (100 sats per KB, rounded up). */
 const FEE_PER_KB = 100;
@@ -22,12 +22,12 @@ function hex2Int(hex: string): number {
 }
 
 const getUTXO = (rawtx: string, oIdx: number = 0) => {
-    const tx = new bsv.Transaction(rawtx);
+    const tx = Transaction.fromHex(rawtx);
     const output = tx.outputs[oIdx];
     return {
-        satoshis: output.satoshis,
-        script: output.script.toHex(),
-        txid: tx.hash,
+        satoshis: Number(output.satoshis ?? 0),
+        script: output.lockingScript.toHex(),
+        txid: tx.id('hex'),
         vout: oIdx
     };
 };
@@ -423,7 +423,7 @@ async function unlockCoinsBatchWithSigner(
         if (d?.txid) txidToDetail.set(normalizeTxid(d.txid), d);
     }
 
-    type InputData = { txid: string; vout: number; satoshis: number; scriptHex: string; script: bsv.Script; };
+    type InputData = { txid: string; vout: number; satoshis: number; scriptHex: string; script: LockingScript; };
     const inputsData: InputData[] = [];
     const includedTxids: string[] = [];
     const skippedTxids: string[] = [];
@@ -472,9 +472,10 @@ async function unlockCoinsBatchWithSigner(
             continue;
         }
         const scriptHex = String(target.scriptPubKey.hex);
-        const script = new bsv.Script(scriptHex);
+        const script = LockingScript.fromHex(scriptHex);
         // Extract lock height from script (same approach as single unlock)
-        const lockedBlockHex = script.chunks[6]?.buf?.toString('hex');
+        const lockedBlockData = script.chunks[6]?.data;
+        const lockedBlockHex = lockedBlockData ? Utils.toHex(lockedBlockData) : undefined;
         if (!lockedBlockHex) {
             skippedTxids.push(txid);
             continue;
@@ -538,31 +539,32 @@ async function unlockCoinsBatchWithSigner(
         if (sendValue < 1) {
             throw new Error('Output would be below 1 satoshi after fee');
         }
-        const bsvtx = new bsv.Transaction();
+        const tx = new Transaction();
+        const inputSequence = maxLockedBlockHeight > 0 ? 0xfffffffe : 0xffffffff;
         for (const inp of inputsData) {
-            bsvtx.addInput(
-                new bsv.Transaction.Input({
-                    prevTxId: inp.txid,
-                    outputIndex: inp.vout,
-                    script: bsv.Script.fromASM(''),
-                }),
-                inp.script,
-                inp.satoshis
-            );
+            tx.addInput({
+                sourceTXID: inp.txid,
+                sourceOutputIndex: inp.vout,
+                sequence: inputSequence,
+                unlockingScript: new UnlockingScript(),
+            });
         }
         if (maxLockedBlockHeight > 0) {
-            bsvtx.lockUntilBlockHeight(maxLockedBlockHeight);
+            tx.lockTime = maxLockedBlockHeight;
         }
-        bsvtx.to(receiveAddress, sendValue);
+        tx.addOutput({
+            lockingScript: new P2PKH().lock(receiveAddress),
+            satoshis: sendValue,
+        });
         for (let i = 0; i < inputsData.length; i++) {
             const inp = inputsData[i];
             const solution = await signUnlockInput({
-                txHex: bsvtx.toString(),
+                txHex: tx.toHex(),
                 inputIndex: i,
                 lockScriptHex: inp.scriptHex,
                 satoshis: inp.satoshis,
             });
-            bsvtx.inputs[i].setScript(bsv.Script.fromHex(solution));
+            tx.inputs[i].unlockingScript = UnlockingScript.fromHex(solution);
             const signedInputs = i + 1;
             if (signedInputs === 1 || signedInputs === inputsData.length || signedInputs % 5 === 0) {
                 onProgress?.({
@@ -572,7 +574,7 @@ async function unlockCoinsBatchWithSigner(
                 });
             }
         }
-        return bsvtx.toString();
+        return tx.toHex();
     };
 
     const guessedBytes = 48 + inputsData.length * 420 + 45;
@@ -583,8 +585,8 @@ async function unlockCoinsBatchWithSigner(
         const byteLength = rawHex.length / 2;
         const required = unlockFeeSatoshis(byteLength);
         if (fee >= required) {
-            const finalTx = new bsv.Transaction(rawHex);
-            const outputSatoshis = finalTx.outputs.reduce((sum, output) => sum + output.satoshis, 0);
+            const finalTx = Transaction.fromHex(rawHex);
+            const outputSatoshis = finalTx.outputs.reduce((sum, output) => sum + Number(output.satoshis ?? 0), 0);
             return {
                 rawtx: rawHex,
                 details: {
@@ -604,7 +606,7 @@ async function unlockCoinsBatchWithSigner(
                     feeSatoshis: totalSatoshis - outputSatoshis,
                     byteLength,
                     maxLockHeight: maxLockedBlockHeight,
-                    txid: finalTx.hash,
+                    txid: finalTx.id('hex'),
                 },
             };
         }

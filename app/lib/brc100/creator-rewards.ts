@@ -1,6 +1,16 @@
 'use client'
 
-import { bsv } from 'scrypt-ts'
+import {
+  BigNumber,
+  ECDSA,
+  Hash,
+  P2PKH,
+  PublicKey,
+  Signature,
+  Transaction,
+  TransactionSignature,
+  UnlockingScript,
+} from '@bsv/sdk'
 import { getBrc100WalletClient } from '@/app/lib/brc100/client'
 import {
   BRC100_BAP_KEY_ID,
@@ -16,7 +26,7 @@ import {
 import { resolveBapSigningKeyId } from '@/app/lib/brc100/onesat-context'
 
 const SIGHASH_TYPE =
-  bsv.crypto.Signature.SIGHASH_ALL | bsv.crypto.Signature.SIGHASH_FORKID
+  TransactionSignature.SIGHASH_ALL | TransactionSignature.SIGHASH_FORKID
 const BRC29_PROTOCOL_ID: [2, string] = [2, '3241645161d8']
 
 export type CreatorRewardUtxo = {
@@ -80,9 +90,7 @@ async function deriveKeyInfo(
       forSelf: true,
     })
     if (!publicKey) return null
-    const address = bsv.PublicKey.fromString(publicKey)
-      .toAddress(bsv.Networks.mainnet)
-      .toString()
+    const address = PublicKey.fromString(publicKey).toAddress()
     return {
       address,
       publicKeyHex: publicKey,
@@ -241,10 +249,8 @@ export async function sweepCreatorRewardsToMainWallet(
     )
   }
 
-  const receiveAddress = bsv.PublicKey.fromString(pubForSelf).toAddress(
-    bsv.Networks.mainnet
-  )
-  const receiveLockingScript = bsv.Script.buildPublicKeyHashOut(receiveAddress)
+  const receiveAddress = PublicKey.fromString(pubForSelf).toAddress()
+  const receiveLockingScript = new P2PKH().lock(receiveAddress)
 
   const totalInputSatoshis = cleanUtxos.reduce((sum, u) => sum + u.satoshis, 0)
   const estimatedBytes = 10 + cleanUtxos.length * 149 + 34
@@ -256,24 +262,20 @@ export async function sweepCreatorRewardsToMainWallet(
     )
   }
 
-  const tx = new bsv.Transaction()
+  const tx = new Transaction()
+  const inputLockingScripts = cleanUtxos.map((utxo) => new P2PKH().lock(utxo.address))
   for (const utxo of cleanUtxos) {
-    const scriptHex = bsv.Script.buildPublicKeyHashOut(
-      bsv.Address.fromString(utxo.address)
-    ).toHex()
-    tx.from({
-      txId: utxo.txid.trim().toLowerCase(),
-      outputIndex: utxo.vout,
-      script: scriptHex,
-      satoshis: utxo.satoshis,
+    tx.addInput({
+      sourceTXID: utxo.txid.trim().toLowerCase(),
+      sourceOutputIndex: utxo.vout,
+      sequence: 0xffffffff,
+      unlockingScript: new UnlockingScript(),
     })
   }
-  tx.addOutput(
-    new bsv.Transaction.Output({
-      script: receiveLockingScript,
-      satoshis: outputSatoshis,
-    })
-  )
+  tx.addOutput({
+    lockingScript: receiveLockingScript,
+    satoshis: outputSatoshis,
+  })
 
   onStatus?.(
     `Signing ${cleanUtxos.length} creator reward input${cleanUtxos.length === 1 ? '' : 's'}…`
@@ -282,43 +284,43 @@ export async function sweepCreatorRewardsToMainWallet(
     const utxo = cleanUtxos[inputIndex]
     const keyInfo = keyMap.get(utxo.address)!
     const input = tx.inputs[inputIndex]
-    if (!input?.output) {
-      throw new Error(`Sweep input ${inputIndex} is missing its previous output`)
-    }
 
-    const preimage = bsv.Transaction.Sighash.sighashPreimage(
-      tx,
-      SIGHASH_TYPE,
+    const preimage = TransactionSignature.format({
+      sourceTXID: utxo.txid.trim().toLowerCase(),
+      sourceOutputIndex: utxo.vout,
+      sourceSatoshis: utxo.satoshis,
+      transactionVersion: tx.version,
+      otherInputs: tx.inputs.filter((_, idx) => idx !== inputIndex),
+      outputs: tx.outputs,
       inputIndex,
-      input.output.script,
-      bsv.crypto.BN.fromNumber(input.output.satoshis)
-    )
-    const sighash = bsv.crypto.Hash.sha256sha256(preimage)
-    const pubKey = bsv.PublicKey.fromString(keyInfo.publicKeyHex)
+      subscript: inputLockingScripts[inputIndex],
+      inputSequence: input.sequence ?? 0xffffffff,
+      scope: SIGHASH_TYPE,
+      lockTime: tx.lockTime,
+    })
+    const sighash = Hash.hash256(preimage)
+    const pubKey = PublicKey.fromString(keyInfo.publicKeyHex)
 
     const { signature } = await wallet.createSignature({
       protocolID: keyInfo.protocolID,
       keyID: keyInfo.keyID,
       counterparty: 'self',
-      hashToDirectlySign: Array.from(sighash),
+      hashToDirectlySign: sighash,
     })
 
-    const derBuffer = Buffer.from(signature)
-    const parsedSignature = bsv.crypto.Signature.fromDER(derBuffer)
-    if (!bsv.crypto.ECDSA.verify(sighash, parsedSignature, pubKey)) {
+    const parsedSignature = Signature.fromDER(signature)
+    if (!ECDSA.verify(new BigNumber(sighash), parsedSignature, pubKey)) {
       throw new Error(
         `Wallet signature did not match derived creator key (${keyInfo.keyID})`
       )
     }
 
-    input.setScript(
-      bsv.Script.empty()
-        .add(Buffer.concat([derBuffer, Buffer.from([SIGHASH_TYPE])]))
-        .add(pubKey.toBuffer())
-    )
+    input.unlockingScript = new UnlockingScript()
+      .writeBin([...signature, SIGHASH_TYPE])
+      .writeBin(pubKey.toDER() as number[])
   }
 
-  const rawtx = tx.toString()
+  const rawtx = tx.toHex()
   const knownTxids = Array.from(
     new Set(cleanUtxos.map((u) => u.txid.trim().toLowerCase()))
   )

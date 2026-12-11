@@ -1,4 +1,4 @@
-import { bsv } from 'scrypt-ts';
+import { P2PKH } from '@bsv/sdk';
 import { listBrc100BasketOutputs, parseOutpoint } from '@/app/lib/brc100/baskets';
 import { BRC100_FUNDING_BASKET } from '@/app/lib/brc100/constants';
 
@@ -21,7 +21,11 @@ export type NormalizedUtxo = {
   confirmations: number | null;
 };
 
-export type PaymentUtxo = bsv.Transaction.IUnspentOutput & {
+export type PaymentUtxo = {
+  txId: string;
+  outputIndex: number;
+  script: string;
+  satoshis: number;
   confirmed?: boolean;
   height?: number | null;
   confirmations?: number | null;
@@ -74,7 +78,7 @@ export const selectPaymentUTXOs = (
   console.log(
     `[wallet-payment] Available funding UTXOs after exclusions: ${utxos.length} (${confirmedCount} confirmed, ${utxos.length - confirmedCount} unconfirmed)`
   );
-  const scriptHex = bsv.Script.fromAddress(bsv.Address.fromString(address)).toHex();
+  const scriptHex = new P2PKH().lock(address).toHex();
   const toOutput = (u: NormalizedUtxo): PaymentUtxo => ({
     script: scriptHex,
     satoshis: u.satoshis,

@@ -50,8 +50,6 @@
     "react-tweet": "^3.3.0",
     "rehype-katex": "^7.0.1",
     "remark-math": "^6.0.0",
-    "scrypt-ord": "^1.0.17",
-    "scrypt-ts": "^1.4.3",
     "tailwind-merge": "^2.5.5",
     "tailwindcss-animate": "^1.0.7",
     "thinking-orbs": "^0.1.1"

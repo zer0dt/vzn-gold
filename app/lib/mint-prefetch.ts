@@ -760,15 +760,7 @@ export function startLockMintPrefetch({
 
 export function ensureLlmArtifactPrefetch(): Promise<unknown> {
   if (!llmArtifactLoadPromise) {
-    llmArtifactLoadPromise = Promise.all([
-      import('@/src/contracts/LockLikeMint1ColorParallel'),
-      import('@/artifacts/LockLikeMint1ColorParallel.json'),
-    ]).then(([oneColorModule, oneColorArtifactModule]) => {
-      const artifactOf = (m: any) => ('default' in m ? m.default : m);
-      return oneColorModule.LockLikeMint1ColorParallel.loadArtifact(
-        artifactOf(oneColorArtifactModule)
-      );
-    });
+    llmArtifactLoadPromise = import('@/src/contracts/LockLikeMint1ColorParallelRunar');
   }
 
   return llmArtifactLoadPromise;
