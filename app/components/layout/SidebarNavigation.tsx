@@ -55,6 +55,7 @@ export default function SidebarNavigation() {
     profileUsername,
     profileAvatarUrl,
     isFetchingProfile,
+    mintReadyUtxoCount,
   } = useWallet();
   const { toast } = useToast();
   const postButtonRef = useRef<HTMLButtonElement>(null);
@@ -120,18 +121,42 @@ export default function SidebarNavigation() {
             {!isAuthLoading && user && (
               <Button
                 variant="ghost"
-                className={`w-full justify-start group relative rounded-full transition-all duration-200 ${
+                aria-label={
+                  mintReadyUtxoCount !== null
+                    ? `Basket (${mintReadyUtxoCount} mint-ready UTXO${mintReadyUtxoCount === 1 ? '' : 's'})`
+                    : 'Basket'
+                }
+                title={
+                  mintReadyUtxoCount !== null
+                    ? `Basket · ${mintReadyUtxoCount} mint-ready`
+                    : 'Basket'
+                }
+                className={`w-full h-11 justify-start group relative rounded-full transition-all duration-200 [&_svg]:size-[22px] ${
                   isBasketActive
                     ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active text-foreground hover:text-foreground font-semibold'
                     : 'border border-transparent hover:bg-white/35 dark:hover:bg-white/[0.06] hover:text-foreground'
                 }`}
                 onClick={() => router.push('/basket')}
               >
-                <span className="relative mr-3">
+                <span className="relative inline-flex mr-3">
                   {isFetchingProfile ? (
-                    <Loader2 className="h-5 w-5 animate-spin" />
+                    <Loader2 className="h-[22px] w-[22px] animate-spin" />
                   ) : (
-                    <WalletIcon className={`h-5 w-5 ${isBasketActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
+                    <>
+                      <WalletIcon className={`h-[22px] w-[22px] ${isBasketActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
+                      {mintReadyUtxoCount !== null && (
+                        <span
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute -top-1.5 -right-2 flex h-[16px] min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-bold leading-none tabular-nums shadow-sm ring-1 ring-background/80 ${
+                            mintReadyUtxoCount > 0
+                              ? 'bg-amber-500 text-zinc-950 dark:bg-amber-400 dark:text-zinc-950'
+                              : 'bg-zinc-500/85 text-white dark:bg-zinc-600/90 dark:text-zinc-100'
+                          }`}
+                        >
+                          {mintReadyUtxoCount > 99 ? '99+' : mintReadyUtxoCount}
+                        </span>
+                      )}
+                    </>
                   )}
                 </span>
                 <span className="text-base font-sans">Basket</span>
@@ -141,28 +166,28 @@ export default function SidebarNavigation() {
             {/* Leaderboard Button - Always visible */}
             <Button
               variant="ghost"
-              className={`w-full justify-start group rounded-full transition-all duration-200 ${
+              className={`w-full h-11 justify-start group rounded-full transition-all duration-200 [&_svg]:size-[22px] ${
                 isLeaderboardActive
                   ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active text-foreground hover:text-foreground font-semibold'
                   : 'border border-transparent hover:bg-white/35 dark:hover:bg-white/[0.06] hover:text-foreground'
               }`}
               onClick={() => router.push('/leaderboard')}
             >
-              <Trophy className={`mr-3 h-5 w-5 ${isLeaderboardActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
+              <Trophy className={`mr-3 h-[22px] w-[22px] ${isLeaderboardActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
               <span className="text-base font-sans">Leaderboard</span>
             </Button>
 
             {/* VZN Pulse Button - Always visible */}
             <Button
               variant="ghost"
-              className={`w-full justify-start group rounded-full transition-all duration-200 ${
+              className={`w-full h-11 justify-start group rounded-full transition-all duration-200 [&_svg]:size-[22px] ${
                 isPulseActive
                   ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active text-foreground hover:text-foreground font-semibold'
                   : 'border border-transparent hover:bg-white/35 dark:hover:bg-white/[0.06] hover:text-foreground'
               }`}
               onClick={() => router.push('/pulse')}
             >
-              <Activity className={`mr-3 h-5 w-5 ${isPulseActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
+              <Activity className={`mr-3 h-[22px] w-[22px] ${isPulseActive ? 'text-amber-600 dark:text-amber-400' : ''}`} />
               <span className="text-base font-sans">Pulse</span>
             </Button>
 

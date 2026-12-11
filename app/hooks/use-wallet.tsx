@@ -7,12 +7,16 @@ import {
   useEffect,
   useContext,
   useCallback,
+  useMemo,
   type ReactNode,
 } from 'react'
 import { useToast } from '@/app/hooks/use-toast';
 import { useBSVPrice } from '@/app/hooks/use-bsv-price';
+import { useVznContractConfig } from '@/app/hooks/use-vzn-contract-config';
 import { useAuth } from '@/app/contexts/AuthContext';
 import type { WalletMode } from '@/app/lib/brc100/constants';
+import { mintFundingOutputSatoshis } from '@/app/lib/mint-funding';
+import { getPendingFundingOutpointKeys } from '@/app/lib/mint-prefetch';
 import {
   clearBrc100Session,
   connectBrc100Wallet,
@@ -56,7 +60,8 @@ interface WalletState {
   unconfirmedBalance: number;
   unconfirmedTxs: Array<{txid: string; value: number}>;
   fundingUtxoCount: number;
-  fundingOutputSummaries: Array<{ satoshis: number; isChangeTag: boolean }>;
+  fundingOutputSummaries: Array<{ satoshis: number; isChangeTag: boolean; outpointKey?: string }>;
+  mintReadyUtxoCount: number | null;
   bsvPrice: number;
   isWalletReady: boolean; // NEW: Computed property for wallet readiness
   isLoading: boolean;
@@ -105,9 +110,11 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
   const [unconfirmedBalance, setUnconfirmedBalance] = useState<number>(0);
   const [unconfirmedTxs, setUnconfirmedTxs] = useState<Array<{txid: string; value: number}>>([]);
   const [fundingUtxoCount, setFundingUtxoCount] = useState<number>(0);
-  const [fundingOutputSummaries, setFundingOutputSummaries] = useState<
-    Array<{ satoshis: number; isChangeTag: boolean }>
+  const [rawFundingOutputs, setRawFundingOutputs] = useState<
+    Array<{ satoshis: number; isChangeTag: boolean; outpointKey?: string }>
   >([]);
+  const [hasLoadedFundingBalance, setHasLoadedFundingBalance] = useState(false);
+  const [pendingFundingVersion, setPendingFundingVersion] = useState(0);
 
   // Profile Wallet State
   const [profileOwnerAddress, setProfileOwnerAddress] = useState<string | null>(null);
@@ -117,6 +124,51 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
 
   // General State
   const { bsvPrice } = useBSVPrice();
+  const { contractSats, contractServiceFeeSats } = useVznContractConfig(isWalletInitialized);
+
+  useEffect(() => {
+    const handlePendingChange = () => {
+      setPendingFundingVersion((v) => v + 1);
+    };
+    window.addEventListener('vzn-pending-funding-change', handlePendingChange);
+    return () => {
+      window.removeEventListener('vzn-pending-funding-change', handlePendingChange);
+    };
+  }, []);
+
+  const fundingOutputSummaries = useMemo(() => {
+    void pendingFundingVersion;
+    const pendingKeys = new Set(getPendingFundingOutpointKeys());
+    if (pendingKeys.size === 0) {
+      return rawFundingOutputs;
+    }
+    return rawFundingOutputs.filter(
+      (output) => !output.outpointKey || !pendingKeys.has(output.outpointKey)
+    );
+  }, [rawFundingOutputs, pendingFundingVersion]);
+
+  const mintReadyUtxoCount = useMemo<number | null>(() => {
+    if (!isWalletInitialized || !hasLoadedFundingBalance) {
+      return null;
+    }
+    const mintOutputSatoshis =
+      typeof contractSats === 'number' &&
+      contractSats > 0 &&
+      typeof contractServiceFeeSats === 'number'
+        ? mintFundingOutputSatoshis(contractSats, contractServiceFeeSats)
+        : null;
+    return fundingOutputSummaries.filter((output) =>
+      mintOutputSatoshis !== null
+        ? output.satoshis >= mintOutputSatoshis
+        : !output.isChangeTag
+    ).length;
+  }, [
+    isWalletInitialized,
+    hasLoadedFundingBalance,
+    contractSats,
+    contractServiceFeeSats,
+    fundingOutputSummaries,
+  ]);
 
   // Loading States
   const [isLoading, setIsLoading] = useState(false);
@@ -163,22 +215,25 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
       const [
         { listBrc100BasketOutputs, parseOutpoint },
         { BRC100_FUNDING_BASKET },
-        { getPendingFundingOutpointKeys },
       ] = await Promise.all([
         import('@/app/lib/brc100/baskets'),
         import('@/app/lib/brc100/constants'),
-        import('@/app/lib/mint-prefetch'),
       ]);
       const listing = await listBrc100BasketOutputs(BRC100_FUNDING_BASKET);
-      const pendingFundingKeys = new Set(getPendingFundingOutpointKeys());
-      const availableSpendableOutputs = listing.spendableOutputs.filter((output) => {
-        if (pendingFundingKeys.size === 0) return true;
+      const mappedOutputs = listing.spendableOutputs.map((output) => {
         const parsed = parseOutpoint(output.outpoint);
-        if (!parsed) return true;
-        return !pendingFundingKeys.has(`${parsed.txid}:${parsed.vout}`);
+        return {
+          satoshis: output.satoshis ?? 0,
+          isChangeTag: Boolean(output.tags?.includes('change')),
+          outpointKey: parsed ? `${parsed.txid}:${parsed.vout}` : undefined,
+        };
       });
+      const pendingFundingKeys = new Set(getPendingFundingOutpointKeys());
+      const availableSpendableOutputs = mappedOutputs.filter(
+        (output) => !output.outpointKey || !pendingFundingKeys.has(output.outpointKey)
+      );
       const spendableSats = availableSpendableOutputs.reduce(
-        (sum, output) => sum + (output.satoshis ?? 0),
+        (sum, output) => sum + output.satoshis,
         0
       );
       const utxoCount = availableSpendableOutputs.length;
@@ -188,12 +243,8 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
       setUnconfirmedBalance(0);
       setUnconfirmedTxs([]);
       setFundingUtxoCount(utxoCount);
-      setFundingOutputSummaries(
-        availableSpendableOutputs.map((output) => ({
-          satoshis: output.satoshis ?? 0,
-          isChangeTag: Boolean(output.tags?.includes('change')),
-        }))
-      );
+      setRawFundingOutputs(mappedOutputs);
+      setHasLoadedFundingBalance(true);
 
       console.log('Basket balance updated from BRC-100 funding basket:', {
         basket: BRC100_FUNDING_BASKET,
@@ -208,7 +259,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
       setUnconfirmedBalance(0);
       setUnconfirmedTxs([]);
       setFundingUtxoCount(0);
-      setFundingOutputSummaries([]);
+      setRawFundingOutputs([]);
     } finally {
       setIsFetchingBalance(false);
     }
@@ -323,6 +374,8 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     setWalletAddress('');
     setOwnerAddress('');
     setWalletBalance(0);
+    setRawFundingOutputs([]);
+    setHasLoadedFundingBalance(false);
   }, []);
 
   const sendTransaction = useCallback(
@@ -643,6 +696,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({ children }) => {
     unconfirmedTxs,
     fundingUtxoCount,
     fundingOutputSummaries,
+    mintReadyUtxoCount,
     bsvPrice,
     isWalletReady: !!authUser && !!profileOwnerAddress && !!profilePaymentAddress && isWalletInitialized && ownerAddress === profileOwnerAddress && walletAddress === profilePaymentAddress && !isFetchingProfile,
     isLoading,

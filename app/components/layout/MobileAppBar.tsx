@@ -31,6 +31,7 @@ export default function MobileAppBar() {
   const {
     profileAvatarUrl,
     isFetchingProfile,
+    mintReadyUtxoCount,
   } = useWallet();
 
   const handlePostSheetClose = () => {
@@ -151,15 +152,37 @@ export default function MobileAppBar() {
               {user && (
                 <Link
                   href="/basket"
-                  aria-label="Basket"
-                  title="Basket"
+                  aria-label={
+                    mintReadyUtxoCount !== null
+                      ? `Basket (${mintReadyUtxoCount} mint-ready UTXO${mintReadyUtxoCount === 1 ? '' : 's'})`
+                      : 'Basket'
+                  }
+                  title={
+                    mintReadyUtxoCount !== null
+                      ? `Basket · ${mintReadyUtxoCount} mint-ready`
+                      : 'Basket'
+                  }
                   aria-current={isBasketActive ? 'page' : undefined}
                   className={iconBtnClass(isBasketActive)}
                 >
                   {isFetchingProfile ? (
                     <Loader2 className="h-[22px] w-[22px] animate-spin" aria-hidden="true" />
                   ) : (
-                    <Wallet className="h-[22px] w-[22px]" aria-hidden="true" />
+                    <span className="relative inline-flex">
+                      <Wallet className="h-[22px] w-[22px]" aria-hidden="true" />
+                      {mintReadyUtxoCount !== null && (
+                        <span
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute -top-1.5 -right-2 flex h-[16px] min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-bold leading-none tabular-nums shadow-sm ring-1 ring-background/80 ${
+                            mintReadyUtxoCount > 0
+                              ? 'bg-amber-500 text-zinc-950 dark:bg-amber-400 dark:text-zinc-950'
+                              : 'bg-zinc-500/85 text-white dark:bg-zinc-600/90 dark:text-zinc-100'
+                          }`}
+                        >
+                          {mintReadyUtxoCount > 99 ? '99+' : mintReadyUtxoCount}
+                        </span>
+                      )}
+                    </span>
                   )}
                 </Link>
               )}

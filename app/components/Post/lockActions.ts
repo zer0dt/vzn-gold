@@ -147,6 +147,12 @@ function getPendingMintFundingOutpointKeys(): string[] {
   return prunePendingMintFundingReservations().map((reservation) => reservation.key);
 }
 
+function notifyPendingMintFundingChanged(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('vzn-pending-funding-change'));
+  }
+}
+
 function reservePendingMintFundingOutpointKeys(keys: string[]): void {
   if (keys.length === 0) {
     return;
@@ -161,6 +167,7 @@ function reservePendingMintFundingOutpointKeys(keys: string[]): void {
   });
 
   writePendingMintFundingReservations(Array.from(merged.values()));
+  notifyPendingMintFundingChanged();
 }
 
 function releasePendingMintFundingOutpointKeys(keys: string[]): void {
@@ -174,6 +181,7 @@ function releasePendingMintFundingOutpointKeys(keys: string[]): void {
   });
 
   writePendingMintFundingReservations(reservations);
+  notifyPendingMintFundingChanged();
 }
 
 function readPendingMintContractReservations(): PendingMintFundingReservation[] {
