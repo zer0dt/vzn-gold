@@ -16,7 +16,6 @@ export type Post = {
   locked_sats?: number
   /** Count of active locks hydrated from the overlay at feed load time. */
   lock_count?: number
-  profiles?: Profile
   likes?: Like[]
 }
 

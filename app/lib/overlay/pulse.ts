@@ -29,6 +29,7 @@ export type PulseEvent = {
   timestamp: string
   blockHeight: number
   authorName: string | null
+  authorAvatarUrl: string | null
   authorBapId: string | null
   authorAddress: string
   summary: string
@@ -215,6 +216,7 @@ async function buildPulseSnapshot(limit: number, refresh: boolean): Promise<Puls
       timestamp: resolveOverlayCreatedAt(post, blockTimes, fallbackIso),
       blockHeight: post.height,
       authorName: author?.username ?? null,
+      authorAvatarUrl: author?.avatar_url ?? null,
       authorBapId: author?.bap_id ?? null,
       authorAddress: post.address,
       summary: cleanSnippet(post.content, post.hasImage),
@@ -247,6 +249,7 @@ async function buildPulseSnapshot(limit: number, refresh: boolean): Promise<Puls
       timestamp,
       blockHeight: effectiveHeight,
       authorName: like.liker_profile?.username ?? null,
+      authorAvatarUrl: like.liker_profile?.avatar_url ?? null,
       authorBapId: like.liker_profile?.bap_id ?? null,
       authorAddress: like.locker_address,
       summary: targetSnippet,

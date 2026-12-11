@@ -51,7 +51,7 @@ function stampPageProfile(
       created_at: post.profile?.created_at || profile.created_at,
       updated_at: post.profile?.updated_at || profile.updated_at,
     }
-    return { ...post, profile: next, profiles: next }
+    return { ...post, profile: next }
   })
 }
 

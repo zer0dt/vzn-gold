@@ -69,6 +69,18 @@ export default function MobileAppBar() {
         : 'text-foreground/80 hover:text-foreground hover:bg-foreground/[0.06] dark:text-foreground/75 dark:hover:text-foreground dark:hover:bg-white/[0.08]'
     }`;
 
+  const pulseLink = (
+    <Link
+      href="/pulse"
+      aria-label="VZN Pulse"
+      title="VZN Pulse"
+      aria-current={isPulseActive ? 'page' : undefined}
+      className={iconBtnClass(isPulseActive)}
+    >
+      <Activity className="h-[22px] w-[22px]" aria-hidden="true" />
+    </Link>
+  );
+
   return (
     <>
       {!isAnyAuthModalOpen && (
@@ -100,22 +112,8 @@ export default function MobileAppBar() {
                 <Trophy className="h-[22px] w-[22px]" aria-hidden="true" />
               </Link>
 
-              {/* Basket (signed in) — left of center so Post stays dead-center */}
-              {user && (
-                <Link
-                  href="/basket"
-                  aria-label="Basket"
-                  title="Basket"
-                  aria-current={isBasketActive ? 'page' : undefined}
-                  className={iconBtnClass(isBasketActive)}
-                >
-                  {isFetchingProfile ? (
-                    <Loader2 className="h-[22px] w-[22px] animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Wallet className="h-[22px] w-[22px]" aria-hidden="true" />
-                  )}
-                </Link>
-              )}
+              {/* VZN Pulse — left of center when signed in so Post stays dead-center */}
+              {user && pulseLink}
 
               {/* Center action: Post (signed in) or Connect (signed out) */}
               {user ? (
@@ -146,16 +144,25 @@ export default function MobileAppBar() {
                 </button>
               )}
 
-              {/* VZN Pulse live activity & stats */}
-              <Link
-                href="/pulse"
-                aria-label="VZN Pulse"
-                title="VZN Pulse"
-                aria-current={isPulseActive ? 'page' : undefined}
-                className={iconBtnClass(isPulseActive)}
-              >
-                <Activity className="h-[22px] w-[22px]" aria-hidden="true" />
-              </Link>
+              {/* VZN Pulse — right of center when signed out so Connect stays dead-center */}
+              {!user && pulseLink}
+
+              {/* Basket (signed in) */}
+              {user && (
+                <Link
+                  href="/basket"
+                  aria-label="Basket"
+                  title="Basket"
+                  aria-current={isBasketActive ? 'page' : undefined}
+                  className={iconBtnClass(isBasketActive)}
+                >
+                  {isFetchingProfile ? (
+                    <Loader2 className="h-[22px] w-[22px] animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Wallet className="h-[22px] w-[22px]" aria-hidden="true" />
+                  )}
+                </Link>
+              )}
 
               {/* Theme toggle */}
               <ModeToggle

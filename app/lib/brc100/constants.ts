@@ -6,6 +6,14 @@
 export const BRC100_BAP_PROTOCOL_ID: [1, string] = [1, 'sigma']
 export const BRC100_BAP_KEY_ID = 'identity-0'
 
+/**
+ * BRC-43 protocol/keyID for proving control of the wallet's master identityKey
+ * during /api/auth/verify via counterparty: "anyone". Security level 0 requires
+ * no extra protocol permission prompt.
+ */
+export const BRC100_AUTH_PROTOCOL_ID: [0, string] = [0, 'vzn auth']
+export const BRC100_AUTH_KEY_ID = 'login'
+
 /** Per-tab runtime mode (also mirrored to localStorage for tab-reopen restore). */
 export const WALLET_MODE_STORAGE_KEY = 'walletMode'
 /** Survives tab close — remembers BRC-100 wallet preference. */

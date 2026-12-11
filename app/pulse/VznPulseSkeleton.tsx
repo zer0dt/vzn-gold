@@ -113,6 +113,7 @@ export function VznPulseSkeleton() {
 
                 {/* Author -> snippet */}
                 <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <Skeleton className="h-4 w-4 sm:h-[18px] sm:w-[18px] shrink-0 rounded-full" />
                   <Skeleton className={`h-3 shrink-0 rounded-full ${row.authorWidth}`} />
                   <span
                     className="shrink-0 text-muted-foreground/30"

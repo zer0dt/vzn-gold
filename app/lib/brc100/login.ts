@@ -8,6 +8,8 @@ import {
   Utils,
 } from '@bsv/sdk'
 import {
+  BRC100_AUTH_KEY_ID,
+  BRC100_AUTH_PROTOCOL_ID,
   BRC100_BAP_KEY_ID,
   BRC100_BAP_PROTOCOL_ID,
 } from '@/app/lib/brc100/constants'
@@ -34,6 +36,20 @@ export type Brc100LoginResult = {
   }
 }
 
+function toCompactBsmBase64(
+  derSig: number[],
+  pubKeyHex: string,
+  hashBuf: number[]
+): string {
+  const publicKey = PublicKey.fromString(pubKeyHex)
+  const signature = Signature.fromDER(derSig)
+  const recovery = signature.CalculateRecoveryFactor(
+    publicKey,
+    new BigNumber(hashBuf)
+  )
+  return signature.toCompact(recovery, true, 'base64') as string
+}
+
 /**
  * Re-login only when HandCash Desktop's active identity is not the session.
  * Same wallet returns null and does not ask for a signature.
@@ -55,16 +71,9 @@ export async function loginWithBrc100(): Promise<Brc100LoginResult> {
   const connection = await connectBrc100Wallet()
 
   // Lazy-load @1sat/actions so AuthContext SSR does not pull @1sat/wallet/fflate.
-  const { computeOwnBapId, syncPublishedBapProfile } = await import(
+  const { syncPublishedBapProfile } = await import(
     '@/app/lib/brc100/bap-profile'
   )
-
-  let bapId: string | null = null
-  try {
-    bapId = await computeOwnBapId()
-  } catch (error) {
-    console.warn('[brc100] computeBapId failed during login:', error)
-  }
 
   const challengeRes = await fetch('/api/auth/challenge')
   if (!challengeRes.ok) {
@@ -78,54 +87,79 @@ export async function loginWithBrc100(): Promise<Brc100LoginResult> {
   const wallet = connection.wallet
   const message = Utils.toArray(`VZN.gold login\n${challenge}`, 'utf8')
   const hashBuf = BSM.magicHash(message)
-  // Prove control of the current BAP signing key (identity-{N} after publish).
+  // Prove control of the current BAP signing key (identity-{N} after publish),
+  // identity-0 when rotated, and the BRC-100 master identityKey.
   const keyID = await resolveBapSigningKeyId()
+  const isRotated = keyID !== BRC100_BAP_KEY_ID
 
-  const [{ signature: derSig }, { publicKey: pubKeyHex }, { publicKey: rootPubKeyHex }] =
-    await Promise.all([
-      wallet.createSignature({
-        hashToDirectlySign: hashBuf,
-        protocolID: BRC100_BAP_PROTOCOL_ID,
-        keyID,
-        counterparty: 'self',
-      }),
-      wallet.getPublicKey({
-        protocolID: BRC100_BAP_PROTOCOL_ID,
-        keyID,
-        counterparty: 'self',
-        forSelf: true,
-      }),
-      // Profile owner stays identity-0 (BAP ID root) so login key rotation
-      // does not create a new profile / diverge from connectBrc100Wallet.
-      wallet.getPublicKey({
-        protocolID: BRC100_BAP_PROTOCOL_ID,
-        keyID: BRC100_BAP_KEY_ID,
-        counterparty: 'self',
-        forSelf: true,
-      }),
-    ])
+  const [
+    { signature: derSig },
+    { publicKey: pubKeyHex },
+    { signature: identityDerSig },
+    rootProof,
+  ] = await Promise.all([
+    wallet.createSignature({
+      hashToDirectlySign: hashBuf,
+      protocolID: BRC100_BAP_PROTOCOL_ID,
+      keyID,
+      counterparty: 'self',
+    }),
+    wallet.getPublicKey({
+      protocolID: BRC100_BAP_PROTOCOL_ID,
+      keyID,
+      counterparty: 'self',
+      forSelf: true,
+    }),
+    wallet.createSignature({
+      data: message,
+      protocolID: BRC100_AUTH_PROTOCOL_ID,
+      keyID: BRC100_AUTH_KEY_ID,
+      counterparty: 'anyone',
+    }),
+    isRotated
+      ? Promise.all([
+          wallet.createSignature({
+            hashToDirectlySign: hashBuf,
+            protocolID: BRC100_BAP_PROTOCOL_ID,
+            keyID: BRC100_BAP_KEY_ID,
+            counterparty: 'self',
+          }),
+          wallet.getPublicKey({
+            protocolID: BRC100_BAP_PROTOCOL_ID,
+            keyID: BRC100_BAP_KEY_ID,
+            counterparty: 'self',
+            forSelf: true,
+          }),
+        ])
+      : Promise.resolve(null),
+  ])
 
-  const publicKey = PublicKey.fromString(pubKeyHex)
-  const signature = Signature.fromDER(derSig)
-  const recovery = signature.CalculateRecoveryFactor(
-    publicKey,
-    new BigNumber(hashBuf)
-  )
-  const compactBase64 = signature.toCompact(recovery, true, 'base64') as string
-  const ownerAddress = PublicKey.fromString(rootPubKeyHex).toAddress()
+  const compactBase64 = toCompactBsmBase64(derSig, pubKeyHex, hashBuf)
+  const identitySignature = Utils.toBase64(identityDerSig)
+
+  const verifyPayload: Record<string, unknown> = {
+    challenge,
+    publicKey: pubKeyHex,
+    signature: compactBase64,
+    paymentAddress: connection.paymentAddress,
+    identityPublicKey: connection.identityPublicKey,
+    identitySignature,
+  }
+
+  if (rootProof) {
+    const [{ signature: rootDerSig }, { publicKey: rootPubKeyHex }] = rootProof
+    verifyPayload.rootPublicKey = rootPubKeyHex
+    verifyPayload.rootSignature = toCompactBsmBase64(
+      rootDerSig,
+      rootPubKeyHex,
+      hashBuf
+    )
+  }
 
   const verifyRes = await fetch('/api/auth/verify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      challenge,
-      publicKey: pubKeyHex,
-      signature: compactBase64,
-      ownerAddress,
-      paymentAddress: connection.paymentAddress,
-      identityPublicKey: connection.identityPublicKey,
-      bapId,
-    }),
+    body: JSON.stringify(verifyPayload),
   })
 
   if (!verifyRes.ok) {

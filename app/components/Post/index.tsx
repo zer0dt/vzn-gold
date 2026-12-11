@@ -347,9 +347,9 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
           isPriceError={isPriceError}
           isLocking={isProcessing}
           progress={progress}
-          creatorName={post.profiles?.username || post.profile?.username || null}
-          creatorBapId={post.profiles?.bap_id || post.profile?.bap_id || null}
-          creatorAvatarUrl={post.profiles?.avatar_url || post.profile?.avatar_url || null}
+          creatorName={post.profile?.username || null}
+          creatorBapId={post.profile?.bap_id || null}
+          creatorAvatarUrl={post.profile?.avatar_url || null}
           creatorAddress={resolvePostCreatorAddress(post)}
           onConfirmLock={handleConfirmLock}
           onRequestLogin={() => setShowAuthModal(true)}

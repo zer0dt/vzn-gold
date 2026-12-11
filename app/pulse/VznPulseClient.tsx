@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { Avatar, AvatarFallback, AvatarImage } from '@/app/components/ui/avatar'
 import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
 import { useBlockHeightContext } from '@/app/contexts/BlockHeightContext'
 import { useBSVPrice } from '@/app/hooks/use-bsv-price'
@@ -306,17 +307,37 @@ export function VznPulseClient({
             <Link
               href={authorHref}
               onClick={(e) => e.stopPropagation()}
-              className="max-w-[92px] sm:max-w-[120px] shrink-0 truncate font-semibold text-foreground hover:text-amber-700 dark:hover:text-amber-300 hover:underline underline-offset-2"
+              className="group/author inline-flex max-w-[114px] sm:max-w-[144px] shrink-0 items-center gap-1.5 font-semibold text-foreground hover:text-amber-700 dark:hover:text-amber-300"
               title={event.authorName || event.authorBapId || authorLabel}
             >
-              {authorLabel}
+              <Avatar className="h-4 w-4 sm:h-[18px] sm:w-[18px] shrink-0 ring-1 ring-foreground/10 dark:ring-white/15 group-hover/author:ring-amber-400/60 transition-all">
+                <AvatarImage
+                  src={event.authorAvatarUrl || '/default-avy.png'}
+                  alt=""
+                />
+                <AvatarFallback className="text-[9px]">
+                  {authorLabel.charAt(0).toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+              <span className="truncate group-hover/author:underline underline-offset-2">
+                {authorLabel}
+              </span>
             </Link>
           ) : (
             <span
-              className="max-w-[92px] sm:max-w-[120px] shrink-0 truncate font-semibold text-foreground"
+              className="inline-flex max-w-[114px] sm:max-w-[144px] shrink-0 items-center gap-1.5 font-semibold text-foreground"
               title={authorLabel}
             >
-              {authorLabel}
+              <Avatar className="h-4 w-4 sm:h-[18px] sm:w-[18px] shrink-0 ring-1 ring-foreground/10 dark:ring-white/15">
+                <AvatarImage
+                  src={event.authorAvatarUrl || '/default-avy.png'}
+                  alt=""
+                />
+                <AvatarFallback className="text-[9px]">
+                  {authorLabel.charAt(0).toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+              <span className="truncate">{authorLabel}</span>
             </span>
           )}
 

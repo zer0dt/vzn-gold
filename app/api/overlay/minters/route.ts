@@ -6,10 +6,13 @@ import { isBsv21MinterPoolOp } from '@/app/lib/bsv21-minter-pool'
 import { debugLog } from '@/app/lib/debug-log'
 import {
   acquireMinterLease,
-  getMinterLeaseState,
   normalizeMinterKey,
   normalizeMinterKeyString,
 } from '@/app/lib/overlay/minter-lease'
+import {
+  buildSelectionOrder,
+  type MinterCandidate,
+} from '@/app/lib/overlay/minter-selection'
 import { getOneSatStackUrl, overlayUpstreamHeaders } from '@/app/lib/overlay-url'
 
 type OverlayOutputData = {
@@ -85,19 +88,12 @@ const LOG_PREFIX = '[overlay/minters]'
 /** Used by `?all=true` bulk validation. */
 const CANDIDATE_VALIDATION_CONCURRENCY = 4
 /**
- * Selection spreads concurrent minters across the top-K largest live branches via a
- * Fisher-Yates shuffle + short-lived in-process lease, preventing deterministic
- * single-branch collisions while keeping validation speculative and fast.
+ * Selection groups live branches by supply tier (breadth-first) and shuffles within
+ * each tier + short-lived in-process leases, spreading concurrent and consecutive
+ * minters across sibling branches before descending deeper.
  */
 const MINTER_SELECT_CONCURRENCY = 3
-const TOP_K_SHUFFLE_POOL = 32
 const OVERLAY_MINTERS_LIMIT = 256
-
-type MinterCandidate = {
-  txid: string
-  outputIndex: number
-  amount: bigint
-}
 
 type CandidateSkip = {
   txid: string
@@ -212,51 +208,6 @@ async function validateCandidate(
     }
     console.warn(LOG_PREFIX, 'candidate error', skipped)
     return { ok: false, index, skipped, elapsedMs: Date.now() - startedAt }
-  }
-}
-
-function shuffleInPlace<T>(items: T[]): T[] {
-  for (let i = items.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1))
-    const tmp = items[i]
-    items[i] = items[j]
-    items[j] = tmp
-  }
-  return items
-}
-
-/**
- * Partition amount-sorted candidates into unleased vs leased-fallback pools,
- * shuffle the top-K largest available branches so concurrent minters spread across
- * distinct fractal branches, and exclude tombstoned spent branches.
- */
-function buildSelectionOrder(candidates: MinterCandidate[]): {
-  primary: MinterCandidate[]
-  leasedFallback: MinterCandidate[]
-} {
-  const available: MinterCandidate[] = []
-  const leasedFallback: MinterCandidate[] = []
-
-  for (const candidate of candidates) {
-    const key = normalizeMinterKey(candidate.txid, candidate.outputIndex)
-    const state = getMinterLeaseState(key)
-    if (state === 'spent') {
-      continue
-    }
-    if (state === 'leased') {
-      leasedFallback.push(candidate)
-      continue
-    }
-    available.push(candidate)
-  }
-
-  const topKCount = Math.min(TOP_K_SHUFFLE_POOL, available.length)
-  const topK = shuffleInPlace(available.slice(0, topKCount))
-  const rest = available.slice(topKCount)
-
-  return {
-    primary: [...topK, ...rest],
-    leasedFallback: shuffleInPlace(leasedFallback),
   }
 }
 

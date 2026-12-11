@@ -60,7 +60,7 @@ export function overlayPostToHydrated(
 export async function applyBapAuthorToPost(post: HydratedPost): Promise<HydratedPost> {
   if (post.profile?.bap_id) {
     const indexed = await withIndexedBapIdentity(post.profile)
-    return { ...post, profile: indexed, profiles: indexed }
+    return { ...post, profile: indexed }
   }
 
   const address = post.author_address || post.wallet_address
@@ -80,7 +80,7 @@ export async function applyBapAuthorToPost(post: HydratedPost): Promise<Hydrated
     cover_url: author.cover_url ?? base.cover_url,
     bap_id: author.bap_id,
   }
-  return { ...post, profile, profiles: profile }
+  return { ...post, profile }
 }
 
 /**

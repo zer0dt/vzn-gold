@@ -120,7 +120,7 @@ export function normalizePostRow(post: Record<string, any>): HydratedPost {
     (typeof post.author_address === 'string' && post.author_address) ||
     (typeof post.wallet_address === 'string' && post.wallet_address) ||
     null
-  const joinedProfile = post.profile ?? post.profiles ?? null
+  const joinedProfile = post.profile ?? null
   const profile =
     joinedProfile?.username || joinedProfile?.bap_id
       ? joinedProfile
@@ -161,7 +161,6 @@ export function normalizePostRow(post: Record<string, any>): HydratedPost {
     ...(lockedSats !== undefined ? { locked_sats: lockedSats } : {}),
     ...(lockCount !== undefined ? { lock_count: lockCount } : {}),
     profile,
-    profiles: profile,
     hasImage: Boolean(post.hasImage ?? post.has_image),
     has_image: Boolean(post.has_image ?? post.hasImage),
     author_address: authorAddress,

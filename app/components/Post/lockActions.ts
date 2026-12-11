@@ -710,8 +710,6 @@ export async function handleConfirmLockAction(params: {
     // Never fall back to the locker's own address — posts without a valid creator address cannot be lock-liked.
     const resolveCreatorPkhHex = (): string => {
       const candidates = [
-        post.profiles?.payment_address,
-        post.profiles?.owner_address,
         post.author_address,
         post.wallet_address,
       ];

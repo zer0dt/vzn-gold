@@ -91,11 +91,12 @@ export default function ProfileBadge({
   isActive = false,
   onNavigateProfile,
 }: ProfileBadgeProps) {
+  const avatarSrc = useBapMediaSrc(profileAvatarUrl)
+
   if (isAuthLoading) return null
 
   const { label, fullLabel, isIdentifierFallback, isDefaultBapId } =
     resolveBadgeLabel(profileUsername, fallbackUsername)
-  const avatarSrc = useBapMediaSrc(profileAvatarUrl)
   const hasLockedSats = typeof lockedSats === "number"
   const buttonTitle = hasLockedSats
     ? `${fullLabel} · ${lockedSats.toLocaleString()} sats locked`
