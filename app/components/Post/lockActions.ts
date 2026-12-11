@@ -1,4 +1,4 @@
-import { bsv, PubKeyHash, toByteString, TestWallet, type MethodCallOptions } from 'scrypt-ts';
+import { bsv, PubKeyHash, toByteString, type MethodCallOptions } from 'scrypt-ts';
 import { LockLikeMint1ColorParallel } from '@/src/contracts/LockLikeMint1ColorParallel';
 import type { Post as PostType } from '@/types';
 import {
@@ -8,7 +8,7 @@ import {
   type HydratedPost,
 } from '@/app/lib/posts';
 import { debugLog } from '@/app/lib/debug-log';
-import { LocalSigningProvider } from '@/app/lib/local-signing-provider';
+import { buildDirectMintUnlockingScript } from '@/app/lib/direct-mint-unlock';
 import {
   clearLockMintPrefetch,
   ensureLlmArtifactPrefetch,
@@ -519,6 +519,20 @@ export async function handleConfirmLockAction(params: {
 
     const fundingAddress = walletContext.walletAddress;
     let fundingParentPrefetchPromise: Promise<FundingParentPrefetchResponse> | null = null;
+    let settledFundingParents: FundingParentPrefetchResponse | null = null;
+    const trackFundingParentPrefetch = (
+      promise: Promise<FundingParentPrefetchResponse>
+    ): Promise<FundingParentPrefetchResponse> => {
+      settledFundingParents = null;
+      promise
+        .then((result) => {
+          if (fundingParentPrefetchPromise === promise) {
+            settledFundingParents = result;
+          }
+        })
+        .catch(() => {});
+      return promise;
+    };
     const startFundingParentPrefetch = (
       fundingParentTxids: string[],
       phase: 'early' | 'exact'
@@ -666,9 +680,6 @@ export async function handleConfirmLockAction(params: {
       script: selectedMinter.script,
     };
 
-    const parsedFromTx = new bsv.Transaction(selectedMinter.rawtx);
-
-
     const latestContract = LockLikeMint1ColorParallel.fromMinterUtxo(fromUTXO);
     const likedTxid = toByteString(post.txid, true);
     const appName = toByteString(process.env.NEXT_PUBLIC_APP_NAME || 'bitcoin', true);
@@ -692,15 +703,11 @@ export async function handleConfirmLockAction(params: {
     const nextContractOutputIndex =
       latestContract.supply - latestContract.calculateReward(lockAmount) > BigInt(0) ? 0 : undefined;
 
-    // scrypt-ts needs a connected signer to build unlocking scripts; the mint
-    // method is preimage-based, so a throwaway key is enough for BRC-100.
-    const signerKey = bsv.PrivateKey.fromRandom();
-    await latestContract.connect(new TestWallet(signerKey, new LocalSigningProvider()));
-
     const { pkhHexFromAddress } = await import('@/app/lib/brc100/mint');
     // walletAddress is the derived BRC-100 funding address.
     const payPkhHex = pkhHexFromAddress(senderWalletAddress);
     const ownerPkhHex = pkhHexFromAddress(senderOwnerAddress || senderWalletAddress);
+    const changePkhHex = pkhHexFromAddress(fundingAddress);
 
     // lockPkh receives the locked satoshis, rewardPkh the minted VZN.
     const lockPkh = PubKeyHash(toByteString(payPkhHex));
@@ -723,7 +730,8 @@ export async function handleConfirmLockAction(params: {
       }
       throw new Error('This post has no valid creator address and cannot be lock-liked.');
     };
-    const creatorPkh = PubKeyHash(toByteString(resolveCreatorPkhHex()));
+    const creatorPkhHex = resolveCreatorPkhHex();
+    const creatorPkh = PubKeyHash(toByteString(creatorPkhHex));
 
     const { tx: builtTx } = await LockLikeMint1ColorParallel.buildTxForMint(
       latestContract,
@@ -810,14 +818,16 @@ export async function handleConfirmLockAction(params: {
         earlyOutpointKeys.every((key, index) => key === exactOutpointKeys[index]);
 
       if (canReuseEarlyPrefetch) {
-        fundingParentPrefetchPromise = earlyPrefetch.prefetchPromise;
+        fundingParentPrefetchPromise = trackFundingParentPrefetch(earlyPrefetch.prefetchPromise);
         debugLog('[mint-beef] funding parent prefetch reused', {
           mintId,
           fundingParentTxids,
           timing: mintTiming(undefined, { mark: false }),
         });
       } else {
-        fundingParentPrefetchPromise = startFundingParentPrefetch(fundingParentTxids, 'exact');
+        fundingParentPrefetchPromise = trackFundingParentPrefetch(
+          startFundingParentPrefetch(fundingParentTxids, 'exact')
+        );
         debugLog('[mint-beef] funding parent prefetch selection changed', {
           mintId,
           earlyFundingParentTxids: earlyPrefetch?.fundingParentTxids ?? [],
@@ -883,10 +893,19 @@ export async function handleConfirmLockAction(params: {
     }
 
     const tUnlock0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const unlockingScript = await latestContract.getUnlockingScript(async (self: any) => {
-      (self as any).to = { tx: builtTx, inputIndex: 0 };
-      (self as any).from = { tx: parsedFromTx, outputIndex: fromUTXO.outputIndex };
-      (self as any).mint(lockPkh, rewardPkh, creatorPkh, lockAmount, likedTxid, appName);
+    const unlockingScript = buildDirectMintUnlockingScript({
+      tx: builtTx,
+      inputIndex: 0,
+      lockingScript: bsv.Script.fromHex(fromUTXO.script),
+      satoshis: fromUTXO.satoshis,
+      lockPkhHex: payPkhHex,
+      rewardPkhHex: ownerPkhHex,
+      creatorPkhHex,
+      lockAmount,
+      likedTxidHex: likedTxid,
+      appNameHex: appName,
+      changePkhHex,
+      changeAmount: BigInt(builtTx.getChangeAmount()),
     });
     const tUnlock1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     console.log('[mint-beef] unlock script', {
@@ -937,33 +956,21 @@ export async function handleConfirmLockAction(params: {
     try {
       const overlayTopic = `tm_${originId}`;
       const tBeefSubmit0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const tFundingParentWait0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const prefetchedFundingParents = fundingParentPrefetchPromise
-        ? await fundingParentPrefetchPromise
-        : { parents: [], skipped: [], elapsedMs: 0 };
-      debugLog('[mint-beef] funding parent prefetch ready', {
-        mintId,
-        parentCount: prefetchedFundingParents.parents.length,
-        skippedCount: prefetchedFundingParents.skipped?.length ?? 0,
-        prefetchElapsedMs: prefetchedFundingParents.elapsedMs ?? 0,
-        waitMs: Math.round(
-          (typeof performance !== 'undefined' ? performance.now() : Date.now()) -
-          tFundingParentWait0
-        ),
-        timing: mintTiming(undefined, { mark: false }),
-      });
-      const overlayMinterBeefPrefetch = await overlayMinterBeefPrefetchPromise;
+      // Do not block the main /api/beef-cache POST on in-flight prefetch promises:
+      // the server already deduplicates in-flight rawtx, merkle-path, and overlay parent BEEF fetches.
+      // If fundingParentPrefetch already settled during signing, include its parents with 0ms wait.
+      void overlayMinterBeefPrefetchPromise.catch(() => {});
+      const prefetchedFundingParents = settledFundingParents ?? {
+        parents: [],
+        skipped: [],
+        elapsedMs: 0,
+      };
       debugLog('[mint-beef] beef-cache build+submit POST start', {
         mintId,
         rawtxChars: rawtx.length,
         selectedMinterTxid: selectedMinter.txid,
         prefetchedFundingParentCount: prefetchedFundingParents.parents.length,
-        overlayMinterBeefPrefetchMs: overlayMinterBeefPrefetch.elapsedMs,
-        overlayMinterBeefPrefetched: overlayMinterBeefPrefetch.prefetched,
-        overlayMinterBeefPrefetchSource: overlayMinterBeefPrefetch.source,
-        overlayMinterBeefBase64Chars: overlayMinterBeefPrefetch.beefBase64Chars ?? 0,
-        overlayMinterBeefFromPrefetch: overlayMinterBeefPrefetch.fromPrefetch,
-        overlayMinterBeefPrefetchAgeMs: overlayMinterBeefPrefetch.ageMs,
+        fundingParentPrefetchSettled: settledFundingParents !== null,
         timing: mintTiming(undefined, { mark: false }),
       });
       setProgress(80);

@@ -466,7 +466,8 @@ export class LockLikeMint1ColorParallel extends SmartContract {
         likedTxid: ByteString,
         appName: ByteString
     ): Promise<ContractTransaction> {
-        const defaultAddress = await current.signer.getDefaultAddress()
+        const changeAddress =
+            options.changeAddress || (await current.signer.getDefaultAddress())
         const reward = current.calculateReward(lockAmount)
         const remainingSupply = current.supply - reward
 
@@ -531,7 +532,7 @@ export class LockLikeMint1ColorParallel extends SmartContract {
             )
         }
 
-        tx.change(options.changeAddress || defaultAddress)
+        tx.change(changeAddress)
         return { tx, atInputIndex: 0, nexts: [] }
     }
 
