@@ -356,7 +356,7 @@ function startOverlayMinterPrefetch(originId: string, excludeKeys: string[]): Pr
  * Called right after a minter is consumed so back-to-back locks stay warm instead of the second
  * one paying a full overlay lookup.
  */
-function reprimeOverlayMinterPrefetch(originId: string): void {
+export function reprimeOverlayMinterPrefetch(originId: string): void {
   void startOverlayMinterPrefetch(originId, getPendingContractOutpointKeys()).catch(() => {});
 }
 

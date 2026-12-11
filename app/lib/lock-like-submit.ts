@@ -67,6 +67,7 @@ export async function getAuthenticatedUserId(): Promise<string> {
 
 export type PersistLockLikeOptions = {
   userId?: Promise<string> | string
+  txidVerified?: boolean
 }
 
 /**
@@ -99,7 +100,7 @@ export async function persistLockLikeForCurrentUser(
     throw new LockLikeSubmitError('Invalid lock parameters', 400)
   }
 
-  await persistBroadcastTransaction({ txid, rawtx })
+  await persistBroadcastTransaction({ txid, rawtx, verified: options.txidVerified })
 
   return {
     like: {

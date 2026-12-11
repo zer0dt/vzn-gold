@@ -132,7 +132,7 @@ const hotRawTransactionCache = new Map<string, { rawtx: string; expiresAt: numbe
 const OVERLAY_PARENT_BEEF_CACHE_TTL_MS = 60_000
 const OVERLAY_PARENT_BEEF_CACHE_MAX_ENTRIES = 64
 const OVERLAY_PARENT_BEEF_FETCH_CONCURRENCY = 8
-const overlayParentBeefCache = new Map<string, { beefBase64: string; expiresAt: number }>()
+const overlayParentBeefCache = new Map<string, { beefBytes?: number[]; beefBase64?: string; expiresAt: number }>()
 
 /**
  * A confirmed transaction's merkle path never changes, and neither does a block header
@@ -308,7 +308,9 @@ function overlayParentBeefCacheKey(parent: OverlayBsv21Parent): string {
   return `${parent.originId}:${parent.txid}`
 }
 
-function readCachedOverlayParentBeefBase64(parent: OverlayBsv21Parent): string | null {
+function readCachedOverlayParentBeefEntry(
+  parent: OverlayBsv21Parent
+): { beefBytes?: number[]; beefBase64?: string; expiresAt: number } | null {
   const entry = overlayParentBeefCache.get(overlayParentBeefCacheKey(parent))
   if (!entry) {
     return null
@@ -319,21 +321,66 @@ function readCachedOverlayParentBeefBase64(parent: OverlayBsv21Parent): string |
     return null
   }
 
-  return entry.beefBase64
+  return entry
 }
 
-function writeCachedOverlayParentBeefBase64(parent: OverlayBsv21Parent, beefBase64: string): void {
-  const now = Date.now()
+function readCachedOverlayParentBeefBase64(parent: OverlayBsv21Parent): string | null {
+  const entry = readCachedOverlayParentBeefEntry(parent)
+  if (!entry) {
+    return null
+  }
+
+  if (!entry.beefBase64 && entry.beefBytes) {
+    entry.beefBase64 = Buffer.from(entry.beefBytes).toString('base64')
+  }
+
+  return entry.beefBase64 ?? null
+}
+
+function pruneExpiredOverlayParentBeefCache(now: number): void {
   for (const [key, entry] of overlayParentBeefCache) {
     if (entry.expiresAt <= now) {
       overlayParentBeefCache.delete(key)
     }
   }
+}
+
+function writeCachedOverlayParentBeefBase64(parent: OverlayBsv21Parent, beefBase64: string): void {
+  const now = Date.now()
+  pruneExpiredOverlayParentBeefCache(now)
   rememberBounded(
     overlayParentBeefCache,
     overlayParentBeefCacheKey(parent),
     {
       beefBase64,
+      expiresAt: now + OVERLAY_PARENT_BEEF_CACHE_TTL_MS,
+    },
+    OVERLAY_PARENT_BEEF_CACHE_MAX_ENTRIES
+  )
+}
+
+/**
+ * Write-through seed the server overlay parent BEEF cache after a mint tx is admitted
+ * by the overlay, so subsequent mints spending its successor branch outputs hit memory
+ * directly without an upstream overlay round-trip or base64 decode.
+ */
+export function seedOverlayBsv21ParentBeefCache(
+  parent: OverlayBsv21Parent,
+  beefBytes: number[]
+): void {
+  const originId = parent.originId.trim()
+  const txid = parent.txid.trim()
+  if (!originId || !isValidTxid(txid) || beefBytes.length === 0) {
+    return
+  }
+
+  const now = Date.now()
+  pruneExpiredOverlayParentBeefCache(now)
+  rememberBounded(
+    overlayParentBeefCache,
+    overlayParentBeefCacheKey({ originId, txid }),
+    {
+      beefBytes,
       expiresAt: now + OVERLAY_PARENT_BEEF_CACHE_TTL_MS,
     },
     OVERLAY_PARENT_BEEF_CACHE_MAX_ENTRIES
@@ -429,12 +476,38 @@ async function fetchOverlayBsv21ParentBeef(parent: OverlayBsv21Parent): Promise<
   }
 
   try {
+    const cachedEntry = readCachedOverlayParentBeefEntry(parent)
+    if (cachedEntry) {
+      const bytes =
+        cachedEntry.beefBytes ??
+        (cachedEntry.beefBase64
+          ? (cachedEntry.beefBytes = Array.from(Buffer.from(cachedEntry.beefBase64, 'base64')))
+          : null)
+      if (bytes && bytes.length > 0) {
+        const beef = Beef.fromBinary(bytes)
+        const elapsedMs = Date.now() - startedAt
+        console.log('[beef-cache] overlay parent BEEF fetched', {
+          originId: parent.originId,
+          txid: parent.txid,
+          elapsedMs,
+          source: 'cache',
+          beefBytes: bytes.length,
+        })
+        return { beef, elapsedMs, source: 'cache' }
+      }
+    }
+
     const result = await prefetchOverlayBsv21ParentBeefBase64(parent)
     if (!result.beefBase64) {
       return { beef: null, elapsedMs: Date.now() - startedAt, source: 'none' }
     }
 
-    const beef = Beef.fromBinary(Array.from(Buffer.from(result.beefBase64, 'base64')))
+    const bytes = Array.from(Buffer.from(result.beefBase64, 'base64'))
+    const entry = readCachedOverlayParentBeefEntry(parent)
+    if (entry && !entry.beefBytes) {
+      entry.beefBytes = bytes
+    }
+    const beef = Beef.fromBinary(bytes)
     const elapsedMs = Date.now() - startedAt
     console.log('[beef-cache] overlay parent BEEF fetched', {
       originId: parent.originId,
@@ -1078,13 +1151,16 @@ export async function buildCachedBeefFromRawTx(
 export async function persistBroadcastTransaction(params: {
   txid: string
   rawtx: string
+  verified?: boolean
 }): Promise<void> {
-  const { txid, rawtx } = params
-  const tx = Transaction.fromHex(rawtx)
-  const computedTxid = tx.id('hex')
+  const { txid, rawtx, verified } = params
+  if (!verified) {
+    const tx = Transaction.fromHex(rawtx)
+    const computedTxid = tx.id('hex')
 
-  if (computedTxid !== txid) {
-    throw new Error(`TXID mismatch. Expected ${txid}, computed ${computedTxid}`)
+    if (computedTxid !== txid) {
+      throw new Error(`TXID mismatch. Expected ${txid}, computed ${computedTxid}`)
+    }
   }
 
   writeHotRawTransactionHex(txid, rawtx)

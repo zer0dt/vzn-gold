@@ -10,6 +10,7 @@ import {
   getLatestContractTipRawTx,
   prepareFundingParents,
   persistBroadcastTransaction,
+  seedOverlayBsv21ParentBeefCache,
   type PreparedFundingParent,
 } from '@/app/lib/beef-cache'
 import {
@@ -217,6 +218,18 @@ export async function POST(request: Request) {
         markMinterSpent(spentMinterKey)
       }
 
+      // Write-through seed parent BEEF cache for this newly admitted mint tx so the next
+      // mint spending any of its successor minter outputs gets a 0ms in-memory hit.
+      const admittedOriginId =
+        overlayBsv21Parent?.originId ??
+        (typeof originId === 'string' ? originId.trim() : '')
+      if (admittedOriginId && data.beefBytes.length > 0) {
+        seedOverlayBsv21ParentBeefCache(
+          { originId: admittedOriginId, txid: submitResult.txid },
+          data.beefBytes
+        )
+      }
+
       // Immediately clear per-instance lock-like snapshot and trigger Next.js cache revalidation
       // so newly admitted lock-likes reflect in TOP / NEW feeds right away.
       bumpOverlayCacheEpoch('locks')
@@ -233,7 +246,7 @@ export async function POST(request: Request) {
               txid: submitResult.txid,
               rawtx,
             },
-            { userId: userIdPromise ?? undefined }
+            { userId: userIdPromise ?? undefined, txidVerified: true }
           )
           const likePersistMs = Date.now() - tLikePersist0
 

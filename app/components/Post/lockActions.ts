@@ -13,11 +13,14 @@ import {
 } from '@/app/lib/posts';
 import { debugLog } from '@/app/lib/debug-log';
 import { buildDirectMintUnlockingScript } from '@/app/lib/direct-mint-unlock';
+import { pkhHexFromAddress } from '@/app/lib/brc100/mint';
+import { signBrc100FundingInputs } from '@/app/lib/brc100/funding';
 import {
   clearLockMintPrefetch,
   ensureLlmArtifactPrefetch,
   getPrefetchedFundingState,
   reprimeLockMintPrefetch,
+  reprimeOverlayMinterPrefetch,
   startOverlayMinterBeefPrefetch,
   takePrefetchedOverlayMinter,
 } from '@/app/lib/mint-prefetch';
@@ -670,6 +673,9 @@ export async function handleConfirmLockAction(params: {
 
     reservedContractOutpointKey = toFundingOutpointKey(selectedMinter.txid, selectedMinter.outputIndex);
     reservePendingMintContractOutpointKey(reservedContractOutpointKey);
+    // Pre-warm a *different* leased branch from the overlay pool while this mint is signing/submitting
+    // (the reservation above excludes our current branch so users spread across branches).
+    reprimeOverlayMinterPrefetch(originId);
 
     const fromUTXO = {
       txId: selectedMinter.txid,
@@ -701,7 +707,6 @@ export async function handleConfirmLockAction(params: {
     const nextContractOutputIndex =
       latestContract.supply - latestContract.calculateReward(lockAmount) > BigInt(0) ? 0 : undefined;
 
-    const { pkhHexFromAddress } = await import('@/app/lib/brc100/mint');
     // walletAddress is the derived BRC-100 funding address.
     const payPkhHex = pkhHexFromAddress(senderWalletAddress);
     const ownerPkhHex = pkhHexFromAddress(senderOwnerAddress || senderWalletAddress);
@@ -938,7 +943,6 @@ export async function handleConfirmLockAction(params: {
     const tSign0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (fundingAdded) {
       // Input 0 is the contract; the rest are funding inputs the wallet owns.
-      const { signBrc100FundingInputs } = await import('@/app/lib/brc100/funding');
       const fundingInputIndexes = builtTx.inputs
         .map((_: unknown, index: number) => index)
         .filter((index: number) => index !== 0);
