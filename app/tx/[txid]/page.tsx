@@ -9,7 +9,7 @@ import { notFound } from 'next/navigation'
 import BackButton from '@/app/components/BackButton'
 import { PostSkeleton } from '@/app/components/PostSkeleton'
 import { ClientPost } from '@/app/components/ClientPost'
-import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
+import { Surface } from '@/app/components/ui/surface'
 import { ScrollToTop } from '@/app/components/ScrollToTop'
 import { ArrowLeft } from 'lucide-react'
 import TxPageTitle from './TxPageTitle'
@@ -93,9 +93,9 @@ async function PostWithData({ params }: { params: Promise<{ txid: string }> }) {
       </div>
 
       <Suspense fallback={
-        <LiquidGlassCard interactive={false} className="rounded-none">
+        <Surface className="rounded-none">
           <PostSkeleton />
-        </LiquidGlassCard>
+        </Surface>
       }>
         <HydrationBoundary state={dehydrate(queryClient)}>
           <ClientPost post={post} showDivider={false} />
@@ -115,9 +115,9 @@ function TxPageSkeleton() {
         <div className="h-7 w-28 bg-muted rounded-full animate-pulse"></div>
       </div>
       
-      <LiquidGlassCard interactive={false} className="rounded-none">
+      <Surface className="rounded-none">
         <PostSkeleton />
-      </LiquidGlassCard>
+      </Surface>
     </div>
   )
 }

@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/app/components/ui/button'
-import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
+import { Surface } from '@/app/components/ui/surface'
 import { ModeToggle } from '@/app/components/ui/mode-toggle'
 import { useMinterStream } from '@/app/hooks/useMinterStream'
 import FractalTransactionTree from '@/app/tree/FractalTransactionTree'
@@ -87,13 +87,13 @@ export default function TreePageClient({ originId }: { originId: string }) {
   return (
     <div className="min-h-dvh">
       <header className="mx-auto max-w-[1800px] px-3 pt-3 sm:px-6 sm:pt-4">
-        <LiquidGlassCard interactive={false} className="rounded-3xl px-3.5 py-2.5 sm:px-5 sm:py-3">
+        <Surface className="rounded-3xl px-3.5 py-2.5 sm:px-5 sm:py-3">
           <div className="flex flex-wrap items-center justify-between gap-y-2.5 sm:flex-nowrap">
             <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
               <Link
                 href="/"
                 aria-label="Back to VZN.gold"
-                className="vzn-liquid-glass-btn inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-foreground/80 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 sm:h-9 sm:w-9"
+                className="vzn-control inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-foreground/80 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 sm:h-9 sm:w-9"
               >
                 <ArrowLeft className="h-4 w-4" />
               </Link>
@@ -112,7 +112,7 @@ export default function TreePageClient({ originId }: { originId: string }) {
 
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">
               {query.data && (
-                <div className="vzn-liquid-glass-inset hidden items-center gap-4 rounded-full px-4 py-1.5 text-xs sm:flex">
+                <div className="vzn-inset hidden items-center gap-4 rounded-full px-4 py-1.5 text-xs sm:flex">
                   <span>
                     <strong className="font-mono font-semibold tabular-nums text-amber-700 dark:text-amber-400">
                       {query.data.stats.likedBranchCount}
@@ -137,7 +137,7 @@ export default function TreePageClient({ originId }: { originId: string }) {
                 type="button"
                 variant="outline"
                 size="icon"
-                className="vzn-liquid-glass-btn h-10 w-10 rounded-full text-foreground/80 hover:text-foreground sm:h-9 sm:w-9"
+                className="vzn-control h-10 w-10 rounded-full text-foreground/80 hover:text-foreground sm:h-9 sm:w-9"
                 onClick={() => void refreshTree()}
                 disabled={isRefreshing}
                 aria-busy={isRefreshing}
@@ -156,7 +156,7 @@ export default function TreePageClient({ originId }: { originId: string }) {
             </div>
 
             {query.data && (
-              <div className="vzn-liquid-glass-inset grid w-full grid-cols-3 rounded-2xl px-2 py-2 text-center text-[11px] sm:hidden">
+              <div className="vzn-inset grid w-full grid-cols-3 rounded-2xl px-2 py-2 text-center text-[11px] sm:hidden">
                 <span>
                   <strong className="font-mono font-semibold tabular-nums text-amber-700 dark:text-amber-400">
                     {query.data.stats.likedBranchCount}
@@ -176,42 +176,42 @@ export default function TreePageClient({ originId }: { originId: string }) {
               </div>
             )}
           </div>
-        </LiquidGlassCard>
+        </Surface>
       </header>
 
       <main className="mx-auto max-w-[1800px] px-3 py-3 sm:px-6 sm:py-4">
         {!originId ? (
-          <LiquidGlassCard interactive={false} className="mx-auto mt-16 max-w-xl rounded-3xl p-6 sm:p-8">
+          <Surface className="mx-auto mt-16 max-w-xl rounded-3xl p-6 sm:p-8">
             <h2 className="font-nordwand font-bold text-xl">Origin ID is not configured</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               Set NEXT_PUBLIC_LLM21_ORIGIN_ID and restart the application.
             </p>
-          </LiquidGlassCard>
+          </Surface>
         ) : query.isPending ? (
           <div className="flex min-h-[65dvh] items-center justify-center">
-            <LiquidGlassCard interactive={false} className="rounded-3xl px-8 py-6">
+            <Surface className="rounded-3xl px-8 py-6">
               <div className="flex flex-col items-center gap-3">
                 <Loader2 className="h-7 w-7 animate-spin text-amber-500 dark:text-amber-400" />
                 <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
                   Loading $VZN tree…
                 </span>
               </div>
-            </LiquidGlassCard>
+            </Surface>
           </div>
         ) : query.isError ? (
-          <LiquidGlassCard interactive={false} className="mx-auto mt-16 max-w-xl rounded-3xl p-6 sm:p-8">
+          <Surface className="mx-auto mt-16 max-w-xl rounded-3xl p-6 sm:p-8">
             <h2 className="font-nordwand font-bold text-xl">The tree could not be reconstructed</h2>
             <p className="mt-2 text-sm text-muted-foreground">{query.error.message}</p>
             <Button
               variant="outline"
               size="sm"
-              className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active mt-5 rounded-full px-5 font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
+              className="vzn-control vzn-action mt-5 rounded-full px-5 font-semibold"
               onClick={() => void refreshTree()}
             >
               <RefreshCw className="mr-2 h-3.5 w-3.5" />
               Try again
             </Button>
-          </LiquidGlassCard>
+          </Surface>
         ) : query.data ? (
           <FractalTransactionTree tree={query.data} realtimeTxids={realtimeTxids} />
         ) : null}

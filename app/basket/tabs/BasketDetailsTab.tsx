@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Zap } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
-import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card";
+import { Surface } from "@/app/components/ui/surface";
 import { Skeleton } from "@/app/components/ui/skeleton";
 import { useInstantMint } from "@/app/hooks/use-instant-mint";
 import { useVznContractConfig } from "@/app/hooks/use-vzn-contract-config";
@@ -56,7 +56,7 @@ export default function BasketDetailsTab(props: BasketDetailsTabProps) {
 
   return (
     <div className="w-full space-y-3">
-      <LiquidGlassCard className="w-full rounded-3xl p-5 sm:p-6">
+      <Surface className="w-full rounded-3xl p-5 sm:p-6">
         <Link
           href="/basket/details"
           onClick={(e) => e.stopPropagation()}
@@ -144,7 +144,7 @@ export default function BasketDetailsTab(props: BasketDetailsTabProps) {
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-0.5">
             <Button
               variant="outline"
-              className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active w-full rounded-full font-sans text-xs sm:text-sm font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0"
+              className="vzn-control vzn-action w-full rounded-full font-sans text-xs sm:text-sm font-semibold focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0"
               onClick={() => setIsPrepareMintDialogOpen(true)}
               disabled={isUpdatingProfile || isFetchingBalance || isSending || !canPrepareMintUtxos}
               title="Prepare mint UTXOs — move BSV from your BRC-100 wallet to this basket for lock-like mints"
@@ -153,7 +153,7 @@ export default function BasketDetailsTab(props: BasketDetailsTabProps) {
             </Button>
             <Button
               variant="outline"
-              className="vzn-liquid-glass-btn w-full rounded-full font-sans text-xs sm:text-sm font-medium text-foreground/80 hover:text-foreground focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0"
+              className="vzn-control w-full rounded-full font-sans text-xs sm:text-sm font-medium text-foreground/80 hover:text-foreground focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0"
               onClick={() => setIsSweepDialogOpen?.(true)}
               disabled={isUpdatingProfile || isFetchingBalance || isSending || !canSweepFunding}
               title="Return prepared mint funding to your BRC-100 wallet"
@@ -162,9 +162,9 @@ export default function BasketDetailsTab(props: BasketDetailsTabProps) {
             </Button>
           </div>
         </div>
-      </LiquidGlassCard>
+      </Surface>
 
-      <LiquidGlassCard className="w-full rounded-3xl px-4 py-3.5 sm:px-5">
+      <Surface className="w-full rounded-3xl px-4 py-3.5 sm:px-5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span
@@ -202,7 +202,7 @@ export default function BasketDetailsTab(props: BasketDetailsTabProps) {
             />
           </button>
         </div>
-      </LiquidGlassCard>
+      </Surface>
     </div>
   );
 }

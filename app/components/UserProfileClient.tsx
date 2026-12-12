@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Avatar, AvatarImage, AvatarFallback } from "@/app/components/ui/avatar"
 import { Button } from "@/app/components/ui/button"
-import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card"
+import { Surface } from "@/app/components/ui/surface"
 import { EditProfileDialog } from "@/app/components/EditProfileDialog"
 import { ProfileFeed } from "@/app/components/ProfileFeed" // Keep ProfileFeed here if it needs client interactivity or state
 import { ScrollToTop } from "@/app/components/ScrollToTop"
@@ -118,12 +118,12 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
       <h1 className="sr-only">{publishedName ? shownUsername : 'Profile'}</h1>
 
       {/* Separate Profile Info Card */}
-      <LiquidGlassCard className="rounded-3xl pt-4 pb-3">
+      <Surface className="rounded-3xl pt-4 pb-3">
         {/* Cover Image */}
         <div className="px-4">
           <div
             aria-busy={coverMedia.isLoading}
-            className={`vzn-liquid-glass-inset relative isolate z-0 w-full h-48 rounded-2xl overflow-hidden ${coverUrl ? 'cursor-pointer' : ''}`}
+            className={`vzn-inset relative isolate z-0 w-full h-48 rounded-2xl overflow-hidden ${coverUrl ? 'cursor-pointer' : ''}`}
             style={{
               background:
                 'linear-gradient(135deg, rgba(245,158,11,0.18) 0%, rgba(245,158,11,0.06) 50%, rgba(245,158,11,0.02) 100%)',
@@ -211,7 +211,7 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
                     variant="outline"
                     size="sm"
                     onClick={() => setIsEditOpen(true)}
-                    className="vzn-liquid-glass-btn gap-1.5 rounded-full font-sans font-semibold focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground hover:text-foreground"
+                    className="vzn-control gap-1.5 rounded-full font-sans font-semibold focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground hover:text-foreground"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                     Edit Profile
@@ -226,7 +226,7 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
                       await logout()
                       router.push('/')
                     }}
-                    className="vzn-liquid-glass-btn lg:hidden h-9 w-9 rounded-full focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground/85 hover:text-foreground"
+                    className="vzn-control lg:hidden h-9 w-9 rounded-full focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground/85 hover:text-foreground"
                   >
                     <LogOut className="h-4 w-4" />
                   </Button>
@@ -287,7 +287,7 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
             </div>
           </div>
         </div>
-      </LiquidGlassCard>
+      </Surface>
 
       {/* Floating Tabs + Rounded-top Feed */}
       <div className="max-w-2xl mx-auto">
@@ -317,7 +317,7 @@ export function UserProfileClient({ profile }: UserProfileClientProps) {
             <button
               type="button"
               aria-label="Close fullscreen image view"
-              className="vzn-liquid-glass-btn inline-flex h-9 w-9 items-center justify-center rounded-full text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
+              className="vzn-control inline-flex h-9 w-9 items-center justify-center rounded-full text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
               onClick={closeModal}
             >
               <X className="h-4 w-4" />

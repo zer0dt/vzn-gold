@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import BackButton from '@/app/components/BackButton'
-import { VznGoldBarLogo } from '@/app/components/layout/VznGoldBarLogo'
+import { MobilePageLogo } from '@/app/components/layout/VznGoldBarLogo'
 import { getCachedBlockHeight } from '@/app/lib/block-height'
 import { loadOverlayPulse } from '@/app/lib/overlay/pulse'
 import { VznPulseClient } from './VznPulseClient'
@@ -25,7 +25,7 @@ async function VznPulseContent() {
 
 export default async function VznPulsePage() {
   return (
-    <div className="w-full max-w-2xl mx-auto mt-3 lg:mt-8 px-4 pb-8">
+    <div className="w-full max-w-2xl mx-auto lg:mt-8 px-4 pb-8">
       <div className="hidden lg:flex mb-6 items-center gap-3">
         <BackButton>
           <ArrowLeft className="h-5 w-5" />
@@ -33,15 +33,13 @@ export default async function VznPulsePage() {
         <span className="sr-only">VZN Pulse</span>
       </div>
 
-      <div className="mb-2 flex justify-center lg:hidden">
-        <Link
-          href="/"
-          aria-label="VZN.gold Home"
-          className="inline-block transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 rounded-lg"
-        >
-          <VznGoldBarLogo className="h-[72px] w-auto" />
-        </Link>
-      </div>
+      <Link
+        href="/"
+        aria-label="VZN.gold Home"
+        className="mx-auto block w-fit max-w-full rounded-lg transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-amber-400/50 lg:hidden"
+      >
+        <MobilePageLogo />
+      </Link>
 
       <Suspense fallback={<VznPulseSkeleton />}>
         <VznPulseContent />

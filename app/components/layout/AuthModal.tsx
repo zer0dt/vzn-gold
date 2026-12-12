@@ -70,7 +70,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
       }}
     >
       <DialogContent
-        liquidGlass
+        panel
         closeDisabled={isSubmitting}
         onInteractOutside={(event) => {
           if (isSubmitting) event.preventDefault()
@@ -80,14 +80,9 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
         }}
         className="gap-0 w-[calc(100%-1.5rem)] max-w-[380px] p-0 sm:w-full sm:max-w-[400px]"
       >
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -top-24 left-1/2 h-44 w-52 -translate-x-1/2 rounded-full bg-amber-400/15 blur-3xl"
-        />
-
         <div className="relative flex flex-col gap-5 px-5 py-6 sm:gap-6 sm:px-7 sm:py-7">
           <DialogHeader className="items-center space-y-3 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-500/35 bg-gradient-to-b from-amber-400/25 to-amber-400/5 text-amber-600 dark:border-amber-400/35 dark:text-amber-300">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-primary/25 bg-accent text-primary">
               <Wallet className="h-5 w-5" aria-hidden />
             </div>
             <div className="space-y-1">
@@ -105,7 +100,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
               type="button"
               onClick={() => void handleConnect()}
               disabled={isSubmitting}
-              className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active group inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-55"
+              className="vzn-control vzn-action group inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-55"
             >
               {isSubmitting ? (
                 <>
@@ -121,7 +116,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
             </button>
           </div>
 
-          <ul className="vzn-liquid-glass-inset grid gap-3 rounded-2xl p-4">
+          <ul className="vzn-inset grid gap-3 rounded-2xl p-4">
             <li className="flex items-start gap-3 text-left text-sm leading-snug text-foreground/75 dark:text-muted-foreground sm:text-xs">
               <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-400/15 text-amber-700 dark:border-amber-400/25 dark:text-amber-300">
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden />

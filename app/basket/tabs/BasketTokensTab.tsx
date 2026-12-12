@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ChevronDown, ExternalLink } from 'lucide-react'
 import { ThinkingOrb } from 'thinking-orbs'
-import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
+import { Surface } from '@/app/components/ui/surface'
 import { Skeleton } from '@/app/components/ui/skeleton'
 import { useNetworkStats } from '@/app/hooks/use-network-stats'
 import { formatTokenTicker } from '@/app/lib/formatTokenTicker'
@@ -154,7 +154,7 @@ export default function BasketTokensTab({
   )
 
   return (
-    <LiquidGlassCard className="rounded-3xl p-4 sm:p-5">
+    <Surface className="rounded-3xl p-4 sm:p-5">
       {canExpand ? (
         <button
           type="button"
@@ -184,7 +184,7 @@ export default function BasketTokensTab({
                 role="status"
                 aria-busy="true"
                 aria-label={`Loading ${ticker} mints`}
-                className="vzn-liquid-glass-inset divide-y divide-foreground/[0.08] overflow-hidden rounded-2xl dark:divide-white/[0.08]"
+                className="vzn-inset divide-y divide-foreground/[0.08] overflow-hidden rounded-2xl dark:divide-white/[0.08]"
               >
                 <span className="sr-only">Loading {ticker} mints…</span>
                 {[0, 1].map((idx) => (
@@ -203,7 +203,7 @@ export default function BasketTokensTab({
                 No unspent {ticker} mints found yet.
               </p>
             ) : (
-              <div className="vzn-liquid-glass-inset max-h-64 divide-y divide-foreground/[0.08] overflow-y-auto rounded-2xl dark:divide-white/[0.08]">
+              <div className="vzn-inset max-h-64 divide-y divide-foreground/[0.08] overflow-y-auto rounded-2xl dark:divide-white/[0.08]">
                 {groupedByPost.map((group) => {
                   const groupKey = group.postTxid || '__other__'
                   const isPostExpanded = Boolean(expandedPosts[groupKey])
@@ -293,6 +293,6 @@ export default function BasketTokensTab({
         </div>
         </div>
       )}
-    </LiquidGlassCard>
+    </Surface>
   )
 }

@@ -130,7 +130,7 @@ export const PostContent = React.memo(({ post }: PostContentProps) => {
   return (
     <div
       onClick={handleContentClick}
-      className="relative z-[1] cursor-pointer break-words overflow-wrap-anywhere text-[15px] leading-6 font-post-sans"
+      className="relative z-[1] cursor-pointer break-words overflow-wrap-anywhere text-base leading-[1.55] font-sans"
     >
       {/* Render original text content with links via Markdown (load KaTeX only when math is present) */}
       {displayContent &&

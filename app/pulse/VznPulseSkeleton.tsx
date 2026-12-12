@@ -1,4 +1,4 @@
-import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
+import { Surface } from '@/app/components/ui/surface'
 import { Skeleton } from '@/app/components/ui/skeleton'
 
 const SKELETON_ROWS: Array<{
@@ -41,7 +41,7 @@ export function VznPulseSkeleton() {
 
       {/* Mobile-only network strip — mirrors MobileNetworkStrip */}
       <div className="xl:hidden">
-        <LiquidGlassCard interactive={false} className="rounded-2xl px-3.5 py-2.5">
+        <Surface className="rounded-2xl px-3.5 py-2.5">
           <div className="space-y-2">
             <div>
               <div className="flex h-4 items-center justify-between gap-2">
@@ -68,15 +68,15 @@ export function VznPulseSkeleton() {
               </div>
             </div>
           </div>
-        </LiquidGlassCard>
+        </Surface>
       </div>
 
       {/* Main VZN Pulse Terminal Card — mirrors VznPulseClient */}
-      <LiquidGlassCard interactive={false} className="rounded-3xl overflow-hidden">
+      <Surface className="rounded-3xl overflow-hidden">
         {/* Filter bar + /min rate on one single header row */}
         <div className="flex items-center justify-between gap-2 border-b border-foreground/[0.08] dark:border-white/[0.08] px-3.5 py-2">
           <div className="flex items-center gap-1">
-            <div className="rounded-md bg-foreground/[0.08] dark:bg-white/[0.1] px-2 py-1">
+            <div className="vzn-selected rounded-full px-2 py-1">
               <Skeleton className="h-3 w-5 rounded-full" />
             </div>
             <div className="px-2 py-1">
@@ -141,7 +141,7 @@ export function VznPulseSkeleton() {
             </div>
           </div>
         </div>
-      </LiquidGlassCard>
+      </Surface>
     </div>
   )
 }

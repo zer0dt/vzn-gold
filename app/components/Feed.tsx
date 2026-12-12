@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { Loader2 } from "lucide-react"
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
-import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card"
+import { Surface } from "@/app/components/ui/surface"
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import {
   clearFeedRestorePending,
@@ -654,143 +654,139 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
     )
   }
 
-  return (
-    <div className="relative bg-transparent lg:flex lg:h-screen lg:flex-col lg:pt-0">
-      {/* --- Mobile Floating Tabs Header --- */}
-      <div className="fixed top-2 left-1/2 transform -translate-x-1/2 z-40 block lg:hidden w-full px-3 pointer-events-none"> {/* Make parent full width and disable its pointer events */}
-
-        {/* Tabs Container (Rendered first) with frosted tabs only (no full-width bg) */}
-        <div className="w-full">
-          {/* Make this container allow pointer events */}
-          <div className="w-fit max-w-[calc(100vw-2rem)] mx-auto px-4 py-0.5 bg-transparent border-0 rounded-none shadow-none pointer-events-auto">
-          {/* Inner container for flex layout of tabs */}
-          <div className="flex flex-col items-center space-y-1">
-            {/* Main Feed Tabs */}
-            <Tabs value={activeTab} onValueChange={handleTabChange}>
-              <LiquidGlassCard className="rounded-full p-1">
-                <TabsList className="flex h-auto gap-1 bg-transparent p-0">
-                  <TabsTrigger
-                    value="new"
-                    onClick={handleNewTabClick}
-                    className={cn(
-                      feedTabsTriggerClassName,
-                      "px-4 py-1.5 text-xs",
-                      activeTab === 'new'
-                        ? "text-amber-800 dark:text-amber-200"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {activeTab === 'new' && (
-                      <motion.span
-                        layoutId="home-feed-tab-mobile"
-                        aria-hidden
-                        transition={
-                          reduceMotion
-                            ? { duration: 0 }
-                            : { type: 'spring', stiffness: 420, damping: 32 }
-                        }
-                        className="pointer-events-none absolute inset-0"
-                      >
-                        <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active block h-full w-full rounded-full" />
-                      </motion.span>
-                    )}
-                    <span className="relative z-10">{renderNewTabLabel()}</span>
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value="top"
-                    className={cn(
-                      feedTabsTriggerClassName,
-                      "px-4 py-1.5 text-xs",
-                      activeTab === 'top'
-                        ? "text-amber-800 dark:text-amber-200"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {activeTab === 'top' && (
-                      <motion.span
-                        layoutId="home-feed-tab-mobile"
-                        aria-hidden
-                        transition={
-                          reduceMotion
-                            ? { duration: 0 }
-                            : { type: 'spring', stiffness: 420, damping: 32 }
-                        }
-                        className="pointer-events-none absolute inset-0"
-                      >
-                        <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active block h-full w-full rounded-full" />
-                      </motion.span>
-                    )}
-                    <span className="relative z-10 flex items-center justify-center">
-                      {renderTopTabLabel()}
-                    </span>
-                  </TabsTrigger>
-                </TabsList>
-              </LiquidGlassCard>
-            </Tabs>
-            
-            {/* Add Block Window Tabs for Top Feed on Mobile */}
-            <AnimatePresence initial={false}>
-              {activeTab === "top" && (
-                <motion.div
-                  key="mobile-top-periods"
-                  initial={reduceMotion ? false : { opacity: 0, y: -6, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
-                  transition={
-                    reduceMotion
-                      ? { duration: 0 }
-                      : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
-                  }
+  const mobileTabs = (
+    <div className="fixed inset-x-0 top-2 z-40 px-3 pointer-events-none lg:hidden">
+      <div className="pointer-events-auto mx-auto w-fit max-w-full px-4 py-0.5">
+        <div className="flex flex-col items-center space-y-1">
+          {/* Main Feed Tabs */}
+          <Tabs value={activeTab} onValueChange={handleTabChange}>
+            <Surface className="rounded-full p-1">
+              <TabsList className="flex h-auto gap-1 bg-transparent p-0">
+                <TabsTrigger
+                  value="new"
+                  onClick={handleNewTabClick}
+                  className={cn(
+                    feedTabsTriggerClassName,
+                    "px-4 py-1.5 text-xs",
+                    activeTab === 'new'
+                      ? "vzn-selection-label"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
                 >
-                  <Tabs value={timePeriod} onValueChange={handleTimePeriodChange}>
-                    <LiquidGlassCard className="mt-1 rounded-full p-1">
-                      <TabsList className="flex h-auto gap-0.5 bg-transparent p-0">
-                        {[
-                          { value: '100', label: '100' },
-                          { value: '1k', label: '1K' },
-                          { value: '5k', label: '5K' },
-                          { value: '50k', label: '50K' },
-                          { value: 'all', label: 'all' },
-                        ].map((tp) => (
-                          <TabsTrigger
-                            key={tp.value}
-                            value={tp.value}
-                            className={cn(
-                              feedTabsTriggerClassName,
-                              "px-2.5 py-1 text-[10px] tracking-[0.14em]",
-                              timePeriod === tp.value
-                                ? "text-amber-800 dark:text-amber-200"
-                                : "text-muted-foreground hover:text-foreground",
-                            )}
-                          >
-                            {timePeriod === tp.value && (
-                              <motion.span
-                                layoutId="home-top-period-mobile"
-                                aria-hidden
-                                transition={
-                                  reduceMotion
-                                    ? { duration: 0 }
-                                    : { type: 'spring', stiffness: 420, damping: 32 }
-                                }
-                                className="pointer-events-none absolute inset-0"
-                              >
-                                <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active block h-full w-full rounded-full" />
-                              </motion.span>
-                            )}
-                            <span className="relative z-10">{tp.label}</span>
-                          </TabsTrigger>
-                        ))}
-                      </TabsList>
-                    </LiquidGlassCard>
-                  </Tabs>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
+                  {activeTab === 'new' && (
+                    <motion.span
+                      layoutId="home-feed-tab-mobile"
+                      aria-hidden
+                      transition={
+                        reduceMotion
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 420, damping: 32 }
+                      }
+                      className="pointer-events-none absolute inset-0"
+                    >
+                      <span className="vzn-selected block h-full w-full rounded-full" />
+                    </motion.span>
+                  )}
+                  <span className="relative z-10">{renderNewTabLabel()}</span>
+                </TabsTrigger>
+                <TabsTrigger
+                  value="top"
+                  className={cn(
+                    feedTabsTriggerClassName,
+                    "px-4 py-1.5 text-xs",
+                    activeTab === 'top'
+                      ? "vzn-selection-label"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {activeTab === 'top' && (
+                    <motion.span
+                      layoutId="home-feed-tab-mobile"
+                      aria-hidden
+                      transition={
+                        reduceMotion
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 420, damping: 32 }
+                      }
+                      className="pointer-events-none absolute inset-0"
+                    >
+                      <span className="vzn-selected block h-full w-full rounded-full" />
+                    </motion.span>
+                  )}
+                  <span className="relative z-10 flex items-center justify-center">
+                    {renderTopTabLabel()}
+                  </span>
+                </TabsTrigger>
+              </TabsList>
+            </Surface>
+          </Tabs>
+
+          {/* Add Block Window Tabs for Top Feed on Mobile */}
+          <AnimatePresence initial={false}>
+            {activeTab === "top" && (
+              <motion.div
+                key="mobile-top-periods"
+                initial={reduceMotion ? false : { opacity: 0, y: -6, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+                transition={
+                  reduceMotion
+                    ? { duration: 0 }
+                    : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+                }
+              >
+                <Tabs value={timePeriod} onValueChange={handleTimePeriodChange}>
+                  <Surface className="mt-1 rounded-full p-1">
+                    <TabsList className="flex h-auto gap-0.5 bg-transparent p-0">
+                      {[
+                        { value: '100', label: '100' },
+                        { value: '1k', label: '1K' },
+                        { value: '5k', label: '5K' },
+                        { value: '50k', label: '50K' },
+                        { value: 'all', label: 'all' },
+                      ].map((tp) => (
+                        <TabsTrigger
+                          key={tp.value}
+                          value={tp.value}
+                          className={cn(
+                            feedTabsTriggerClassName,
+                            "px-2.5 py-1 text-[10px] tracking-[0.14em]",
+                            timePeriod === tp.value
+                              ? "vzn-selection-label"
+                              : "text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          {timePeriod === tp.value && (
+                            <motion.span
+                              layoutId="home-top-period-mobile"
+                              aria-hidden
+                              transition={
+                                reduceMotion
+                                  ? { duration: 0 }
+                                  : { type: 'spring', stiffness: 420, damping: 32 }
+                              }
+                              className="pointer-events-none absolute inset-0"
+                            >
+                              <span className="vzn-selected block h-full w-full rounded-full" />
+                            </motion.span>
+                          )}
+                          <span className="relative z-10">{tp.label}</span>
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                  </Surface>
+                </Tabs>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
+    </div>
+  )
 
+  return (
+    <div className="relative bg-transparent lg:flex lg:h-screen lg:flex-col lg:pt-0">
+      {mobileTabs}
       {/* --- Desktop Floating Tabs Header (over outer canvas) --- */}
       <div className="hidden shrink-0 lg:block">
 
@@ -798,7 +794,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
         <div className="flex flex-col px-3 pt-4 pb-3 sm:px-4 space-y-1.5 max-w-4xl mx-auto">
           {/* Main Feed Tabs */}
           <Tabs value={activeTab} onValueChange={handleTabChange}>
-             <LiquidGlassCard className="mx-auto w-full max-w-[420px] rounded-full p-1">
+             <Surface className="mx-auto w-full max-w-[420px] rounded-full p-1">
                <TabsList className="grid h-auto w-full grid-cols-2 bg-transparent p-0">
                  <TabsTrigger
                    value="new"
@@ -807,7 +803,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
                      feedTabsTriggerClassName,
                      "py-1.5 text-xs",
                      activeTab === 'new'
-                       ? "text-amber-800 dark:text-amber-200"
+                       ? "vzn-selection-label"
                        : "text-muted-foreground hover:text-foreground",
                    )}
                  >
@@ -822,7 +818,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
                        }
                        className="pointer-events-none absolute inset-0"
                      >
-                       <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active block h-full w-full rounded-full" />
+                       <span className="vzn-selected block h-full w-full rounded-full" />
                      </motion.span>
                    )}
                    <span className="relative z-10">{renderNewTabLabel()}</span>
@@ -833,7 +829,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
                      feedTabsTriggerClassName,
                      "py-1.5 text-xs",
                      activeTab === 'top'
-                       ? "text-amber-800 dark:text-amber-200"
+                       ? "vzn-selection-label"
                        : "text-muted-foreground hover:text-foreground",
                    )}
                  >
@@ -848,7 +844,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
                        }
                        className="pointer-events-none absolute inset-0"
                      >
-                       <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active block h-full w-full rounded-full" />
+                       <span className="vzn-selected block h-full w-full rounded-full" />
                      </motion.span>
                    )}
                    <span className="relative z-10 flex items-center justify-center">
@@ -856,7 +852,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
                    </span>
                  </TabsTrigger>
                </TabsList>
-             </LiquidGlassCard>
+             </Surface>
            </Tabs>
 
            <AnimatePresence initial={false}>
@@ -874,7 +870,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
                  className="overflow-hidden"
                >
                  <Tabs value={timePeriod} onValueChange={handleTimePeriodChange}>
-                   <LiquidGlassCard className="mx-auto w-full max-w-[420px] rounded-full p-1">
+                   <Surface className="mx-auto w-full max-w-[420px] rounded-full p-1">
                      <TabsList className="grid h-auto w-full grid-cols-5 bg-transparent p-0">
                         {[
                           { value: '100', label: '100' },
@@ -890,7 +886,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
                               feedTabsTriggerClassName,
                               "py-1.5 text-[11px] tracking-[0.14em]",
                               timePeriod === tp.value
-                                ? "text-amber-800 dark:text-amber-200"
+                                ? "vzn-selection-label"
                                 : "text-muted-foreground hover:text-foreground",
                             )}
                           >
@@ -905,14 +901,14 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
                                 }
                                 className="pointer-events-none absolute inset-0"
                               >
-                                <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active block h-full w-full rounded-full" />
+                                <span className="vzn-selected block h-full w-full rounded-full" />
                               </motion.span>
                             )}
                             <span className="relative z-10">{tp.label}</span>
                           </TabsTrigger>
                         ))}
                      </TabsList>
-                   </LiquidGlassCard>
+                   </Surface>
                  </Tabs>
                </motion.div>
              )}
@@ -950,17 +946,17 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
             }
           >
             {showLoadingSkeleton ? (
-              <LiquidGlassCard interactive={false} className="rounded-none lg:rounded-3xl">
+              <Surface className="rounded-none lg:rounded-3xl">
                 <div className="divide-y divide-foreground/10 dark:divide-white/10">
                   {Array.from({ length: 9 }).map((_, i) => (
                     <PostSkeleton key={`skel-${i}`} delayMs={i * 100} />
                   ))}
                 </div>
-              </LiquidGlassCard>
+              </Surface>
             ) : (
               <>
                 {posts?.length > 0 && (
-                  <LiquidGlassCard interactive={false} className="rounded-none lg:rounded-3xl">
+                  <Surface className="rounded-none lg:rounded-3xl">
                     <div className="divide-y divide-foreground/10 dark:divide-white/10">
                       {posts.map((post: HydratedPost) => (
                         <FeedPost
@@ -971,11 +967,11 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
                         />
                       ))}
                     </div>
-                  </LiquidGlassCard>
+                  </Surface>
                 )}
 
                 {!isLoading && !isFetching && !posts?.length && (
-                  <LiquidGlassCard interactive={false} className="mx-4 lg:mx-0 rounded-3xl py-10 text-center">
+                  <Surface className="mx-4 lg:mx-0 rounded-3xl py-10 text-center">
                      <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
                        {activeTab === 'new' && newPostsCount > 0
                          ? "Tap New to show new posts"
@@ -984,7 +980,7 @@ export default function Feed({ initialTab: ssrInitialTab, initialBlockHeight }: 
                           : "No posts found for this feed"
                        }
                      </div>
-                  </LiquidGlassCard>
+                  </Surface>
                 )}
               </>
             )}

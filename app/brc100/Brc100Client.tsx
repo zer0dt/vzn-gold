@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import type { WalletOutput } from '@bsv/sdk'
 import { Button } from '@/app/components/ui/button'
-import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
+import { Surface } from '@/app/components/ui/surface'
 import { useToast } from '@/app/hooks/use-toast'
 import { useWallet } from '@/app/hooks/use-wallet'
 import { useVznContractConfig } from '@/app/hooks/use-vzn-contract-config'
@@ -452,7 +452,7 @@ function LockOutputTable({
   const visibleItems = renderAll ? items : items.slice(0, previewCount)
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-foreground/[0.08] bg-white/45 backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.04]">
+    <div className="overflow-hidden rounded-2xl border border-border bg-card">
       <div
         ref={containerRef}
         className="overflow-hidden transition-[height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
@@ -569,7 +569,7 @@ function FundingOutputTable({
   const visibleOutputs = renderAll ? outputs : outputs.slice(0, previewCount)
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-foreground/[0.08] bg-white/45 backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.04]">
+    <div className="overflow-hidden rounded-2xl border border-border bg-card">
       <div
         ref={containerRef}
         className="overflow-hidden transition-[height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
@@ -1480,18 +1480,18 @@ export default function Brc100Client() {
 
   if (isRestoringBrc100) {
     return (
-      <LiquidGlassCard interactive={false} className="w-full rounded-3xl p-6">
+      <Surface className="w-full rounded-3xl p-6">
         <div className="flex items-center justify-center gap-2 py-8 text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
           Restoring BRC-100 session…
         </div>
-      </LiquidGlassCard>
+      </Surface>
     )
   }
 
   if (!isWalletInitialized) {
     return (
-      <LiquidGlassCard className="w-full rounded-3xl p-6 sm:p-8">
+      <Surface className="w-full rounded-3xl p-6 sm:p-8">
         <div className="flex flex-col items-center gap-5 py-4 text-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-500/35 bg-amber-400/15 text-amber-600 dark:border-amber-400/35 dark:text-amber-300">
             <Wallet className="h-7 w-7" />
@@ -1508,7 +1508,7 @@ export default function Brc100Client() {
           <div className="flex flex-col sm:flex-row gap-2.5 w-full max-w-xs">
             <Button
               variant="outline"
-              className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active flex-1 rounded-full font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
+              className="vzn-control vzn-action flex-1 rounded-full font-sans font-semibold"
               disabled={isConnectingBrc100}
               onClick={() => {
                 void connectBrc100()
@@ -1526,13 +1526,13 @@ export default function Brc100Client() {
             <Button
               asChild
               variant="outline"
-              className="vzn-liquid-glass-btn flex-1 rounded-full font-sans font-semibold text-foreground hover:text-foreground"
+              className="vzn-control flex-1 rounded-full font-sans font-semibold text-foreground hover:text-foreground"
             >
               <Link href="/basket">Open basket</Link>
             </Button>
           </div>
         </div>
-      </LiquidGlassCard>
+      </Surface>
     )
   }
 
@@ -1630,14 +1630,14 @@ export default function Brc100Client() {
   return (
     <div className="space-y-5">
       {/* Top Overview Card */}
-      <LiquidGlassCard className="w-full rounded-3xl p-5 sm:p-6">
+      <Surface className="w-full rounded-3xl p-5 sm:p-6">
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <p className="font-nordwand font-bold text-lg leading-none tracking-tight">
               Basket Details
             </p>
             {blockHeight > 0 ? (
-              <span className="rounded-full border border-foreground/10 bg-white/45 px-2 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground dark:border-white/10 dark:bg-white/[0.06]">
+              <span className="rounded-full border border-foreground/10 bg-muted px-2 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
                 Block #{blockHeight.toLocaleString()}
               </span>
             ) : null}
@@ -1649,8 +1649,8 @@ export default function Brc100Client() {
               type="button"
               onClick={() => setActiveTab('funding')}
               className={`rounded-2xl border px-3 py-2.5 text-left transition-all cursor-pointer ${activeTab === 'funding'
-                ? 'border-foreground/20 bg-white/70 dark:border-white/20 dark:bg-white/[0.09]'
-                : 'border-foreground/[0.08] bg-white/45 hover:bg-white/60 dark:border-white/[0.08] dark:bg-white/[0.04]'
+                ? 'border-primary/50 bg-accent'
+                : 'border-border bg-card hover:bg-muted'
                 }`}
             >
               <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
@@ -1684,8 +1684,8 @@ export default function Brc100Client() {
               type="button"
               onClick={() => setActiveTab('locked')}
               className={`rounded-2xl border px-3 py-2.5 text-left transition-all cursor-pointer ${activeTab === 'locked'
-                ? 'border-amber-400/50 bg-gradient-to-b from-amber-400/[0.16] to-amber-400/[0.05]'
-                : 'border-amber-400/25 bg-gradient-to-b from-amber-400/[0.08] to-amber-400/[0.02] hover:from-amber-400/[0.12]'
+                ? 'border-primary/50 bg-accent'
+                : 'border-primary/25 bg-card hover:bg-accent'
                 }`}
             >
               <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-amber-800/85 dark:text-amber-300/90">
@@ -1751,21 +1751,20 @@ export default function Brc100Client() {
             </button>
           </div>
         </div>
-      </LiquidGlassCard>
+      </Surface>
 
       {error ? (
-        <LiquidGlassCard
-          interactive={false}
+        <Surface
           className="w-full rounded-3xl p-4 border-destructive/30"
         >
           <p className="text-sm text-destructive">{error}</p>
-        </LiquidGlassCard>
+        </Surface>
       ) : null}
 
       {/* Main Tabbed UTXOs Card */}
-      <LiquidGlassCard interactive={false} className="w-full rounded-3xl p-5 sm:p-6">
+      <Surface className="w-full rounded-3xl p-5 sm:p-6">
         <div className="space-y-4">
-          {/* Segmented Tabs with sliding Liquid Glass pill */}
+          {/* Segmented Tabs with sliding pill */}
           <div className="relative grid grid-cols-3 rounded-full border border-foreground/[0.08] bg-foreground/[0.03] p-1 dark:border-white/[0.08] dark:bg-white/[0.04]">
             <div
               aria-hidden="true"
@@ -1779,13 +1778,13 @@ export default function Brc100Client() {
                   })`,
               }}
             >
-              <div className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active h-full w-full rounded-full" />
+              <div className="vzn-selected h-full w-full rounded-full" />
             </div>
             <button
               type="button"
               onClick={() => setActiveTab('funding')}
               className={`relative z-10 rounded-full px-3 py-2 text-xs font-sans font-semibold transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${activeTab === 'funding'
-                ? 'text-amber-800 dark:text-amber-300'
+                ? 'vzn-selection-label'
                 : 'text-muted-foreground hover:text-foreground'
                 }`}
             >
@@ -1798,7 +1797,7 @@ export default function Brc100Client() {
               type="button"
               onClick={() => setActiveTab('locked')}
               className={`relative z-10 rounded-full px-3 py-2 text-xs font-sans font-semibold transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${activeTab === 'locked'
-                ? 'text-amber-800 dark:text-amber-300'
+                ? 'vzn-selection-label'
                 : 'text-muted-foreground hover:text-foreground'
                 }`}
             >
@@ -1811,7 +1810,7 @@ export default function Brc100Client() {
               type="button"
               onClick={() => setActiveTab('unlockable')}
               className={`relative z-10 rounded-full px-3 py-2 text-xs font-sans font-semibold transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${activeTab === 'unlockable'
-                ? 'text-amber-800 dark:text-amber-300'
+                ? 'vzn-selection-label'
                 : 'text-muted-foreground hover:text-foreground'
                 }`}
             >
@@ -1833,7 +1832,7 @@ export default function Brc100Client() {
                 <div className="space-y-3">
                   {unlockableLocks.length > 0 ? (
                     <>
-                      <div className="relative overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/[0.11] via-amber-400/[0.05] to-white/65 px-4 py-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_2px_rgba(120,82,18,0.06)] backdrop-blur-sm dark:border-amber-400/25 dark:from-amber-400/[0.12] dark:via-amber-400/[0.05] dark:to-white/[0.02] dark:shadow-[inset_0_1px_0_rgba(255,246,222,0.08)]">
+                      <div className="relative overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 rounded-2xl border border-primary/30 bg-accent px-4 py-3.5">
                         <div className="flex items-start gap-3 min-w-0">
                           <div className="hidden sm:flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/[0.12] text-amber-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] dark:border-amber-400/25 dark:bg-amber-400/[0.12] dark:text-amber-300 dark:shadow-none">
                             <LockOpen className="h-4 w-4" aria-hidden="true" />
@@ -1869,7 +1868,7 @@ export default function Brc100Client() {
                           onClick={() =>
                             void handleUnlockItems(unlockableLocks, '__all__')
                           }
-                          className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active h-10 rounded-full px-4 font-sans font-semibold text-amber-900 hover:text-amber-950 dark:text-amber-300 dark:hover:text-amber-200 focus-visible:ring-2 focus-visible:ring-amber-400/45 focus-visible:ring-offset-0 shrink-0"
+                          className="vzn-control vzn-action h-10 rounded-full px-4 font-sans font-semibold focus-visible:ring-2 focus-visible:ring-amber-400/45 focus-visible:ring-offset-0 shrink-0"
                         >
                           {unlockingTarget === '__all__' ? (
                             <>
@@ -1897,7 +1896,7 @@ export default function Brc100Client() {
                             variant="outline"
                             size="sm"
                             onClick={() => setShowAllUnlockable((prev) => !prev)}
-                            className="vzn-liquid-glass-btn w-full rounded-full text-xs font-sans font-semibold text-muted-foreground hover:text-foreground"
+                            className="vzn-control w-full rounded-full text-xs font-sans font-semibold text-muted-foreground hover:text-foreground"
                           >
                             {showAllUnlockable
                               ? 'Show fewer'
@@ -1937,7 +1936,7 @@ export default function Brc100Client() {
                           variant="outline"
                           size="sm"
                           onClick={() => setShowAllLocked((prev) => !prev)}
-                          className="vzn-liquid-glass-btn w-full rounded-full text-xs font-sans font-semibold text-muted-foreground hover:text-foreground"
+                          className="vzn-control w-full rounded-full text-xs font-sans font-semibold text-muted-foreground hover:text-foreground"
                         >
                           {showAllLocked
                             ? 'Show fewer'
@@ -1975,7 +1974,7 @@ export default function Brc100Client() {
                   </div>
 
                   {changeFundingOutputs.length > 0 ? (
-                    <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-b from-amber-400/[0.10] to-amber-400/[0.02] p-3.5 space-y-2.5">
+                    <div className="rounded-2xl border border-primary/25 bg-accent p-3.5 space-y-2.5">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                         <div className="space-y-0.5">
                           <button
@@ -2010,7 +2009,7 @@ export default function Brc100Client() {
                           size="sm"
                           disabled={Boolean(sweepChangeBusy) || Boolean(reconcileBusy)}
                           onClick={() => void handleSweepChangeToMainWallet()}
-                          className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active h-8 rounded-full px-3.5 text-xs font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 shrink-0"
+                          className="vzn-control vzn-action h-8 rounded-full px-3.5 text-xs font-sans font-semibold shrink-0"
                         >
                           {sweepChangeBusy ? (
                             <>
@@ -2047,7 +2046,7 @@ export default function Brc100Client() {
                           variant="outline"
                           size="sm"
                           onClick={() => setShowAllFunding((prev) => !prev)}
-                          className="vzn-liquid-glass-btn w-full rounded-full text-xs font-sans font-semibold text-muted-foreground hover:text-foreground"
+                          className="vzn-control w-full rounded-full text-xs font-sans font-semibold text-muted-foreground hover:text-foreground"
                         >
                           {showAllFunding
                             ? 'Show fewer'
@@ -2066,7 +2065,7 @@ export default function Brc100Client() {
             </div>
           )}
         </div>
-      </LiquidGlassCard>
+      </Surface>
 
       {/* Collapsible Advanced Tools */}
       <div className="space-y-4">
@@ -2076,7 +2075,7 @@ export default function Brc100Client() {
             variant="outline"
             size="sm"
             onClick={() => setShowAdvancedTools((prev) => !prev)}
-            className="vzn-liquid-glass-btn rounded-full px-4 text-xs font-sans font-semibold text-muted-foreground hover:text-foreground"
+            className="vzn-control rounded-full px-4 text-xs font-sans font-semibold text-muted-foreground hover:text-foreground"
           >
             <span>Advanced Tools</span>
             <ChevronDown
@@ -2089,7 +2088,7 @@ export default function Brc100Client() {
         {showAdvancedTools ? (
           <div className="space-y-5">
             {/* Reconcile & Clean Up (WhatsOnChain) Card */}
-            <LiquidGlassCard interactive={false} className="w-full rounded-3xl p-5 sm:p-6">
+            <Surface className="w-full rounded-3xl p-5 sm:p-6">
               <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="space-y-1">
@@ -2108,7 +2107,7 @@ export default function Brc100Client() {
                     size="sm"
                     disabled={isScanningWoc || Boolean(reconcileBusy) || !walletAddress}
                     onClick={() => void handleScanWoc()}
-                    className="vzn-liquid-glass-btn h-9 rounded-full px-4 text-xs font-sans font-semibold text-foreground hover:text-foreground shrink-0"
+                    className="vzn-control h-9 rounded-full px-4 text-xs font-sans font-semibold text-foreground hover:text-foreground shrink-0"
                   >
                     {isScanningWoc ? (
                       <>
@@ -2150,7 +2149,7 @@ export default function Brc100Client() {
                           size="sm"
                           disabled={Boolean(reconcileBusy)}
                           onClick={() => void handleRetryPendingDirectSweep(record)}
-                          className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active h-8 rounded-full px-3 text-xs font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 shrink-0"
+                          className="vzn-control vzn-action h-8 rounded-full px-3 text-xs font-sans font-semibold shrink-0"
                         >
                           Retry credit to wallet
                         </Button>
@@ -2172,7 +2171,7 @@ export default function Brc100Client() {
                   ) : (
                     <div className="space-y-3">
                       {reconcileScan.untrackedOnChain.length > 0 ? (
-                        <div className="space-y-2.5 rounded-2xl border border-amber-400/35 bg-gradient-to-b from-amber-400/[0.10] to-amber-400/[0.02] p-3.5">
+                        <div className="space-y-2.5 rounded-2xl border border-primary/25 bg-accent p-3.5">
                           <div className="flex items-center justify-between gap-2">
                             <p className="text-xs font-semibold text-foreground">
                               {reconcileScan.untrackedOnChain.length} untracked on-chain
@@ -2191,7 +2190,7 @@ export default function Brc100Client() {
                             {reconcileScan.untrackedOnChain.map((utxo) => (
                               <div
                                 key={utxo.outpoint}
-                                className="flex items-center justify-between gap-2 rounded-xl border border-foreground/[0.07] bg-white/45 px-3 py-2 text-xs dark:border-white/[0.08] dark:bg-white/[0.04]"
+                                className="flex items-center justify-between gap-2 rounded-xl border border-foreground/[0.07] bg-muted px-3 py-2 text-xs"
                               >
                                 <a
                                   href={wocTxUrl(utxo.txid)}
@@ -2218,7 +2217,7 @@ export default function Brc100Client() {
                               variant="outline"
                               disabled={Boolean(reconcileBusy) || isScanningWoc}
                               onClick={() => void handleDirectSweepToMainWallet()}
-                              className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active w-full rounded-full py-2.5 font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
+                              className="vzn-control vzn-action w-full rounded-full py-2.5 font-sans font-semibold"
                             >
                               {reconcileBusy ? (
                                 <>
@@ -2238,7 +2237,7 @@ export default function Brc100Client() {
                                 variant="outline"
                                 disabled={Boolean(reconcileBusy) || isScanningWoc}
                                 onClick={() => void handleReconcileInternalize(false)}
-                                className="vzn-liquid-glass-btn flex-1 rounded-full text-xs font-sans font-semibold text-foreground hover:text-foreground"
+                                className="vzn-control flex-1 rounded-full text-xs font-sans font-semibold text-foreground hover:text-foreground"
                               >
                                 Internalize to Basket
                               </Button>
@@ -2247,7 +2246,7 @@ export default function Brc100Client() {
                                 variant="outline"
                                 disabled={Boolean(reconcileBusy) || isScanningWoc}
                                 onClick={() => void handleReconcileInternalize(true)}
-                                className="vzn-liquid-glass-btn flex-1 rounded-full text-xs font-sans font-semibold text-foreground hover:text-foreground"
+                                className="vzn-control flex-1 rounded-full text-xs font-sans font-semibold text-foreground hover:text-foreground"
                               >
                                 Internalize &amp; Basket Sweep
                               </Button>
@@ -2257,7 +2256,7 @@ export default function Brc100Client() {
                       ) : null}
 
                       {reconcileScan.staleInBasket.length > 0 ? (
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-2xl border border-foreground/[0.08] bg-white/45 px-3.5 py-3 dark:border-white/[0.08] dark:bg-white/[0.04]">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-2xl border border-foreground/[0.08] bg-muted px-3.5 py-3">
                           <div className="space-y-0.5">
                             <p className="text-xs font-semibold text-foreground">
                               {reconcileScan.staleInBasket.length} stale basket output
@@ -2274,7 +2273,7 @@ export default function Brc100Client() {
                             size="sm"
                             disabled={Boolean(reconcileBusy) || isScanningWoc}
                             onClick={() => void handleCleanStaleBasketOutputs()}
-                            className="vzn-liquid-glass-btn h-8 rounded-full px-3 text-xs font-sans font-semibold text-foreground hover:text-foreground shrink-0"
+                            className="vzn-control h-8 rounded-full px-3 text-xs font-sans font-semibold text-foreground hover:text-foreground shrink-0"
                           >
                             <Trash2 className="mr-1.5 h-3.5 w-3.5" />
                             Clean stale
@@ -2285,10 +2284,10 @@ export default function Brc100Client() {
                   )
                 ) : null}
               </div>
-            </LiquidGlassCard>
+            </Surface>
 
             {/* Reconcile Overlay Locks Card */}
-            <LiquidGlassCard interactive={false} className="w-full rounded-3xl p-5 sm:p-6">
+            <Surface className="w-full rounded-3xl p-5 sm:p-6">
               <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="space-y-1">
@@ -2318,7 +2317,7 @@ export default function Brc100Client() {
                       blockHeight <= 0
                     }
                     onClick={() => void handleScanOverlayLocks()}
-                    className="vzn-liquid-glass-btn h-9 rounded-full px-4 text-xs font-sans font-semibold text-foreground hover:text-foreground shrink-0"
+                    className="vzn-control h-9 rounded-full px-4 text-xs font-sans font-semibold text-foreground hover:text-foreground shrink-0"
                   >
                     {isScanningOverlayLocks ? (
                       <>
@@ -2360,7 +2359,7 @@ export default function Brc100Client() {
                         </span>
                       </div>
                     ) : (
-                      <div className="space-y-2.5 rounded-2xl border border-amber-400/35 bg-gradient-to-b from-amber-400/[0.10] to-amber-400/[0.02] p-3.5">
+                      <div className="space-y-2.5 rounded-2xl border border-primary/25 bg-accent p-3.5">
                         <div className="flex items-center justify-between gap-2">
                           <p className="text-xs font-semibold text-foreground">
                             {overlayLocksScan.missingLocks.length} missing{' '}
@@ -2383,7 +2382,7 @@ export default function Brc100Client() {
                             return (
                               <div
                                 key={lock.txid}
-                                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-foreground/[0.07] bg-white/45 px-3 py-2 text-xs dark:border-white/[0.08] dark:bg-white/[0.04]"
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-foreground/[0.07] bg-muted px-3 py-2 text-xs"
                               >
                                 <div className="min-w-0 space-y-0.5">
                                   <div className="flex flex-wrap items-center gap-1.5">
@@ -2429,7 +2428,7 @@ export default function Brc100Client() {
                                   onClick={() =>
                                     void handleImportMissingLocks([lock], rowKey)
                                   }
-                                  className="vzn-liquid-glass-btn h-7 rounded-full px-3 text-[11px] font-sans font-semibold text-foreground hover:text-foreground shrink-0"
+                                  className="vzn-control h-7 rounded-full px-3 text-[11px] font-sans font-semibold text-foreground hover:text-foreground shrink-0"
                                 >
                                   {isRowBusy ? (
                                     <Loader2 className="h-3 w-3 animate-spin" />
@@ -2454,7 +2453,7 @@ export default function Brc100Client() {
                               '__import_all_locks__'
                             )
                           }
-                          className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active w-full rounded-full py-2.5 font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
+                          className="vzn-control vzn-action w-full rounded-full py-2.5 font-sans font-semibold"
                         >
                           {importLockBusyKey === '__import_all_locks__' ? (
                             <>
@@ -2473,10 +2472,10 @@ export default function Brc100Client() {
                   </div>
                 ) : null}
               </div>
-            </LiquidGlassCard>
+            </Surface>
 
             {/* Relinquish Ghost / Unbroadcast Outputs Card */}
-            <LiquidGlassCard interactive={false} className="w-full rounded-3xl p-5 sm:p-6">
+            <Surface className="w-full rounded-3xl p-5 sm:p-6">
               <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="space-y-1">
@@ -2511,7 +2510,7 @@ export default function Brc100Client() {
                             '__relinquish_all__'
                           )
                         }
-                        className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active h-9 rounded-full px-3.5 text-xs font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
+                        className="vzn-control vzn-action h-9 rounded-full px-3.5 text-xs font-sans font-semibold"
                       >
                         {relinquishBusyKey === '__relinquish_all__' ? (
                           <>
@@ -2532,7 +2531,7 @@ export default function Brc100Client() {
                       size="sm"
                       disabled={isScanningGhosts || Boolean(relinquishBusyKey)}
                       onClick={() => void handleScanGhostOutputs()}
-                      className="vzn-liquid-glass-btn h-9 rounded-full px-3.5 text-xs font-sans font-semibold text-foreground hover:text-foreground"
+                      className="vzn-control h-9 rounded-full px-3.5 text-xs font-sans font-semibold text-foreground hover:text-foreground"
                     >
                       {isScanningGhosts ? (
                         <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
@@ -2567,7 +2566,7 @@ export default function Brc100Client() {
                           return (
                             <div
                               key={txid}
-                              className="rounded-2xl border border-amber-400/35 bg-gradient-to-b from-amber-400/[0.10] to-amber-400/[0.02] p-3.5 space-y-2.5"
+                              className="rounded-2xl border border-primary/25 bg-accent p-3.5 space-y-2.5"
                             >
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="min-w-0 space-y-0.5">
@@ -2601,7 +2600,7 @@ export default function Brc100Client() {
                                   onClick={() =>
                                     void handleRelinquishGhostOutputs(sorted, groupKey)
                                   }
-                                  className="vzn-liquid-glass-btn h-8 rounded-full px-3 text-xs font-sans font-semibold text-foreground hover:text-foreground"
+                                  className="vzn-control h-8 rounded-full px-3 text-xs font-sans font-semibold text-foreground hover:text-foreground"
                                 >
                                   {isGroupBusy ? (
                                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2671,7 +2670,7 @@ export default function Brc100Client() {
                   </p>
                 ) : null}
               </div>
-            </LiquidGlassCard>
+            </Surface>
           </div>
         ) : null}
       </div>

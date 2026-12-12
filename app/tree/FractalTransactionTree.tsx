@@ -74,7 +74,7 @@ function BranchDetailCard({
 
   return (
     <div
-      className={`vzn-liquid-glass vzn-liquid-glass-modal w-full rounded-2xl px-3.5 py-2.5 text-foreground sm:w-80 ${
+      className={`vzn-surface vzn-floating w-full rounded-2xl px-3.5 py-2.5 text-foreground sm:w-80 ${
         pinned ? '' : 'pointer-events-none'
       }`}
     >
@@ -364,7 +364,7 @@ export default function FractalTransactionTree({
   return (
     <section
       ref={sectionRef}
-      className="vzn-liquid-glass relative h-[calc(100svh-10.5rem)] min-h-[420px] rounded-3xl lg:h-[calc(100dvh-9rem)] lg:min-h-[620px]"
+      className="vzn-surface relative h-[calc(100svh-10.5rem)] min-h-[420px] rounded-3xl lg:h-[calc(100dvh-9rem)] lg:min-h-[620px]"
     >
       <svg
         ref={svgRef}
@@ -444,7 +444,7 @@ export default function FractalTransactionTree({
       </svg>
 
       <div className="pointer-events-none absolute left-3 top-3 z-20 max-w-[calc(100%-1.5rem)] sm:left-4 sm:top-4">
-        <div className="vzn-liquid-glass rounded-full px-3.5 py-1.5 text-[11px] sm:text-xs">
+        <div className="vzn-surface rounded-full px-3.5 py-1.5 text-[11px] sm:text-xs">
           <div className="relative z-10 flex items-center gap-2 text-muted-foreground">
             <MousePointer2 className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
             <span className="sm:hidden">Tap a branch · pinch to zoom · drag to pan</span>
@@ -475,10 +475,10 @@ export default function FractalTransactionTree({
       )}
 
       <div className="absolute bottom-3 left-3 z-20 sm:bottom-4 sm:left-4">
-        <div className="vzn-liquid-glass flex items-center gap-1 rounded-full p-1">
+        <div className="vzn-surface flex items-center gap-1 rounded-full p-1">
           <button
             type="button"
-            className="vzn-liquid-glass-btn relative z-10 grid h-9 w-9 place-items-center rounded-full text-foreground/80 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 sm:h-8 sm:w-8"
+            className="vzn-control relative z-10 grid h-9 w-9 place-items-center rounded-full text-foreground/80 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 sm:h-8 sm:w-8"
             onClick={() => zoomBy(1.35)}
             aria-label="Zoom in"
           >
@@ -486,7 +486,7 @@ export default function FractalTransactionTree({
           </button>
           <button
             type="button"
-            className="vzn-liquid-glass-btn relative z-10 grid h-9 w-9 place-items-center rounded-full text-foreground/80 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 sm:h-8 sm:w-8"
+            className="vzn-control relative z-10 grid h-9 w-9 place-items-center rounded-full text-foreground/80 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 sm:h-8 sm:w-8"
             onClick={() => zoomBy(1 / 1.35)}
             aria-label="Zoom out"
           >
@@ -494,7 +494,7 @@ export default function FractalTransactionTree({
           </button>
           <button
             type="button"
-            className="vzn-liquid-glass-btn relative z-10 grid h-9 w-9 place-items-center rounded-full text-foreground/80 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 sm:h-8 sm:w-8"
+            className="vzn-control relative z-10 grid h-9 w-9 place-items-center rounded-full text-foreground/80 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 sm:h-8 sm:w-8"
             onClick={fitTree}
             aria-label="Fit tree"
           >
@@ -504,7 +504,7 @@ export default function FractalTransactionTree({
       </div>
 
       <div className="pointer-events-none absolute bottom-16 left-3 right-3 z-20 flex justify-center sm:bottom-4 sm:left-auto sm:right-4">
-        <div className="vzn-liquid-glass rounded-full px-3.5 py-2 text-[10px] text-muted-foreground sm:px-4 sm:text-[11px]">
+        <div className="vzn-surface rounded-full px-3.5 py-2 text-[10px] text-muted-foreground sm:px-4 sm:text-[11px]">
           <div className="relative z-10 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
             {realtimeTxids && realtimeTxids.size > 0 ? (
               <span className="flex items-center gap-1.5">

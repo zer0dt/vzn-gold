@@ -126,7 +126,7 @@ export const PostHeader = React.memo(({ post, currentBlockHeight }: PostHeaderPr
           )}
           <span className="text-sm text-muted-foreground/80">·</span>
           <span
-            className="group/time relative inline-flex flex-shrink-0 cursor-pointer text-sm tabular-nums text-muted-foreground transition-colors hover:text-foreground"
+            className="group/time relative inline-flex flex-shrink-0 cursor-pointer text-[13px] tabular-nums text-muted-foreground transition-colors hover:text-foreground"
             onClick={handleTimestampClick}
           >
             {blockAgeLabel}
@@ -135,7 +135,7 @@ export const PostHeader = React.memo(({ post, currentBlockHeight }: PostHeaderPr
                 role="tooltip"
                 className="pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-50 w-max -translate-x-1/2 scale-95 whitespace-nowrap opacity-0 transition-[opacity,transform] duration-150 ease-out group-hover/time:scale-100 group-hover/time:opacity-100"
               >
-                <span className="vzn-liquid-glass vzn-liquid-glass-modal inline-flex items-center whitespace-nowrap rounded-full px-3 py-1 text-left">
+                <span className="vzn-surface vzn-floating inline-flex items-center whitespace-nowrap rounded-full px-3 py-1 text-left">
                   <span
                     className={`relative z-10 whitespace-nowrap font-post-mono text-[11px] font-medium tabular-nums tracking-wide ${isUnconfirmed
                       ? "text-amber-600 dark:text-amber-300"

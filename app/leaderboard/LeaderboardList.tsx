@@ -7,7 +7,7 @@ import {
   AvatarFallback,
   AvatarImage,
 } from "@/app/components/ui/avatar";
-import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card";
+import { Surface } from "@/app/components/ui/surface";
 import type { LockLeaderboardEntry } from "@/app/lib/overlay/lock-likes";
 import { wocAddressUrl } from "@/app/lib/explorer";
 import {
@@ -33,9 +33,9 @@ export default function LeaderboardList({
 }: LeaderboardListProps) {
   if (!rankedProfiles || rankedProfiles.length === 0) {
     return (
-      <LiquidGlassCard className="rounded-3xl p-8 text-center text-muted-foreground">
+      <Surface className="rounded-3xl p-8 text-center text-muted-foreground">
         No active lockers found yet
-      </LiquidGlassCard>
+      </Surface>
     );
   }
 
@@ -69,7 +69,7 @@ export default function LeaderboardList({
             title={lockSummaryTitle}
             className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
           >
-            <LiquidGlassCard className="group rounded-2xl px-3.5 py-2.5">
+            <Surface className="group rounded-2xl px-3.5 py-2.5">
               <div className="flex items-center gap-3">
                 <span className="flex h-6 min-w-[24px] shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold tabular-nums text-muted-foreground">
                   {index + 1}
@@ -141,7 +141,7 @@ export default function LeaderboardList({
                   )}
                 </button>
               </div>
-            </LiquidGlassCard>
+            </Surface>
           </Link>
         );
       })}

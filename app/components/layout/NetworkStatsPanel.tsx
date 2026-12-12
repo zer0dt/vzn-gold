@@ -5,7 +5,7 @@ import Link from "next/link"
 import { Loader2 } from "lucide-react"
 import { useBlockHeightContext } from "@/app/contexts/BlockHeightContext"
 import { useBSVPrice } from "@/app/hooks/use-bsv-price"
-import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card"
+import { Surface } from "@/app/components/ui/surface"
 import { formatCompactSupply } from "@/app/lib/formatCompactSupply"
 import { formatTokenTicker } from "@/app/lib/formatTokenTicker"
 import { useNetworkStats } from "@/app/hooks/use-network-stats"
@@ -39,17 +39,17 @@ function NetworkStatsPanelContent() {
   
   return (
     <div className="sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto pb-12">
-      {/* Network info section - Liquid Glass card (links to /pulse) */}
+      {/* Network info section - card (links to /pulse) */}
       <Link
         href="/pulse"
         aria-label="View VZN Pulse"
         className="block rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
       >
-        <LiquidGlassCard className="cursor-pointer rounded-3xl p-2.5">
+        <Surface className="cursor-pointer rounded-3xl p-2.5">
 
         <div className="grid grid-cols-2 gap-2.5">
           {/* Supply */}
-          <div className="vzn-liquid-glass-inset col-span-2 flex flex-col rounded-2xl px-3.5 py-2.5">
+          <div className="col-span-2 flex flex-col border-b px-3.5 pt-2.5 pb-4">
             <div className="flex items-center justify-center mb-1">
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Supply</span>
             </div>
@@ -59,7 +59,7 @@ function NetworkStatsPanelContent() {
               </div>
             ) : data ? (
               <>
-                <span className="text-sm font-mono tabular-nums text-center text-foreground">
+                <span className="text-base font-semibold font-mono tabular-nums text-center text-foreground">
                   {formatCompactSupply(data.mintedTokens)} / {formatCompactSupply(data.totalTokens)}
                   {tokenTicker ? ` ${tokenTicker}` : ''}
                 </span>
@@ -68,7 +68,7 @@ function NetworkStatsPanelContent() {
                 </span>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full border border-white/50 dark:border-white/10 bg-foreground/[0.08] dark:bg-black/35 backdrop-blur-sm">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_12px_-2px_rgba(245,158,11,0.7)] transition-[width] duration-500"
+                    className="h-full rounded-full bg-[hsl(var(--gold))] transition-[width] duration-500"
                     style={{ width: `${Math.min(data.mintedPercentage, 100)}%` }}
                   />
                 </div>
@@ -77,12 +77,12 @@ function NetworkStatsPanelContent() {
           </div>
 
           {/* Block Height */}
-          <div className="vzn-liquid-glass-inset flex flex-col justify-center rounded-2xl px-3 py-2.5">
+          <div className="flex flex-col justify-center px-3 py-2.5">
             <div className="flex items-center justify-center mb-1">
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Block Height</span>
             </div>
             {blockHeight ? (
-              <span className="text-sm font-mono tabular-nums text-center text-foreground">
+              <span className="text-sm font-semibold font-mono tabular-nums text-center text-foreground">
                 {blockHeight.toLocaleString()}
               </span>
             ) : (
@@ -93,12 +93,12 @@ function NetworkStatsPanelContent() {
           </div>
 
           {/* Satoshi Price */}
-          <div className="vzn-liquid-glass-inset flex flex-col justify-center rounded-2xl px-3 py-2.5">
+          <div className="flex flex-col justify-center px-3 py-2.5">
             <div className="flex items-center justify-center mb-1">
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">sat price</span>
             </div>
             {bsvPrice ? (
-              <span className="text-sm font-mono tabular-nums text-center text-foreground">
+              <span className="text-sm font-semibold font-mono tabular-nums text-center text-foreground">
                 ${(bsvPrice / 100000000).toFixed(8)}
               </span>
             ) : (
@@ -143,7 +143,7 @@ function NetworkStatsPanelContent() {
             )}
           </div> */}
         </div>
-        </LiquidGlassCard>
+        </Surface>
       </Link>
     </div>
   )
@@ -154,7 +154,7 @@ export default function NetworkStatsPanel() {
   return (
     <React.Suspense
       fallback={
-        <LiquidGlassCard interactive={false} className="h-[220px] rounded-3xl animate-pulse" />
+        <Surface className="h-[220px] rounded-3xl animate-pulse" />
       }
     >
       <NetworkStatsPanelContent />

@@ -41,17 +41,11 @@ type LockSheetProps = {
 
 type LockView = 'form' | 'processing' | 'success';
 
-const GOLD_TEXT =
-  'text-transparent bg-clip-text bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#FBBF24]';
-
 const PRIMARY_CTA =
-  'vzn-liquid-glass-btn vzn-liquid-glass-btn-active group inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-55';
-
-const PRIMARY_CTA_HOVER_OVERLAY =
-  'pointer-events-none absolute inset-0 bg-gradient-to-r from-amber-400/0 via-amber-400/10 to-amber-400/0 opacity-0 transition-opacity group-hover:opacity-100';
+  'vzn-control vzn-action group inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-55';
 
 const GHOST_PILL =
-  'vzn-liquid-glass-btn inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-60';
+  'vzn-control inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-60';
 
 /** Estimated miner fee for a ~23 KB 1Color mint tx at 150 sat/KB. */
 const ESTIMATED_MINER_FEE_SATS = 3500;
@@ -270,7 +264,7 @@ export const LockSheet = ({
       }}
     >
       <DialogContent
-        liquidGlass
+        panel
         closeDisabled={view === 'processing'}
         onInteractOutside={(event) => {
           if (view === 'processing') event.preventDefault();
@@ -280,11 +274,6 @@ export const LockSheet = ({
         }}
         className="gap-0 w-[calc(100%-1.5rem)] max-w-lg p-6"
       >
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -top-24 left-1/2 h-48 w-56 -translate-x-1/2 rounded-full bg-amber-400/15 blur-3xl"
-        />
-
         <DialogHeader className="sr-only">
           <DialogTitle>Lock Like Mint</DialogTitle>
           <DialogDescription>
@@ -294,13 +283,9 @@ export const LockSheet = ({
 
         {!user ? (
           <div className="relative pt-6 font-post-sans">
-            <div className="vzn-liquid-glass-inset relative overflow-hidden rounded-2xl p-6 text-center">
-              <div
-                aria-hidden
-                className="pointer-events-none absolute -top-12 right-0 h-28 w-28 rounded-full bg-amber-400/15 blur-3xl"
-              />
+            <div className="vzn-inset relative overflow-hidden rounded-2xl p-6 text-center">
               <div className="relative flex flex-col items-center gap-3">
-                <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-500/35 bg-gradient-to-b from-amber-400/25 to-amber-400/5 text-amber-600 dark:border-amber-400/40 dark:text-amber-300">
+                <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/25 bg-accent text-primary">
                   <Lock className="h-7 w-7" />
                 </div>
                 <h3 className="font-nordwand text-xl font-bold tracking-tight">
@@ -314,7 +299,6 @@ export const LockSheet = ({
                   onClick={handleLoginClick}
                   className={`${PRIMARY_CTA} mt-1 w-full`}
                 >
-                  <span className={PRIMARY_CTA_HOVER_OVERLAY} />
                   <span className="relative flex items-center gap-2">
                     <LogIn className="h-4 w-4" />
                     Log in to continue
@@ -352,7 +336,7 @@ export const LockSheet = ({
 
                     <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                       <div
-                        className={`vzn-liquid-glass-inset flex min-w-0 flex-col justify-between gap-3 rounded-2xl p-3.5 sm:p-4 ${hasCreatorAddress &&
+                        className={`vzn-inset flex min-w-0 flex-col justify-between gap-3 rounded-2xl p-3.5 sm:p-4 ${hasCreatorAddress &&
                           !isContractConfigLoading &&
                           contractCreatorFeeSats === 0
                           ? 'col-span-2'
@@ -428,7 +412,7 @@ export const LockSheet = ({
                           </p>
                         </div>
                       ) : isContractConfigLoading || contractCreatorFeeSats === null || contractCreatorFeeSats > 0 ? (
-                        <div className="vzn-liquid-glass-inset flex min-w-0 flex-col justify-between gap-3 rounded-2xl p-3.5 sm:p-4">
+                        <div className="vzn-inset flex min-w-0 flex-col justify-between gap-3 rounded-2xl p-3.5 sm:p-4">
                           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                             <Heart
                               className="h-3.5 w-3.5 shrink-0 fill-rose-500/85 text-rose-500 dark:fill-rose-400/85 dark:text-rose-400"
@@ -505,7 +489,7 @@ export const LockSheet = ({
                       ) : null}
                     </div>
 
-                    <div className="vzn-liquid-glass-inset relative overflow-hidden rounded-2xl border border-amber-500/25 p-3.5 dark:border-amber-400/20 sm:p-4">
+                    <div className="vzn-inset relative overflow-hidden rounded-2xl border border-amber-500/25 p-3.5 dark:border-amber-400/20 sm:p-4">
                       <div
                         aria-hidden
                         className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-amber-400/15 blur-2xl"
@@ -572,7 +556,7 @@ export const LockSheet = ({
                           }`}
                       >
                         <div className="overflow-hidden">
-                          <div className="vzn-liquid-glass-inset space-y-2 rounded-2xl px-3.5 py-2.5 sm:px-4">
+                          <div className="vzn-inset space-y-2 rounded-2xl px-3.5 py-2.5 sm:px-4">
                             {contractPlatformFeeSats !== null && contractPlatformFeeSats > 0 && (
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex min-w-0 items-center gap-2">
@@ -658,7 +642,7 @@ export const LockSheet = ({
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full border border-white/40 bg-foreground/[0.08] dark:border-white/10 dark:bg-black/35">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_12px_-2px_rgba(245,158,11,0.7)] transition-[width] duration-150"
+                      className="h-full rounded-full bg-[hsl(var(--gold))] transition-[width] duration-150"
                       style={{ width: `${progress}%` }}
                     />
                   </div>
@@ -708,7 +692,6 @@ export const LockSheet = ({
                     onClick={handleCancel}
                     className={`${PRIMARY_CTA} min-w-[180px]`}
                   >
-                    <span className={PRIMARY_CTA_HOVER_OVERLAY} />
                     <span className="relative">Done</span>
                   </button>
                 </motion.div>
@@ -722,7 +705,7 @@ export const LockSheet = ({
                   className="space-y-3 pt-1"
                 >
                   {isWalletReady && (
-                    <div className="vzn-liquid-glass-inset flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5">
+                    <div className="vzn-inset flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5">
                       <div className="flex min-w-0 items-center gap-2.5">
                         <span
                           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors ${isInstantMintEnabled
@@ -776,7 +759,6 @@ export const LockSheet = ({
                       disabled={confirmDisabled}
                       className={`${PRIMARY_CTA} w-full`}
                     >
-                      <span className={PRIMARY_CTA_HOVER_OVERLAY} />
                       <span className="relative flex items-center justify-center gap-2">
                         <span>Send It</span>
                         {isContractConfigLoading && (

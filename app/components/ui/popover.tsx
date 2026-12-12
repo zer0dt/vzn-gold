@@ -14,9 +14,9 @@ const PopoverAnchor = PopoverPrimitive.Anchor
 const PopoverContent = React.forwardRef<
   React.ElementRef<typeof PopoverPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content> & {
-    liquidGlass?: boolean
+    panel?: boolean
   }
->(({ className, align = "center", sideOffset = 4, liquidGlass = false, children, ...props }, ref) => (
+>(({ className, align = "center", sideOffset = 4, panel = false, children, ...props }, ref) => (
   <PopoverPrimitive.Portal>
     <PopoverPrimitive.Content
       ref={ref}
@@ -24,14 +24,14 @@ const PopoverContent = React.forwardRef<
       sideOffset={sideOffset}
       className={cn(
         "z-50 outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
-        liquidGlass
-          ? "vzn-liquid-glass vzn-liquid-glass-modal w-80 rounded-3xl p-0 text-foreground"
+        panel
+          ? "vzn-surface vzn-floating w-80 rounded-3xl p-0 text-foreground"
           : "w-72 rounded-md border bg-popover p-4 text-popover-foreground shadow-md",
         className
       )}
       {...props}
     >
-      {liquidGlass ? (
+      {panel ? (
         <div className="relative z-10 min-w-0">{children}</div>
       ) : (
         children

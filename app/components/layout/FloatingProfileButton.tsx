@@ -97,7 +97,7 @@ export default function FloatingProfileButton() {
   const navItemClass = (active: boolean) =>
     `rounded-full px-3 py-2 cursor-pointer transition-all duration-200 ${
       active
-        ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active font-semibold text-foreground focus:text-foreground'
+        ? 'vzn-control vzn-current font-semibold text-foreground focus:text-foreground'
         : 'text-foreground/90 hover:bg-foreground/[0.06] hover:text-foreground focus:bg-foreground/[0.06] focus:text-foreground dark:text-foreground/85 dark:hover:bg-white/10 dark:focus:bg-white/10'
     }`;
 
@@ -116,7 +116,7 @@ export default function FloatingProfileButton() {
               className="relative z-[100] h-16 w-16 rounded-full p-0 hover:bg-transparent focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 transition-transform active:scale-95"
               aria-label="Open navigation menu"
             >
-              <span className="vzn-liquid-glass-btn flex h-full w-full items-center justify-center rounded-full p-[2.5px]">
+              <span className="vzn-control flex h-full w-full items-center justify-center rounded-full p-[2.5px]">
                 <Avatar
                   className="h-full w-full ring-1 ring-white/60 dark:ring-white/15 bg-muted"
                 >
@@ -134,10 +134,10 @@ export default function FloatingProfileButton() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
-            liquidGlass
+            panel
             align="end"
             side="top"
-            className="vzn-liquid-glass-menu w-64 mb-2 p-2.5 max-h-[calc(var(--radix-dropdown-menu-content-available-height)-8px)] overflow-y-auto"
+            className="vzn-menu w-64 mb-2 p-2.5 max-h-[calc(var(--radix-dropdown-menu-content-available-height)-8px)] overflow-y-auto"
             collisionPadding={16}
             style={{ zIndex: 105 }}
             sideOffset={10}
@@ -147,7 +147,7 @@ export default function FloatingProfileButton() {
               <VznGoldBarLogo className="h-11 w-auto" />
             </div>
 
-            <div className="vzn-liquid-glass-inset my-1.5 rounded-2xl px-3 py-2.5">
+            <div className="vzn-inset my-1.5 rounded-2xl px-3 py-2.5">
               <div className="space-y-1.5 pb-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 shrink-0">
@@ -194,7 +194,7 @@ export default function FloatingProfileButton() {
                   </div>
                   <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-foreground/10 dark:bg-white/10">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 shadow-[0_0_10px_-2px_rgba(245,158,11,0.7)] transition-[width] duration-500"
+                      className="h-full rounded-full bg-[hsl(var(--gold))] transition-[width] duration-500"
                       style={{ width: `${Math.min(networkStats.mintedPercentage, 100)}%` }}
                     />
                   </div>
@@ -289,7 +289,7 @@ export default function FloatingProfileButton() {
               {user ? (
                 <button
                   type="button"
-                  className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active w-full inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-semibold font-sans text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45"
+                  className="vzn-control vzn-action w-full inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-semibold font-sans focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45"
                   onClick={() => {
                     setIsMenuOpen(false);
                     setShowPostSheet(true);
@@ -299,7 +299,7 @@ export default function FloatingProfileButton() {
                 </button>
               ) : (
                 <LoginButton
-                  className="vzn-liquid-glass-btn-active w-full h-auto px-5 py-2.5 text-sm text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
+                  className="vzn-action w-full h-auto px-5 py-2.5 text-sm"
                   onLoginClick={() => {
                     setIsMenuOpen(false);
                     setShowAuthModal(true);

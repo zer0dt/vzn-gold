@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
@@ -11,16 +11,13 @@ import SidebarNavigation from "./SidebarNavigation";
 import HeaderActions from "./HeaderActions";
 import MobileAppBar from "./MobileAppBar";
 // Kept available in ./FloatingProfileButton if we want to switch back to the floating profile FAB
-import { VznGoldBarLogo } from "./VznGoldBarLogo";
-import { GoldDripOverlay, type GoldDripHandle } from "./GoldDripOverlay";
+import { HomeLogoButton, VznGoldBarLogo } from "./VznGoldBarLogo";
 
 // Routes that render edge-to-edge without the app chrome (sidebars / FAB).
 const STANDALONE_ROUTE_PREFIXES = ['/tree'];
 
 const SharedLayout = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname();
-  const logoButtonRef = useRef<HTMLButtonElement | null>(null);
-  const goldDripRef = useRef<GoldDripHandle | null>(null);
   const isHomePage = pathname === '/';
   const isStandalone = STANDALONE_ROUTE_PREFIXES.some((prefix) =>
     pathname === prefix || pathname?.startsWith(`${prefix}/`)
@@ -44,20 +41,12 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
     }
   }, []);
 
-  const handleLogoClick = () => {
-    const rect = logoButtonRef.current?.getBoundingClientRect();
-    if (rect) {
-      goldDripRef.current?.trigger(rect);
-    }
-  };
-
   if (isStandalone) {
     return <>{children}</>;
   }
 
   return (
     <>
-
       <div className="relative z-10 flex min-h-dvh lg:min-h-screen">
         <div className="max-w-7xl mx-auto w-full flex">
           {/* Left sidebar - starts below beta banner */}
@@ -65,18 +54,10 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
             <div className="h-full px-4 pt-2 pb-4">
               <div className="sm:px-3 py-0 mt-2 mr-2 flex justify-center">
                 {isHomePage ? (
-                  <button
-                    ref={logoButtonRef}
-                    type="button"
-                    onClick={handleLogoClick}
-                    className="inline-block cursor-pointer hover:opacity-90 hover:scale-[1.02] active:scale-[0.99] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 rounded-lg"
-                    aria-label="Drip gold from VZN.gold logo"
-                  >
-                    <VznGoldBarLogo className="h-16 w-auto" />
-                  </button>
+                  <HomeLogoButton />
                 ) : (
-                  <Link href="/" className="inline-block hover:opacity-90 hover:scale-[1.02] transition-all" aria-label="VZN.gold Home">
-                    <VznGoldBarLogo className="h-16 w-auto" />
+                  <Link href="/" className="inline-block shrink-0 hover:opacity-90 hover:scale-[1.02] transition-all" aria-label="VZN.gold Home">
+                    <VznGoldBarLogo />
                   </Link>
                 )}
               </div>
@@ -106,8 +87,6 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
       <div className="fixed inset-x-0 z-[100] lg:hidden bottom-[var(--vzn-mobile-bar-bottom)] px-3 pointer-events-none">
         <MobileAppBar />
       </div>
-
-      <GoldDripOverlay ref={goldDripRef} />
     </>
   );
 };

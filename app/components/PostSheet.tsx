@@ -433,7 +433,7 @@ export default function PostSheet({
   return (
     <Dialog open={isOpen} onOpenChange={handleDialogOpenChange}>
       <DialogContent
-        liquidGlass
+        panel
         closeDisabled={isLoading}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -447,11 +447,6 @@ export default function PostSheet({
         className="gap-0 w-[calc(100%-1.5rem)] max-w-xl p-0"
       >
         <div className="relative max-h-[88dvh] overflow-y-auto p-5 sm:p-6">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute -top-24 left-1/2 h-44 w-56 -translate-x-1/2 rounded-full bg-amber-400/15 blur-3xl"
-          />
-
           <DialogHeader className="sr-only">
             <DialogTitle>New Post</DialogTitle>
             <DialogDescription>
@@ -484,7 +479,7 @@ export default function PostSheet({
                 <div className="animate-in fade-in duration-300 ease-out">
                   {isPreview ? (
                     <div
-                      className="vzn-liquid-glass-inset prose prose-sm dark:prose-invert max-w-none min-h-[120px] max-h-[55dvh] overflow-y-auto rounded-2xl p-3.5 transition-colors hover:border-amber-500/45"
+                      className="vzn-inset prose prose-sm dark:prose-invert max-w-none min-h-[120px] max-h-[55dvh] overflow-y-auto rounded-2xl p-3.5 transition-colors hover:border-amber-500/45"
                       onClick={() => setIsPreview(false)}
                     >
                   <ReactMarkdown
@@ -714,11 +709,10 @@ export default function PostSheet({
                     onClick={handlePost}
                     disabled={isLoading || isImageProcessing || !isWalletReady || (!content.trim() && !selectedImage)}
                     className={cn(
-                      "vzn-liquid-glass-btn vzn-liquid-glass-btn-active group inline-flex min-w-[116px] items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-amber-800 hover:text-amber-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 dark:text-amber-300 dark:hover:text-amber-200 sm:min-w-[152px] sm:px-6",
+                      "vzn-control vzn-action group inline-flex min-w-[116px] items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 sm:min-w-[152px] sm:px-6",
                       "disabled:pointer-events-none disabled:opacity-55"
                     )}
                   >
-                    <span className="pointer-events-none absolute inset-0 bg-gradient-to-r from-amber-400/0 via-amber-400/10 to-amber-400/0 opacity-0 transition-opacity group-hover:opacity-100" />
                     <span className="relative flex h-5 items-center justify-center">
                       {isLoading ? (
                         <Loader2 className="h-4 w-4 animate-spin" />

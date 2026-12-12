@@ -1,4 +1,4 @@
-import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card"
+import { Surface } from "@/app/components/ui/surface"
 import { Skeleton } from "@/app/components/ui/skeleton"
 
 export function LeaderboardSkeleton() {
@@ -12,21 +12,19 @@ export function LeaderboardSkeleton() {
       <span className="sr-only">Loading leaderboard…</span>
 
       {/* Total Value Locked card — mirrors TotalValueLockedDisplay */}
-      <LiquidGlassCard
-        interactive={false}
+      <Surface
         className="mb-6 rounded-3xl p-8 text-center"
       >
         <Skeleton className="mx-auto mb-3 h-2.5 w-28 rounded-full" />
         <Skeleton className="mx-auto h-9 w-48 max-w-full rounded-full" />
         <Skeleton className="mx-auto mt-3 h-2.5 w-32 rounded-full" />
-      </LiquidGlassCard>
+      </Surface>
 
       {/* Ranked locker rows — mirrors LeaderboardList */}
       <div className="space-y-2">
         {Array.from({ length: 7 }).map((_, index) => (
-          <LiquidGlassCard
+          <Surface
             key={index}
-            interactive={false}
             className="rounded-2xl px-3.5 py-2.5"
             style={
               index
@@ -49,7 +47,7 @@ export function LeaderboardSkeleton() {
               {/* Amount pill */}
               <Skeleton className="h-4 w-16 shrink-0 rounded-full" />
             </div>
-          </LiquidGlassCard>
+          </Surface>
         ))}
       </div>
     </div>

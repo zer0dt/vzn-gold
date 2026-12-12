@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Button } from '@/app/components/ui/button'
-import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
+import { Surface } from '@/app/components/ui/surface'
 import { Loader2, Wallet } from 'lucide-react'
 import { useToast } from '@/app/hooks/use-toast'
 import { useAuth } from '@/app/contexts/AuthContext'
@@ -69,7 +69,7 @@ export default function ConnectBrc100View({
 
   return (
     <div className="flex flex-col items-center justify-center min-h-[55vh] p-4 max-w-md mx-auto">
-      <LiquidGlassCard className="w-full rounded-3xl p-6 sm:p-8">
+      <Surface className="w-full rounded-3xl p-6 sm:p-8">
         <div className="flex flex-col items-center gap-6">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-500/35 bg-amber-400/15 text-amber-600 dark:border-amber-400/35 dark:text-amber-300">
             <Wallet className="h-7 w-7" />
@@ -100,7 +100,7 @@ export default function ConnectBrc100View({
             </Button>
           </div>
         </div>
-      </LiquidGlassCard>
+      </Surface>
     </div>
   )
 }

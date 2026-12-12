@@ -6,7 +6,7 @@ import { singlePostQueryKeys } from '@/app/lib/query-keys'
 
 import { Post } from './Post/index'
 import CommentSheet from './CommentSheet'
-import { LiquidGlassCard } from './ui/liquid-glass-card'
+import { Surface } from './ui/surface'
 import { useBlockHeightContext } from '@/app/contexts/BlockHeightContext'
 import { formatProfileDisplayName } from '@/app/lib/display-username'
 import { useMinterStream } from '@/app/hooks/useMinterStream'
@@ -71,7 +71,7 @@ export function ClientPost({ post: initialPost }: ClientPostProps) {
   })
 
   return (
-    <LiquidGlassCard interactive={false} className="rounded-none">
+    <Surface className="rounded-none">
       <Post
         post={post}
         blockHeight={blockHeight}
@@ -88,6 +88,6 @@ export function ClientPost({ post: initialPost }: ClientPostProps) {
         ownerBapId={post.profile?.bap_id}
         ownerUsername={ownerUsername || null}
       />
-    </LiquidGlassCard>
+    </Surface>
   )
 }

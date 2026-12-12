@@ -650,7 +650,7 @@ export default function CommentSheet({
       className={
         inline
           ? "relative border-b border-border/60 bg-card px-4 py-4 font-post-sans"
-          : "relative border-t border-border/60 bg-background/60 px-6 pb-6 pt-4 font-post-sans backdrop-blur"
+          : "relative border-t border-border/60 bg-card px-6 pb-6 pt-4 font-sans"
       }
     >
       <Textarea
@@ -658,7 +658,7 @@ export default function CommentSheet({
         placeholder={selectedImage ? "Add a caption…" : "Write a reply…"}
         value={comment}
         onChange={handleCommentChange}
-        className="min-h-[84px] resize-none rounded-xl border-border/70 bg-background/70 font-nordwand font-normal backdrop-blur focus-visible:border-amber-400/60 focus-visible:ring-amber-400/30"
+        className="min-h-[84px] resize-none rounded-xl vzn-field font-sans font-normal focus-visible:border-amber-400/60 focus-visible:ring-amber-400/30"
         disabled={!user || !isWalletReady}
         autoComplete="off"
         autoCorrect="off"
@@ -688,7 +688,7 @@ export default function CommentSheet({
               <button
                 type="button"
                 onClick={handleRemoveImage}
-                className="vzn-liquid-glass-btn inline-flex h-7 w-7 items-center justify-center rounded-full text-foreground/80 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 disabled:pointer-events-none disabled:opacity-50"
+                className="vzn-control inline-flex h-7 w-7 items-center justify-center rounded-full text-foreground/80 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 disabled:pointer-events-none disabled:opacity-50"
                 aria-label="Remove selected image"
                 disabled={isSubmitting}
               >
@@ -856,7 +856,7 @@ export default function CommentSheet({
                       !isWalletReady ||
                       (!comment.trim() && !selectedImage)
                     }
-                    className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active inline-flex h-9 min-w-[78px] shrink-0 items-center justify-center rounded-full px-5 text-sm font-semibold text-amber-800 hover:text-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-45 dark:text-amber-300 dark:hover:text-amber-200"
+                    className="vzn-control vzn-action inline-flex h-9 min-w-[78px] shrink-0 items-center justify-center rounded-full px-5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-45"
                   >
                     Reply
                   </button>
@@ -957,9 +957,8 @@ export default function CommentSheet({
                         !isWalletReady ||
                         (!comment.trim() && !selectedImage)
                       }
-                      className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active group inline-flex h-9 min-w-[84px] shrink-0 items-center justify-center rounded-full px-5 text-sm font-semibold text-amber-800 hover:text-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-45 dark:text-amber-300 dark:hover:text-amber-200"
+                      className="vzn-control vzn-action group inline-flex h-9 min-w-[84px] shrink-0 items-center justify-center rounded-full px-5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-45"
                     >
-                      <span className="pointer-events-none absolute inset-0 bg-gradient-to-r from-amber-400/0 via-amber-400/10 to-amber-400/0 opacity-0 transition-opacity group-hover:opacity-100" />
                       <span className="relative flex h-5 items-center justify-center">
                         {isSubmitting ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -990,7 +989,7 @@ export default function CommentSheet({
               {replies.map((reply: Reply) => (
                 <div
                   key={reply.txid}
-                  className="px-4 py-3 transition-colors hover:bg-white/35 dark:hover:bg-white/5"
+                  className="px-4 py-3 transition-colors hover:bg-accent"
                 >
                   <ReplyItem
                     reply={reply}
@@ -1014,17 +1013,8 @@ export default function CommentSheet({
     <Sheet open={isOpen} onOpenChange={handleOpenChange}>
       <SheetContent
         side="bottom"
-        className="z-[200] mx-auto flex h-[80vh] w-full max-w-[600px] flex-col overflow-hidden rounded-t-2xl border-t border-border/60 bg-background/95 p-0 shadow-[0_0_0_1px_rgba(245,158,11,0.2),0_-20px_50px_-20px_rgba(0,0,0,0.55)] backdrop-blur-xl sm:h-[70vh]"
+        className="z-[200] mx-auto flex h-[80vh] w-full max-w-[600px] flex-col overflow-hidden rounded-t-2xl border-t p-0 sm:h-[70vh]"
       >
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/60 to-transparent"
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -top-24 left-1/2 h-48 w-48 -translate-x-1/2 rounded-full bg-amber-400/15 blur-3xl"
-        />
-
         <SheetHeader className="sr-only">
           <SheetTitle>Replies</SheetTitle>
         </SheetHeader>

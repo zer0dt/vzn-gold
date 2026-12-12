@@ -16,7 +16,7 @@ export default function TxPageTitle({ txid }: TxPageTitleProps) {
         href={explorerUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="vzn-liquid-glass-btn inline-flex items-center rounded-full px-3.5 py-1.5 text-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45"
+        className="vzn-control inline-flex items-center rounded-full px-3.5 py-1.5 text-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45"
         title="Open transaction on BananaBlocks"
         aria-label="Open transaction on BananaBlocks"
       >

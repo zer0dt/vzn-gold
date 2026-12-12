@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react'
 import { formatUSD, formatSatsAbbreviated } from '@/app/lib/utils' // Import formatters
-import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
+import { Surface } from '@/app/components/ui/surface'
 
 interface TotalValueLockedDisplayProps {
   totalSatsLocked: number;
@@ -29,7 +29,7 @@ export function TotalValueLockedDisplay({
   }, [onToggleCurrency]);
 
   return (
-    <LiquidGlassCard
+    <Surface
       role="button"
       tabIndex={0}
       onClick={toggleDisplay}
@@ -44,7 +44,7 @@ export function TotalValueLockedDisplay({
       <span className="mb-2 block font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
         Total Value Locked
       </span>
-      <div className={`text-4xl font-normal tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-[#B45309] via-[#D97706] to-[#B45309] dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#FBBF24] ${showUSD ? 'font-sans' : 'font-bitcount'}`}>
+      <div className={`text-4xl font-normal tracking-tight text-primary ${showUSD ? 'font-sans' : 'font-bitcount'}`}>
         {/* Conditionally render Sats or USD */}
         {showUSD
           ? formatUSD(totalSatsLocked, bsvPrice)
@@ -53,6 +53,6 @@ export function TotalValueLockedDisplay({
       <div className="mt-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
         Click to toggle currency
       </div>
-    </LiquidGlassCard>
+    </Surface>
   );
 } 

@@ -1,10 +1,10 @@
-import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
+import { Surface } from '@/app/components/ui/surface'
 import { Skeleton } from '@/app/components/ui/skeleton'
 
 export function BasketDetailsCardSkeleton() {
   return (
     <div className="w-full space-y-3">
-      <LiquidGlassCard interactive={false} className="w-full rounded-3xl p-5 sm:p-6">
+      <Surface className="w-full rounded-3xl p-5 sm:p-6">
         <div className="space-y-4">
           <div className="text-center">
             <div className="flex h-[15px] items-center justify-center">
@@ -27,9 +27,9 @@ export function BasketDetailsCardSkeleton() {
             <Skeleton className="h-9 w-full rounded-full" />
           </div>
         </div>
-      </LiquidGlassCard>
+      </Surface>
 
-      <LiquidGlassCard interactive={false} className="w-full rounded-3xl px-4 py-3.5 sm:px-5">
+      <Surface className="w-full rounded-3xl px-4 py-3.5 sm:px-5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <Skeleton className="h-10 w-10 shrink-0 rounded-2xl" />
@@ -44,14 +44,14 @@ export function BasketDetailsCardSkeleton() {
           </div>
           <Skeleton className="h-6 w-11 shrink-0 rounded-full" />
         </div>
-      </LiquidGlassCard>
+      </Surface>
     </div>
   )
 }
 
 export function BasketCreatorRewardsCardSkeleton() {
   return (
-    <LiquidGlassCard interactive={false} className="rounded-3xl p-4 sm:p-5">
+    <Surface className="rounded-3xl p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3 sm:gap-4">
         <div className="flex min-w-0 items-center gap-3">
           <Skeleton className="h-10 w-10 shrink-0 rounded-2xl" />
@@ -67,13 +67,13 @@ export function BasketCreatorRewardsCardSkeleton() {
           <Skeleton className="h-3 w-7 rounded-full" />
         </div>
       </div>
-    </LiquidGlassCard>
+    </Surface>
   )
 }
 
 export function BasketTokensCardSkeleton() {
   return (
-    <LiquidGlassCard interactive={false} className="rounded-3xl p-4 sm:p-5">
+    <Surface className="rounded-3xl p-4 sm:p-5">
       <div className="flex w-full items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <Skeleton className="h-12 w-12 shrink-0 rounded-full" />
@@ -89,7 +89,7 @@ export function BasketTokensCardSkeleton() {
           <Skeleton className="h-3 w-8 rounded-full" />
         </div>
       </div>
-    </LiquidGlassCard>
+    </Surface>
   )
 }
 
@@ -118,7 +118,7 @@ export function BasketSkeleton({ label = 'Loading basket…' }: { label?: string
               </div>
               <span
                 aria-hidden="true"
-                className="h-px flex-1 bg-gradient-to-r from-amber-500/25 via-foreground/10 to-transparent dark:from-amber-400/20 dark:via-white/10"
+                className="h-px flex-1 bg-border"
               />
             </div>
             <BasketCreatorRewardsCardSkeleton />

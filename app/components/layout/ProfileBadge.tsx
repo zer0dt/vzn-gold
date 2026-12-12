@@ -106,7 +106,7 @@ export default function ProfileBadge({
     <div className="px-0.5 pt-0.5 pb-1 mb-2">
       <div className="flex justify-center">
         {isFetchingProfile ? (
-          <div className="vzn-liquid-glass-btn inline-flex items-center gap-3 rounded-full pl-2.5 pr-5 py-2 animate-pulse">
+          <div className="vzn-control inline-flex items-center gap-3 rounded-full pl-2.5 pr-5 py-2 animate-pulse">
             <div className="w-11 h-11 rounded-full bg-muted shrink-0" />
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center gap-1.5">
@@ -119,8 +119,8 @@ export default function ProfileBadge({
         ) : (
           <button
             type="button"
-            className={`vzn-liquid-glass-btn inline-flex items-center gap-3 max-w-full rounded-full pl-2.5 pr-5 py-2 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${
-              isActive ? 'vzn-liquid-glass-btn-active' : ''
+            className={`vzn-control inline-flex items-center gap-3 max-w-full rounded-full pl-2.5 pr-5 py-2 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${
+              isActive ? 'vzn-current' : ''
             }`}
             onClick={onNavigateProfile}
             title={buttonTitle}

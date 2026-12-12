@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Avatar, AvatarFallback, AvatarImage } from '@/app/components/ui/avatar'
-import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
+import { Surface } from '@/app/components/ui/surface'
 import { useBlockHeightContext } from '@/app/contexts/BlockHeightContext'
 import { useBSVPrice } from '@/app/hooks/use-bsv-price'
 import { formatProfileDisplayName } from '@/app/lib/display-username'
@@ -416,7 +416,7 @@ export function VznPulseClient({
       <MobileNetworkStrip blockHeight={blockHeight} />
 
       {/* Minimal VZN Pulse Terminal Card */}
-      <LiquidGlassCard className="rounded-3xl overflow-hidden">
+      <Surface className="rounded-3xl overflow-hidden">
         {/* Filter bar + /min rate on one single header row */}
         <div className="flex items-center justify-between gap-2 border-b border-foreground/[0.08] dark:border-white/[0.08] px-3.5 py-2 font-mono text-[11px]">
           <div
@@ -441,8 +441,8 @@ export function VznPulseClient({
                   }}
                   className={`relative shrink-0 rounded-md px-2 py-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 ${
                     active
-                      ? 'font-semibold text-foreground'
-                      : 'text-muted-foreground/80 hover:text-foreground'
+                      ? 'font-semibold vzn-selection-label'
+                      : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {active && (
@@ -453,7 +453,7 @@ export function VznPulseClient({
                           ? { duration: 0 }
                           : { type: 'spring', stiffness: 460, damping: 34 }
                       }
-                      className="absolute inset-0 rounded-md bg-foreground/[0.08] dark:bg-white/[0.1]"
+                      className="vzn-selected absolute inset-0 rounded-full"
                     />
                   )}
                   <span className="relative z-10">{item.label}</span>
@@ -557,7 +557,7 @@ export function VznPulseClient({
             </motion.div>
           </AnimatePresence>
         </div>
-      </LiquidGlassCard>
+      </Surface>
     </div>
   )
 }

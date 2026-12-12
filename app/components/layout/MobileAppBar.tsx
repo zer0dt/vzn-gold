@@ -66,7 +66,7 @@ export default function MobileAppBar() {
   const iconBtnClass = (active: boolean) =>
     `relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 active:scale-95 ${
       active
-        ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active text-amber-600 dark:text-amber-400'
+        ? 'vzn-control vzn-current'
         : 'text-foreground/80 hover:text-foreground hover:bg-foreground/[0.06] dark:text-foreground/75 dark:hover:text-foreground dark:hover:bg-white/[0.08]'
     }`;
 
@@ -89,7 +89,7 @@ export default function MobileAppBar() {
           aria-label="Primary"
           className="mx-auto flex w-full max-w-[430px] items-center justify-center pointer-events-none"
         >
-          <div className="pointer-events-auto w-full vzn-liquid-glass vzn-liquid-glass-menu rounded-full p-1.5">
+          <div className="pointer-events-auto w-full vzn-surface vzn-menu rounded-full p-1.5">
             <div className="relative z-10 flex items-center justify-around gap-0.5">
               {/* Feed */}
               <Link
@@ -124,7 +124,7 @@ export default function MobileAppBar() {
                   aria-label="Create post"
                   title="Create post"
                   onClick={() => setShowPostSheet(true)}
-                  className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 active:scale-95 transition-transform"
+                  className="vzn-control vzn-action flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 active:scale-95 transition-transform"
                 >
                   <Plus className="h-[23px] w-[23px] stroke-[2.25]" aria-hidden="true" />
                 </button>
@@ -135,7 +135,7 @@ export default function MobileAppBar() {
                   aria-label="Connect wallet"
                   title="Connect wallet"
                   onClick={() => setShowAuthModal(true)}
-                  className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 active:scale-95 transition-transform disabled:opacity-60"
+                  className="vzn-control vzn-action flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 active:scale-95 transition-transform disabled:opacity-60"
                 >
                   {isAuthLoading ? (
                     <Loader2 className="h-[21px] w-[21px] animate-spin" aria-hidden="true" />
@@ -203,7 +203,7 @@ export default function MobileAppBar() {
                   aria-current={isProfileActive ? 'page' : undefined}
                   className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full p-[3px] transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 active:scale-95 ${
                     isProfileActive
-                      ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active'
+                      ? 'vzn-control vzn-current'
                       : 'hover:bg-foreground/[0.06] dark:hover:bg-white/[0.08]'
                   }`}
                 >

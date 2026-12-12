@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/app/components/ui/button'
 import { Input } from '@/app/components/ui/input'
 import { Label } from '@/app/components/ui/label'
-import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
+import { Surface } from '@/app/components/ui/surface'
 import { bananaBlocksTxUrl } from '@/app/lib/explorer'
 import type { CatchupLogEvent, MinterCatchupResult } from '@/app/lib/overlay/minter-catchup'
 import { cn, formatShortTxid } from '@/app/lib/utils'
@@ -89,7 +89,7 @@ export default function SyncClient() {
 
   return (
     <div className="space-y-5">
-      <LiquidGlassCard interactive={false} className="rounded-3xl p-5 sm:p-6 space-y-5">
+      <Surface className="rounded-3xl p-5 sm:p-6 space-y-5">
         <p className="text-sm text-muted-foreground leading-relaxed">
           Verifies every spent minter output in overlay history against WhatsOnChain to
           evict unmined/conflicted ghost transactions and reconnect canonical branches,
@@ -113,7 +113,7 @@ export default function SyncClient() {
               autoComplete="off"
               disabled={running !== null}
               placeholder="Enter OVERLAY_ADMIN_TOKEN"
-              className="vzn-liquid-glass-input h-11 rounded-2xl px-3.5 text-foreground focus-visible:ring-2 focus-visible:ring-amber-400/30 focus-visible:ring-offset-0"
+              className="vzn-field h-11 rounded-2xl px-3.5 text-foreground focus-visible:ring-2 focus-visible:ring-amber-400/30 focus-visible:ring-offset-0"
             />
           </div>
 
@@ -123,7 +123,7 @@ export default function SyncClient() {
               variant="outline"
               onClick={() => run('dry')}
               disabled={!secret.trim() || running !== null}
-              className="vzn-liquid-glass-btn rounded-full px-5 font-sans font-semibold text-foreground hover:text-foreground"
+              className="vzn-control rounded-full px-5 font-sans font-semibold text-foreground hover:text-foreground"
             >
               {running === 'dry' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Dry run
@@ -133,7 +133,7 @@ export default function SyncClient() {
               variant="outline"
               onClick={() => run('live')}
               disabled={!secret.trim() || running !== null}
-              className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active rounded-full px-5 font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
+              className="vzn-control vzn-action rounded-full px-5 font-sans font-semibold"
             >
               {running === 'live' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Run sync and repair
@@ -143,23 +143,23 @@ export default function SyncClient() {
                 type="button"
                 variant="outline"
                 onClick={() => abortRef.current?.abort()}
-                className="vzn-liquid-glass-btn rounded-full px-4 font-sans font-semibold text-muted-foreground hover:text-foreground"
+                className="vzn-control rounded-full px-4 font-sans font-semibold text-muted-foreground hover:text-foreground"
               >
                 Stop watching
               </Button>
             )}
           </div>
         </div>
-      </LiquidGlassCard>
+      </Surface>
 
       {error && (
-        <LiquidGlassCard interactive={false} className="rounded-3xl p-4">
+        <Surface className="rounded-3xl p-4">
           <p className="text-sm text-destructive">{error}</p>
-        </LiquidGlassCard>
+        </Surface>
       )}
 
       {result && (
-        <LiquidGlassCard interactive={false} className="rounded-3xl p-5 sm:p-6 space-y-4 text-sm">
+        <Surface className="rounded-3xl p-5 sm:p-6 space-y-4 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-medium text-foreground">
               {result.dryRun ? 'Dry run' : 'Sync'} stopped:{' '}
@@ -173,7 +173,7 @@ export default function SyncClient() {
           </div>
 
           {result.lineage && (
-            <div className="vzn-liquid-glass-inset rounded-2xl p-3.5 space-y-2.5">
+            <div className="vzn-inset rounded-2xl p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                   Lineage verification ({result.lineage.checkedSpentOutputs} spent checked)
@@ -261,7 +261,7 @@ export default function SyncClient() {
           )}
 
           {result.audit && (
-            <div className="vzn-liquid-glass-inset rounded-2xl p-4 space-y-3">
+            <div className="vzn-inset rounded-2xl p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                   Tree &amp; supply audit
@@ -434,14 +434,14 @@ export default function SyncClient() {
               ))}
             </div>
           )}
-        </LiquidGlassCard>
+        </Surface>
       )}
 
       {events.length > 0 && (
-        <LiquidGlassCard interactive={false} className="rounded-3xl p-4">
+        <Surface className="rounded-3xl p-4">
           <div
             ref={logRef}
-            className="vzn-liquid-glass-inset rounded-2xl px-3.5 py-3 space-y-1 max-h-[28rem] overflow-y-auto"
+            className="vzn-inset rounded-2xl px-3.5 py-3 space-y-1 max-h-[28rem] overflow-y-auto"
           >
             {events.map((event, index) => (
               <p
@@ -458,7 +458,7 @@ export default function SyncClient() {
               </p>
             ))}
           </div>
-        </LiquidGlassCard>
+        </Surface>
       )}
     </div>
   )

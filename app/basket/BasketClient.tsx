@@ -543,7 +543,7 @@ export default function BasketClient() {
                   </h2>
                   <span
                     aria-hidden="true"
-                    className="h-px flex-1 bg-gradient-to-r from-amber-500/35 via-foreground/10 to-transparent dark:from-amber-400/30 dark:via-white/10"
+                    className="h-px flex-1 bg-border"
                   />
                 </div>
 
@@ -574,7 +574,7 @@ export default function BasketClient() {
           }}
         >
           <DialogContent
-            liquidGlass
+            panel
             closeDisabled={sweepProgress.stage === 'sweeping'}
             onInteractOutside={(e) => {
               if (sweepProgress.stage === 'sweeping') e.preventDefault();
@@ -588,7 +588,7 @@ export default function BasketClient() {
               <DialogHeader className="pb-4 pr-8 text-left">
                 <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight">
                   Sweep to{' '}
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#B45309] via-[#D97706] to-[#B45309] dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#FBBF24]">
+                  <span className="text-primary">
                     Wallet
                   </span>
                 </DialogTitle>
@@ -599,7 +599,7 @@ export default function BasketClient() {
               </DialogHeader>
 
               <div className="space-y-3">
-                <div className="vzn-liquid-glass-inset rounded-2xl px-3.5 py-3">
+                <div className="vzn-inset rounded-2xl px-3.5 py-3">
                   <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                     Mint funding balance
                   </p>
@@ -616,7 +616,7 @@ export default function BasketClient() {
                   your wallet.
                 </p>
                 {sweepProgress.stage !== 'idle' && (
-                  <div className="vzn-liquid-glass-inset rounded-2xl px-3.5 py-2.5 text-xs text-muted-foreground">
+                  <div className="vzn-inset rounded-2xl px-3.5 py-2.5 text-xs text-muted-foreground">
                     {sweepProgress.stage === 'sweeping' && (
                       <p className="flex items-center gap-2">
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -642,7 +642,7 @@ export default function BasketClient() {
                     setSweepProgress({ stage: 'idle' });
                   }}
                   disabled={sweepProgress.stage === 'sweeping'}
-                  className="vzn-liquid-glass-btn flex-1 rounded-full px-6 py-3 text-sm font-semibold text-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-60"
+                  className="vzn-control flex-1 rounded-full px-6 py-3 text-sm font-semibold text-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-60"
                 >
                   {sweepProgress.stage === 'completed' ? 'Close' : 'Cancel'}
                 </button>
@@ -655,7 +655,7 @@ export default function BasketClient() {
                       isSending ||
                       walletBalance <= 0
                     }
-                    className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active group flex-1 inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-55"
+                    className="vzn-control vzn-action group flex-1 inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-55"
                   >
                     {sweepProgress.stage === 'idle' ? (
                       'Sweep all'
@@ -686,7 +686,7 @@ export default function BasketClient() {
           }}
         >
           <DialogContent
-            liquidGlass
+            panel
             closeDisabled={
               prepareMintProgress.stage !== 'idle' &&
               prepareMintProgress.stage !== 'completed'
@@ -717,7 +717,7 @@ export default function BasketClient() {
                 <DialogHeader className="pb-4 pr-8 text-left">
                   <DialogTitle className="font-nordwand text-[17px] sm:text-xl font-bold tracking-tight whitespace-nowrap">
                     Prepare{' '}
-                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#FBBF24]">
+                    <span className="text-primary">
                       Lock Like Mint
                     </span>{' '}
                     UTXOs
@@ -744,7 +744,7 @@ export default function BasketClient() {
                         ) : null}
                       </p>
                     </div>
-                    <div className="vzn-liquid-glass-inset rounded-2xl px-3.5 py-2.5">
+                    <div className="vzn-inset rounded-2xl px-3.5 py-2.5">
                       <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                         BRC-100 spendable
                       </p>
@@ -764,7 +764,7 @@ export default function BasketClient() {
                   </div>
 
                   {/* Live contract mint breakdown */}
-                  <div className="vzn-liquid-glass-inset rounded-2xl px-3.5 py-3 space-y-2">
+                  <div className="vzn-inset rounded-2xl px-3.5 py-3 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground whitespace-nowrap">
                         Per Lock Like Mint
@@ -876,7 +876,7 @@ export default function BasketClient() {
                         setMintSplitCount(rawValue ? parseInt(rawValue, 10).toLocaleString() : '');
                       }}
                       type="text"
-                      className="vzn-liquid-glass-input h-11 rounded-2xl text-base sm:text-sm focus-visible:ring-2 focus-visible:ring-amber-400/30"
+                      className="vzn-field h-11 rounded-2xl text-base sm:text-sm focus-visible:ring-2 focus-visible:ring-amber-400/30"
                       disabled={prepareMintProgress.stage !== 'idle' || isContractConfigLoading}
                     />
                     <div className="flex justify-end">
@@ -944,7 +944,7 @@ export default function BasketClient() {
                       prepareMintProgress.stage !== 'idle' &&
                       prepareMintProgress.stage !== 'completed'
                     }
-                    className="vzn-liquid-glass-btn flex-1 rounded-full px-6 py-3 text-sm font-semibold text-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-60"
+                    className="vzn-control flex-1 rounded-full px-6 py-3 text-sm font-semibold text-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-60"
                   >
                     {prepareMintProgress.stage === 'completed' ? 'Close' : 'Cancel'}
                   </button>
@@ -962,7 +962,7 @@ export default function BasketClient() {
                         requestedMintSplits < 1 ||
                         requestedMintSplits > maxMintSplits
                       }
-                      className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active group flex-1 inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-55"
+                      className="vzn-control vzn-action group flex-1 inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/45 disabled:pointer-events-none disabled:opacity-55"
                     >
                       <span className="relative flex items-center justify-center gap-2">
                         {prepareMintProgress.stage === 'idle' ? (
@@ -985,14 +985,14 @@ export default function BasketClient() {
         {/* Send BSV Dialog - Available for both tabs */}
         <Dialog open={isSendDialogOpen} onOpenChange={setIsSendDialogOpen}>
           <DialogContent
-            liquidGlass
+            panel
             closeDisabled={sendProgress.stage !== 'idle' && sendProgress.stage !== 'completed'}
             className="gap-0 max-w-[420px] p-0"
           >
             <div className="p-6">
               <DialogHeader className="pb-4 pr-8 text-left">
                 <DialogTitle className="font-nordwand text-2xl font-bold tracking-tight">
-                  Send <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#B45309] via-[#D97706] to-[#B45309] dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#FBBF24]">sats</span>
+                  Send <span className="text-primary">sats</span>
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground">
                   Send BSV to any address securely
@@ -1012,7 +1012,7 @@ export default function BasketClient() {
                       value={sendAddress}
                       onChange={(e) => setSendAddress(e.target.value)}
                       type="text"
-                      className="vzn-liquid-glass-input h-11 rounded-2xl font-mono text-base sm:text-sm focus-visible:ring-2 focus-visible:ring-amber-400/30"
+                      className="vzn-field h-11 rounded-2xl font-mono text-base sm:text-sm focus-visible:ring-2 focus-visible:ring-amber-400/30"
                       disabled={sendProgress.stage !== 'idle'}
                     />
                   </div>
@@ -1031,7 +1031,7 @@ export default function BasketClient() {
                         setSendAmount(formattedValue);
                       }}
                       type="text"
-                      className="vzn-liquid-glass-input h-11 rounded-2xl text-base sm:text-sm focus-visible:ring-2 focus-visible:ring-amber-400/30"
+                      className="vzn-field h-11 rounded-2xl text-base sm:text-sm focus-visible:ring-2 focus-visible:ring-amber-400/30"
                       disabled={sendProgress.stage !== 'idle'}
                     />
 
@@ -1062,7 +1062,7 @@ export default function BasketClient() {
 
                 {/* Progress Section */}
                 {sendProgress.stage !== 'idle' && (
-                  <div className="vzn-liquid-glass-inset rounded-2xl p-4">
+                  <div className="vzn-inset rounded-2xl p-4">
                     <div className="space-y-3">
                       {/* Progress Header */}
                       <div className="flex items-center justify-between">
@@ -1103,11 +1103,11 @@ export default function BasketClient() {
                           return (
                             <div
                               key={step.stage}
-                              className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 backdrop-blur-md transition-all duration-300 ${isActive
-                                ? 'border-amber-500/35 bg-gradient-to-r from-amber-400/[0.16] via-amber-300/[0.09] to-white/60 text-amber-900 shadow-[0_4px_14px_-6px_rgba(217,119,6,0.28),inset_0_1px_0_rgba(255,255,255,0.85)] dark:border-amber-400/30 dark:from-amber-400/[0.18] dark:via-amber-500/[0.08] dark:to-white/[0.03] dark:text-amber-200 dark:shadow-[0_4px_16px_-6px_rgba(251,191,36,0.22),inset_0_1px_0_rgba(255,246,222,0.14)]'
+                              className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors ${isActive
+                                ? 'border-primary/30 bg-accent text-primary'
                                 : isCompletedStep
-                                  ? 'border-emerald-500/25 bg-gradient-to-r from-emerald-500/[0.12] via-emerald-400/[0.06] to-white/50 text-emerald-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] dark:border-emerald-400/25 dark:from-emerald-500/[0.15] dark:via-emerald-400/[0.07] dark:to-white/[0.02] dark:text-emerald-200 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-                                  : 'border-foreground/[0.06] bg-white/30 text-muted-foreground/75 dark:border-white/[0.06] dark:bg-white/[0.02] dark:text-muted-foreground/60'
+                                  ? 'border-emerald-600/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
+                                  : 'border-border bg-muted text-muted-foreground'
                                 }`}
                             >
                               <span
@@ -1189,7 +1189,7 @@ export default function BasketClient() {
                     setSendProgress({ stage: 'idle', selectedUtxos: [] });
                   }}
                   disabled={sendProgress.stage !== 'idle' && sendProgress.stage !== 'completed'}
-                  className="vzn-liquid-glass-pill flex-1 rounded-full px-6 py-3 text-sm font-medium text-foreground transition-all disabled:pointer-events-none disabled:opacity-60"
+                  className="vzn-control flex-1 rounded-full px-6 py-3 text-sm font-medium text-foreground transition-all disabled:pointer-events-none disabled:opacity-60"
                 >
                   {sendProgress.stage === 'completed' ? 'Close' : 'Cancel'}
                 </button>
@@ -1206,9 +1206,8 @@ export default function BasketClient() {
                       parseInt(sendAmount.replace(/,/g, '')) <= 0 ||
                       parseInt(sendAmount.replace(/,/g, '')) > walletBalance
                     }
-                    className="group relative flex-1 inline-flex items-center justify-center gap-2 overflow-hidden rounded-full bg-gradient-to-r from-amber-400 via-amber-500 to-amber-400 px-6 py-3 text-sm font-semibold text-black shadow-[0_10px_30px_-10px_rgba(245,158,11,0.55)] transition-all hover:scale-[1.01] hover:shadow-[0_14px_40px_-10px_rgba(245,158,11,0.75)] disabled:pointer-events-none disabled:opacity-60"
+                    className="vzn-control vzn-action flex-1 rounded-full px-6 py-3 text-sm font-semibold disabled:pointer-events-none disabled:opacity-60"
                   >
-                    <span className="absolute inset-0 bg-gradient-to-r from-amber-300 via-amber-200 to-amber-300 opacity-0 transition-opacity group-hover:opacity-100" />
                     <span className="relative flex items-center justify-center gap-2">
                       {sendProgress.stage === 'idle' ? (
                         'Send Sats'

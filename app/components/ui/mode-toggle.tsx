@@ -11,18 +11,18 @@ export const ModeToggle = forwardRef<
   HTMLButtonElement,
   React.ComponentPropsWithoutRef<typeof Button>
 >(({ className, variant = "outline", ...props }, ref) => {
-  const { theme, setTheme } = useTheme()
+  const { resolvedTheme, setTheme } = useTheme()
 
   return (
     <Button
       ref={ref}
       variant={variant}
       size="icon"
-      onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+      onClick={() => setTheme(resolvedTheme === "light" ? "dark" : "light")}
       type="button"
       className={cn(
         variant === "outline" &&
-          "vzn-liquid-glass-btn rounded-full focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground hover:text-foreground",
+          "vzn-control rounded-full focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground hover:text-foreground",
         className,
       )}
       {...props}

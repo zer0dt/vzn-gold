@@ -404,7 +404,7 @@ export const PostActions = React.memo(
                     className={cn(
                       "transition-transform font-medium font-post-mono tabular-nums",
                       isReady && totalLockedSats > 0
-                        ? "text-foreground"
+                        ? "text-primary font-semibold"
                         : "",
                       isAmountAnimating && "animate-scale-bounce",
                     )}
@@ -415,7 +415,7 @@ export const PostActions = React.memo(
                 </button>
               </PopoverTrigger>
               <PopoverContent
-                liquidGlass
+                panel
                 className="w-[min(22rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] sm:w-[24rem] sm:max-w-none font-post-sans"
                 align="center"
                 sideOffset={8}
@@ -475,7 +475,7 @@ export const PostActions = React.memo(
                               key={entry.key}
                               className={cn(
                                 "rounded-2xl transition-colors",
-                                isExpanded && "vzn-liquid-glass-inset p-1",
+                                isExpanded && "vzn-inset p-1",
                               )}
                             >
                               <div
@@ -560,7 +560,7 @@ export const PostActions = React.memo(
                                   </div>
                                   <div className="relative mt-1 h-1 overflow-hidden rounded-full bg-foreground/10 dark:bg-white/10">
                                     <div
-                                      className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-amber-500 to-amber-300 transition-[width] duration-300"
+                                      className="absolute inset-y-0 left-0 rounded-full bg-[hsl(var(--gold))] transition-[width] duration-300"
                                       style={{ width: `${Math.min(Math.max(share, 0), 100)}%` }}
                                     />
                                   </div>

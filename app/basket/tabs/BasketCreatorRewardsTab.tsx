@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ChevronDown, ExternalLink, Loader2, Sparkles } from 'lucide-react'
 import { Button } from '@/app/components/ui/button'
-import { LiquidGlassCard } from '@/app/components/ui/liquid-glass-card'
+import { Surface } from '@/app/components/ui/surface'
 import { Skeleton } from '@/app/components/ui/skeleton'
 import { useToast } from '@/app/hooks/use-toast'
 import { formatProfileDisplayName } from '@/app/lib/display-username'
@@ -167,7 +167,7 @@ export default function BasketCreatorRewardsTab({
   )
 
   return (
-    <LiquidGlassCard className="rounded-3xl p-4 sm:p-5">
+    <Surface className="rounded-3xl p-4 sm:p-5">
       <div className="flex w-full items-center justify-between gap-2 sm:gap-4">
         {canExpand ? (
           <button
@@ -253,7 +253,7 @@ export default function BasketCreatorRewardsTab({
                   No pending creator payouts right now.
                 </p>
               ) : (
-                <div className="vzn-liquid-glass-inset max-h-64 divide-y divide-foreground/[0.08] overflow-y-auto rounded-2xl dark:divide-white/[0.08]">
+                <div className="vzn-inset max-h-64 divide-y divide-foreground/[0.08] overflow-y-auto rounded-2xl dark:divide-white/[0.08]">
                   {groupedByPost.map((group) => {
                     const groupKey = group.postTxid || 'unknown'
                     const isPostExpanded = Boolean(expandedPosts[groupKey])
@@ -376,9 +376,9 @@ export default function BasketCreatorRewardsTab({
                   }}
                   onBlur={() => setIsConfirmingWithdraw(false)}
                   disabled={isLoading || isSweeping || utxoCount === 0}
-                  className={`vzn-liquid-glass-btn h-8 shrink-0 rounded-full px-5 font-sans text-xs font-semibold focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 ${
+                  className={`vzn-control h-8 shrink-0 rounded-full px-5 font-sans text-xs font-semibold focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 ${
                     isConfirmingWithdraw && !isSweeping
-                      ? 'vzn-liquid-glass-btn-active text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200'
+                      ? 'vzn-action'
                       : 'text-foreground hover:text-foreground'
                   }`}
                 >
@@ -424,6 +424,6 @@ export default function BasketCreatorRewardsTab({
           </a>
         </div>
       )}
-    </LiquidGlassCard>
+    </Surface>
   )
 }

@@ -1,5 +1,5 @@
 import { PostSkeleton } from "@/app/components/PostSkeleton"
-import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card"
+import { Surface } from "@/app/components/ui/surface"
 import { Skeleton } from "@/app/components/ui/skeleton"
 
 export function ProfileSkeleton() {
@@ -8,11 +8,11 @@ export function ProfileSkeleton() {
       <span className="sr-only">Loading profile…</span>
 
       {/* Profile Info Card — mirrors UserProfileClient */}
-      <LiquidGlassCard interactive={false} className="rounded-3xl pt-4 pb-3">
+      <Surface className="rounded-3xl pt-4 pb-3">
         {/* Cover Banner */}
         <div className="px-4">
           <div
-            className="vzn-liquid-glass-inset relative h-48 w-full overflow-hidden rounded-2xl"
+            className="vzn-inset relative h-48 w-full overflow-hidden rounded-2xl"
             style={{
               background:
                 'linear-gradient(135deg, rgba(245,158,11,0.18) 0%, rgba(245,158,11,0.06) 50%, rgba(245,158,11,0.02) 100%)',
@@ -49,34 +49,33 @@ export function ProfileSkeleton() {
             </div>
           </div>
         </div>
-      </LiquidGlassCard>
+      </Surface>
 
-      {/* Floating Liquid Glass Tabs + Feed Skeleton — mirrors ProfileFeed */}
+      {/* Floating Tabs + Feed Skeleton — mirrors ProfileFeed */}
       <div className="mx-auto max-w-2xl">
         <div className="px-3 py-3 sm:px-4">
-          <LiquidGlassCard
-            interactive={false}
+          <Surface
             className="mx-auto w-full max-w-[420px] rounded-full p-1"
           >
             <div role="tablist" aria-hidden className="grid w-full grid-cols-2">
-              <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active inline-flex select-none items-center justify-center rounded-full py-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-amber-800 dark:text-amber-200">
+              <span className="vzn-selected inline-flex select-none items-center justify-center rounded-full py-1.5 text-xs font-semibold uppercase tracking-[0.12em] ">
                 New
               </span>
               <span className="inline-flex select-none items-center justify-center rounded-full py-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                 Top
               </span>
             </div>
-          </LiquidGlassCard>
+          </Surface>
         </div>
 
         <div className="pb-8">
-          <LiquidGlassCard interactive={false} className="rounded-3xl">
+          <Surface className="rounded-3xl">
             <div className="divide-y divide-foreground/10 dark:divide-white/10">
               {Array.from({ length: 5 }).map((_, i) => (
                 <PostSkeleton key={i} delayMs={i * 100} />
               ))}
             </div>
-          </LiquidGlassCard>
+          </Surface>
         </div>
       </div>
     </div>

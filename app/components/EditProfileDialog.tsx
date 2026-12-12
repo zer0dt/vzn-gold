@@ -274,7 +274,7 @@ export function EditProfileDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !isSaving && onOpenChange(next)}>
       <DialogContent
-        liquidGlass
+        panel
         closeDisabled={isSaving}
         onInteractOutside={(event) => {
           if (isSaving) event.preventDefault()
@@ -285,11 +285,6 @@ export function EditProfileDialog({
         className="gap-0 w-[calc(100%-1.5rem)] max-w-lg p-0"
       >
         <div className="relative max-h-[88dvh] overflow-y-auto p-5 sm:p-6">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute -top-24 left-1/2 h-44 w-56 -translate-x-1/2 rounded-full bg-amber-400/15 blur-3xl"
-          />
-
           <DialogHeader className="relative pr-8 text-left">
             <DialogTitle className="font-nordwand text-xl font-bold tracking-tight sm:text-2xl">
               Edit BAP Profile
@@ -300,7 +295,7 @@ export function EditProfileDialog({
           <form onSubmit={handleSubmit} className="relative mt-5 space-y-5">
             {/* Cover + Avatar preview picker (mirrors real profile page overlap) */}
             <div>
-              <div className="vzn-liquid-glass-inset relative h-40 sm:h-44 w-full overflow-hidden rounded-2xl">
+              <div className="vzn-inset relative h-40 sm:h-44 w-full overflow-hidden rounded-2xl">
                 <div
                   className="h-full w-full"
                   style={
@@ -323,7 +318,7 @@ export function EditProfileDialog({
                     variant="outline"
                     disabled={isSaving}
                     onClick={() => coverInputRef.current?.click()}
-                    className="vzn-liquid-glass-btn h-8 gap-1.5 rounded-full px-3 text-xs font-semibold text-foreground hover:text-foreground"
+                    className="vzn-control h-8 gap-1.5 rounded-full px-3 text-xs font-semibold text-foreground hover:text-foreground"
                   >
                     <Camera className="h-3.5 w-3.5" />
                     Cover
@@ -339,7 +334,7 @@ export function EditProfileDialog({
                         setCoverUpload(null)
                         setClearCover(true)
                       }}
-                      className="vzn-liquid-glass-btn h-8 w-8 rounded-full text-foreground hover:text-foreground"
+                      className="vzn-control h-8 w-8 rounded-full text-foreground hover:text-foreground"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
@@ -375,7 +370,7 @@ export function EditProfileDialog({
                         }}
                         aria-label="Remove avatar"
                         title="Remove avatar"
-                        className="vzn-liquid-glass-btn flex h-7 w-7 items-center justify-center rounded-full text-foreground disabled:opacity-50"
+                        className="vzn-control flex h-7 w-7 items-center justify-center rounded-full text-foreground disabled:opacity-50"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -388,7 +383,7 @@ export function EditProfileDialog({
                       onClick={() => avatarInputRef.current?.click()}
                       aria-label="Change avatar image"
                       title="Change avatar"
-                      className="vzn-liquid-glass-btn flex h-7 w-7 items-center justify-center rounded-full text-foreground disabled:opacity-50"
+                      className="vzn-control flex h-7 w-7 items-center justify-center rounded-full text-foreground disabled:opacity-50"
                     >
                       <Camera className="h-3.5 w-3.5" />
                     </button>
@@ -418,7 +413,7 @@ export function EditProfileDialog({
                 placeholder="Your name"
                 maxLength={64}
                 disabled={isSaving}
-                className="vzn-liquid-glass-input h-11 rounded-2xl px-3.5 text-foreground placeholder:text-muted-foreground/80 focus-visible:ring-2 focus-visible:ring-amber-400/30 focus-visible:ring-offset-0"
+                className="vzn-field h-11 rounded-2xl px-3.5 text-foreground placeholder:text-muted-foreground/80 focus-visible:ring-2 focus-visible:ring-amber-400/30 focus-visible:ring-offset-0"
               />
             </div>
 
@@ -437,7 +432,7 @@ export function EditProfileDialog({
                 rows={3}
                 maxLength={280}
                 disabled={isSaving}
-                className="vzn-liquid-glass-input resize-none rounded-2xl px-3.5 py-2.5 text-foreground placeholder:text-muted-foreground/80 focus-visible:ring-2 focus-visible:ring-amber-400/30 focus-visible:ring-offset-0"
+                className="vzn-field resize-none rounded-2xl px-3.5 py-2.5 text-foreground placeholder:text-muted-foreground/80 focus-visible:ring-2 focus-visible:ring-amber-400/30 focus-visible:ring-offset-0"
               />
             </div>
 
@@ -453,7 +448,7 @@ export function EditProfileDialog({
                 variant="outline"
                 disabled={isSaving}
                 onClick={() => onOpenChange(false)}
-                className="vzn-liquid-glass-btn rounded-full px-5 font-sans font-semibold text-foreground hover:text-foreground"
+                className="vzn-control rounded-full px-5 font-sans font-semibold text-foreground hover:text-foreground"
               >
                 Cancel
               </Button>
@@ -461,7 +456,7 @@ export function EditProfileDialog({
                 type="submit"
                 variant="outline"
                 disabled={isSaving}
-                className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active rounded-full px-6 font-sans font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0"
+                className="vzn-control vzn-action rounded-full px-6 font-sans font-semibold focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0"
               >
                 {isSaving ? (
                   <>

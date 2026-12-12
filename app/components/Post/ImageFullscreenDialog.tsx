@@ -48,7 +48,7 @@ export const ImageFullscreenDialog = ({ isOpen, onOpenChange, imageUrl, imageCla
           <button
             type="button"
             aria-label="Close fullscreen media view"
-            className="vzn-liquid-glass-btn inline-flex h-9 w-9 items-center justify-center rounded-full text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
+            className="vzn-control inline-flex h-9 w-9 items-center justify-center rounded-full text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
             onClick={handleClose}
           >
             <X className="h-4 w-4" />

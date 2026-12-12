@@ -4,7 +4,7 @@ import { useEffect, useState, useRef, useCallback } from 'react'
 import { Loader2 } from "lucide-react"
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs"
-import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card"
+import { Surface } from "@/app/components/ui/surface"
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { useBlockHeightContext } from '@/app/contexts/BlockHeightContext'
 import { Post } from './Post/index'
@@ -428,8 +428,8 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
                     
                     <button className={`w-full py-2.5 rounded-md font-medium mt-2 transition-colors shadow-sm hover:shadow flex items-center justify-center ${
                       tradeMode === 'buy'
-                        ? 'bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white'
-                        : 'bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white'
+                        ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                        : 'bg-red-700 hover:bg-red-800 text-white'
                     }`}>
                       <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-1.5" viewBox="0 0 20 20" fill="currentColor">
                         {tradeMode === 'buy' ? (
@@ -497,17 +497,17 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
         </div>
       ) : (
         <>
-          {/* Floating Liquid Glass Tabs */}
+          {/* Floating Tabs */}
           <div className="py-3 px-3 sm:px-4">
             <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as FeedType)}>
-              <LiquidGlassCard className="mx-auto w-full max-w-[420px] rounded-full p-1">
+              <Surface className="mx-auto w-full max-w-[420px] rounded-full p-1">
                 <TabsList className="grid h-auto w-full grid-cols-2 bg-transparent p-0">
                   <TabsTrigger
                     value="new"
                     onClick={handleNewTabClick}
                     className={`relative rounded-full py-1.5 text-xs font-semibold uppercase tracking-[0.12em] transition-colors duration-200 ease-out focus-visible:ring-amber-400/45 data-[state=active]:bg-transparent data-[state=active]:shadow-none ${
                       activeTab === 'new'
-                        ? 'text-amber-800 dark:text-amber-200'
+                        ? 'vzn-selection-label'
                         : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
@@ -522,7 +522,7 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
                         }
                         className="pointer-events-none absolute inset-0"
                       >
-                        <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active block h-full w-full rounded-full" />
+                        <span className="vzn-selected block h-full w-full rounded-full" />
                       </motion.span>
                     )}
                     <span className="relative z-10 flex items-center justify-center">
@@ -544,7 +544,7 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
                     value="top"
                     className={`relative rounded-full py-1.5 text-xs font-semibold uppercase tracking-[0.12em] transition-colors duration-200 ease-out focus-visible:ring-amber-400/45 data-[state=active]:bg-transparent data-[state=active]:shadow-none ${
                       activeTab === 'top'
-                        ? 'text-amber-800 dark:text-amber-200'
+                        ? 'vzn-selection-label'
                         : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
@@ -559,17 +559,17 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
                         }
                         className="pointer-events-none absolute inset-0"
                       >
-                        <span className="vzn-liquid-glass-btn vzn-liquid-glass-btn-active block h-full w-full rounded-full" />
+                        <span className="vzn-selected block h-full w-full rounded-full" />
                       </motion.span>
                     )}
                     <span className="relative z-10">Top</span>
                   </TabsTrigger>
                 </TabsList>
-              </LiquidGlassCard>
+              </Surface>
             </Tabs>
           </div>
 
-          {/* Liquid Glass Feed Card (hugs content so short lists have no trailing white space) */}
+          {/* Feed Card (hugs content so short lists have no trailing white space) */}
           <div className="pb-8 overflow-x-clip">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
@@ -594,30 +594,30 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
                 {/* === Conditional Rendering Logic using status === */}
                 {status === 'pending' ? (
                   // 1. Initial Load: Show staggered post skeletons when status is 'pending'
-                  <LiquidGlassCard interactive={false} className="rounded-3xl">
+                  <Surface className="rounded-3xl">
                     <div className="divide-y divide-foreground/10 dark:divide-white/10">
                       {Array.from({ length: 5 }).map((_, i) => (
                         <PostSkeleton key={i} delayMs={i * 100} />
                       ))}
                     </div>
-                  </LiquidGlassCard>
+                  </Surface>
                 ) : status === 'error' ? (
                   // 2. Error State: Show an error message
-                  <LiquidGlassCard interactive={false} className="rounded-3xl py-8 text-center">
+                  <Surface className="rounded-3xl py-8 text-center">
                     <div className="text-sm text-destructive">
                       Error loading posts. Please try again later.
                     </div>
-                  </LiquidGlassCard>
+                  </Surface>
                 ) : posts?.length === 0 ? (
                   // 3. Empty State: Show message only if status is 'success' and no posts
-                  <LiquidGlassCard interactive={false} className="rounded-3xl py-10 text-center">
+                  <Surface className="rounded-3xl py-10 text-center">
                     <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
                       {activeTab === "new" ? "No posts yet" : "No satoshis locked"}
                     </div>
-                  </LiquidGlassCard>
+                  </Surface>
                 ) : (
                   // 4. Posts Exist: Show posts (status === 'success' and posts.length > 0)
-                  <LiquidGlassCard interactive={false} className="rounded-3xl">
+                  <Surface className="rounded-3xl">
                     <div className="divide-y divide-foreground/10 dark:divide-white/10">
                       {posts?.map((post: HydratedPost) => (
                         <Post
@@ -628,7 +628,7 @@ export function ProfileFeed({ profile }: ProfileFeedProps) {
                         />
                       ))}
                     </div>
-                  </LiquidGlassCard>
+                  </Surface>
                 )}
               </motion.div>
             </AnimatePresence>

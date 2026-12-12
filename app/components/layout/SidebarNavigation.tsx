@@ -3,7 +3,7 @@
 import { useState, useRef } from "react"
 import { Activity, Wallet as WalletIcon, Loader2, Trophy } from "lucide-react"
 import { Button } from "@/app/components/ui/button"
-import { LiquidGlassCard } from "@/app/components/ui/liquid-glass-card"
+import { Surface } from "@/app/components/ui/surface"
 import { usePathname, useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import Link from "next/link"
@@ -20,7 +20,7 @@ const ProfileBadge = dynamic(() => import("./ProfileBadge"), {
   loading: () => (
     <div className="px-0.5 pt-0.5 pb-1 mb-2">
       <div className="flex justify-center">
-        <div className="vzn-liquid-glass-btn inline-flex items-center gap-3 rounded-full pl-2.5 pr-5 py-2 animate-pulse">
+        <div className="vzn-control inline-flex items-center gap-3 rounded-full pl-2.5 pr-5 py-2 animate-pulse">
           <div className="w-11 h-11 rounded-full bg-muted shrink-0" />
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center gap-1.5">
@@ -98,7 +98,7 @@ export default function SidebarNavigation() {
   return (
     <>
       <nav className="sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto pb-12">
-        <LiquidGlassCard data-gold-drip-obstacle="true" className="rounded-3xl p-3.5">
+        <Surface className="rounded-3xl p-3.5">
           <div className="space-y-2.5">
             {/* User Profile Section - Render based on context user and loading state */}
             {user && (
@@ -133,8 +133,8 @@ export default function SidebarNavigation() {
                 }
                 className={`w-full h-11 justify-start group relative rounded-full transition-all duration-200 [&_svg]:size-[22px] ${
                   isBasketActive
-                    ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active text-foreground hover:text-foreground font-semibold'
-                    : 'border border-transparent hover:bg-white/35 dark:hover:bg-white/[0.06] hover:text-foreground'
+                    ? 'vzn-control vzn-current text-foreground hover:text-foreground font-semibold'
+                    : 'border border-transparent hover:bg-muted hover:text-foreground'
                 }`}
                 onClick={() => router.push('/basket')}
               >
@@ -168,8 +168,8 @@ export default function SidebarNavigation() {
               variant="ghost"
               className={`w-full h-11 justify-start group rounded-full transition-all duration-200 [&_svg]:size-[22px] ${
                 isLeaderboardActive
-                  ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active text-foreground hover:text-foreground font-semibold'
-                  : 'border border-transparent hover:bg-white/35 dark:hover:bg-white/[0.06] hover:text-foreground'
+                  ? 'vzn-control vzn-current text-foreground hover:text-foreground font-semibold'
+                  : 'border border-transparent hover:bg-muted hover:text-foreground'
               }`}
               onClick={() => router.push('/leaderboard')}
             >
@@ -182,8 +182,8 @@ export default function SidebarNavigation() {
               variant="ghost"
               className={`w-full h-11 justify-start group rounded-full transition-all duration-200 [&_svg]:size-[22px] ${
                 isPulseActive
-                  ? 'vzn-liquid-glass-btn vzn-liquid-glass-btn-active text-foreground hover:text-foreground font-semibold'
-                  : 'border border-transparent hover:bg-white/35 dark:hover:bg-white/[0.06] hover:text-foreground'
+                  ? 'vzn-control vzn-current text-foreground hover:text-foreground font-semibold'
+                  : 'border border-transparent hover:bg-muted hover:text-foreground'
               }`}
               onClick={() => router.push('/pulse')}
             >
@@ -215,7 +215,7 @@ export default function SidebarNavigation() {
                     });
                   }
                 }}
-                className="vzn-liquid-glass-btn w-full rounded-full py-3 text-base font-semibold font-sans flex items-center justify-center focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground hover:text-foreground"
+                className="vzn-control vzn-action w-full rounded-full py-3 text-base font-semibold font-sans flex items-center justify-center focus:ring-2 focus:ring-amber-400/45 focus:ring-offset-0 text-foreground hover:text-foreground"
               >
                 Post
               </Button>
@@ -231,7 +231,7 @@ export default function SidebarNavigation() {
               </Link>
             </div>
           </div>
-        </LiquidGlassCard>
+        </Surface>
       </nav>
 
       <PostSheet 
