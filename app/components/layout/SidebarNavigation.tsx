@@ -9,9 +9,8 @@ import dynamic from 'next/dynamic'
 import Link from "next/link"
 import PostSheet from "@/app/components/PostSheet"
 import { useAuth } from '@/app/contexts/AuthContext'
-import { useBlockHeightContext } from '@/app/contexts/BlockHeightContext'
+import { useActiveLocks } from '@/app/contexts/ActiveLocksContext'
 import { useWallet } from '@/app/hooks/use-wallet'
-import { useLikes } from '@/app/hooks/use-likes'
 import { useToast } from "@/app/hooks/use-toast"
 import { profilePath } from "@/app/lib/profile-path"
 
@@ -39,13 +38,7 @@ const ProfileBadge = dynamic(() => import("./ProfileBadge"), {
 export default function SidebarNavigation() {
   const [showPostSheet, setShowPostSheet] = useState(false);
   const { user, isLoading: isAuthLoading } = useAuth();
-  const { blockHeight } = useBlockHeightContext();
-  const { data: activeLikesData, isLoading: isLoadingLockedSats } = useLikes({
-    userId: user?.id ?? null,
-    tab: 'active',
-    blockHeight,
-    enabled: Boolean(user && blockHeight > 0),
-  });
+  const { totalSats, isLoading: isLoadingLockedSats } = useActiveLocks();
   const {
     isWalletInitialized,
     ownerAddress,
@@ -108,8 +101,8 @@ export default function SidebarNavigation() {
                 profileUsername={profileUsername}
                 profileAvatarUrl={profileAvatarUrl}
                 fallbackUsername={user.bapId || user.ownerAddress}
-                lockedSats={activeLikesData?.totalSatsLocked ?? null}
-                isLoadingLockedSats={blockHeight <= 0 || isLoadingLockedSats}
+                lockedSats={totalSats}
+                isLoadingLockedSats={isLoadingLockedSats}
                 isActive={isProfileActive}
                 onNavigateProfile={() =>
                   router.push(ownProfileHref ?? '/profile')

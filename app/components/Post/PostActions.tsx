@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ExternalLink, Link2, Loader2, MessageSquare } from "lucide-react";
+import { ChevronDown, ExternalLink, Link2, Loader2, Lock, MessageSquare } from "lucide-react";
 import Link from "next/link";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -8,7 +8,7 @@ import {
   AvatarImage,
 } from "@/app/components/ui/avatar";
 import { Button } from "@/app/components/ui/button";
-import { ThinkingOrb } from "thinking-orbs";
+import { useActiveLocks } from "@/app/contexts/ActiveLocksContext";
 import {
   Popover,
   PopoverContent,
@@ -137,9 +137,19 @@ export const PostActions = React.memo(
         ? (post.locked_sats ?? 0)
         : 0;
 
-    const activeLocksCount = useDetailForTotals
-      ? activeLikes.length
-      : (post.lock_count ?? (totalLockedSats > 0 ? 1 : 0));
+    const { userId, postIds } = useActiveLocks();
+    // A confirmed lock reaches the post cache before the vault index catches up.
+    const lockedByMe = Boolean(userId && (
+      postIds.has(post.txid.toLowerCase()) ||
+      (hasResolvedBlockHeight && post.likes?.some(like =>
+        like.user_id === userId && !like.is_spent && like.unlock_height > blockHeight
+      ))
+    ));
+    const lockLabel = isLocking
+      ? "Minting lock-like…"
+      : isInstantMintEnabled
+        ? "1-tap lock-like mint (Shift+click for details)"
+        : "Like with locked sats";
 
     useEffect(() => {
       if (!isPopoverOpen) {
@@ -342,40 +352,22 @@ export const PostActions = React.memo(
               size="icon"
               disabled={isLocking}
               className={cn(
-                "h-6 w-6 rounded-full hover:bg-foreground/10 transition-colors group",
-                isReady && activeLocksCount > 0
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
+                "h-6 w-6 rounded-full transition-colors hover:bg-primary/10 hover:text-primary",
+                lockedByMe || totalLockedSats > 0 ? "text-primary" : "text-muted-foreground",
               )}
               onClick={handleShowLockClick}
-              title={
-                isLocking
-                  ? "Minting lock-like…"
-                  : isInstantMintEnabled
-                    ? "1-tap lock-like mint (Shift+click for details)"
-                    : !isReady
-                      ? "Loading active likes"
-                      : activeLocksCount > 0
-                        ? `View ${activeLocksCount} like${activeLocksCount === 1 ? "" : "s"}`
-                        : "Like with locked sats"
-              }
+              aria-label={lockedByMe ? `${lockLabel}. You have sats locked on this post.` : lockLabel}
+              title={lockLabel}
             >
               {isLocking ? (
-                <Loader2
-                  className="h-4 w-4 animate-spin text-amber-500 dark:text-amber-400"
-                  aria-label="Minting lock-like"
-                />
+                <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
               ) : (
-                <ThinkingOrb
-                  state="searching"
-                  size={20}
-                  speed={0.7}
-                  theme="auto"
-                  aria-label={
-                    isReady && totalLockedSats > 0
-                      ? `${totalLockedSats.toLocaleString()} sats locked`
-                      : "Like with locked sats"
-                  }
+                <Lock
+                  aria-hidden="true"
+                  className={cn(
+                    lockedByMe && "[&_rect]:fill-[hsl(var(--gold))]",
+                    lockedByMe && isAmountAnimating && "animate-scale-bounce motion-reduce:!animate-none",
+                  )}
                 />
               )}
             </Button>
@@ -406,7 +398,7 @@ export const PostActions = React.memo(
                       isReady && totalLockedSats > 0
                         ? "text-primary font-semibold"
                         : "",
-                      isAmountAnimating && "animate-scale-bounce",
+                      isAmountAnimating && "animate-scale-bounce motion-reduce:!animate-none",
                     )}
                   >
                     {isReady ? formatSatsAbbreviated(totalLockedSats) : "..."}

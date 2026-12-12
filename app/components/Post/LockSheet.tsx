@@ -415,7 +415,7 @@ export const LockSheet = ({
                         <div className="vzn-inset flex min-w-0 flex-col justify-between gap-3 rounded-2xl p-3.5 sm:p-4">
                           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                             <Heart
-                              className="h-3.5 w-3.5 shrink-0 fill-rose-500/85 text-rose-500 dark:fill-rose-400/85 dark:text-rose-400"
+                              className="h-3.5 w-3.5 shrink-0 text-rose-500 dark:text-rose-400"
                               aria-hidden="true"
                             />
                             <span>Like</span>

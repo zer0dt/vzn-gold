@@ -3,6 +3,7 @@
 import { useEffect, type ReactNode } from "react";
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { ActiveLocksProvider } from '@/app/contexts/ActiveLocksContext';
 
 
 // Import client components
@@ -46,7 +47,7 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
   }
 
   return (
-    <>
+    <ActiveLocksProvider>
       <div className="relative z-10 flex min-h-dvh lg:min-h-screen">
         <div className="max-w-7xl mx-auto w-full flex">
           {/* Left sidebar - starts below beta banner */}
@@ -87,7 +88,7 @@ const SharedLayout = ({ children }: { children: ReactNode }) => {
       <div className="fixed inset-x-0 z-[100] lg:hidden bottom-[var(--vzn-mobile-bar-bottom)] px-3 pointer-events-none">
         <MobileAppBar />
       </div>
-    </>
+    </ActiveLocksProvider>
   );
 };
 
