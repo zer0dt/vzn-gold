@@ -10,7 +10,6 @@ import {
   DialogTitle,
 } from "@/app/components/ui/dialog";
 import { ThinkingOrb } from "thinking-orbs";
-import { Guardian } from "./Guardian";
 import { useToast } from "@/app/hooks/use-toast";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { formatUSD, formatBlocksToTime, formatShortTxid } from '@/app/lib/utils';
@@ -328,9 +327,9 @@ export const LockSheet = ({
                     <div className="flex h-8 items-center pr-10">
                       <h3 className="font-nordwand text-lg font-bold tracking-tight text-foreground sm:text-xl">
                         Lock
-                        <span className="mx-1.5 text-muted-foreground/45" aria-hidden="true">·</span>
+                        <span className="mx-1.5 text-black dark:text-foreground" aria-hidden="true">·</span>
                         Like
-                        <span className="mx-1.5 text-muted-foreground/45" aria-hidden="true">·</span>
+                        <span className="mx-1.5 text-black dark:text-foreground" aria-hidden="true">·</span>
                         Mint
                       </h3>
                     </div>
@@ -501,9 +500,16 @@ export const LockSheet = ({
                           <span>Mint Reward</span>
                         </div>
                         <div className="flex items-center justify-between gap-3">
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/10">
-                              <Guardian state="mine" className="h-5 w-5" />
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center">
+                              <ThinkingOrb
+                                state="searching"
+                                size={64}
+                                speed={0.5}
+                                style={{ width: 40, height: 40 }}
+                                className="vzn-orb-gold"
+                                aria-hidden="true"
+                              />
                             </div>
                             <div className="min-w-0 truncate text-sm text-foreground sm:text-[15px]">
                               <span className="font-medium">Vision</span>
@@ -555,9 +561,16 @@ export const LockSheet = ({
                             {contractPlatformFeeSats !== null && contractPlatformFeeSats > 0 && (
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex min-w-0 items-center gap-2">
-                                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-amber-500/25 bg-amber-500/10">
-                                    <Guardian state="mine" className="h-3.5 w-3.5" />
-                                  </span>
+                                  <div className="flex h-6 w-6 shrink-0 items-center justify-center">
+                                    <ThinkingOrb
+                                      state="searching"
+                                      size={20}
+                                      speed={0.5}
+                                      style={{ width: 24, height: 24 }}
+                                      className="vzn-orb-gold"
+                                      aria-hidden="true"
+                                    />
+                                  </div>
                                   <div className="min-w-0 truncate text-xs text-foreground">
                                     <span className="text-muted-foreground">Platform · </span>
                                     <span className="font-medium">VZN.gold</span>
@@ -618,6 +631,7 @@ export const LockSheet = ({
                     state="searching"
                     size={64}
                     speed={0.7}
+                    className="vzn-orb-gold"
                     aria-label="Processing lock"
                   />
                   <div className="text-center">

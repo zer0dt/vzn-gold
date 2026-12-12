@@ -532,6 +532,27 @@ body {
   }
 }
 
+/* Style ThinkingOrb (with theme="auto") when a post has active locked sats:
+   thick crisp black in light mode, rich VZN gold in dark mode. */
+.vzn-orb-gold {
+  filter: brightness(0.35) contrast(1.6)
+    drop-shadow(0 0 0.25px rgba(0, 0, 0, 0.85));
+}
+
+.vzn-orb-gold-mine {
+  filter: brightness(0.2) contrast(1.8)
+    drop-shadow(0 0 0.35px rgba(0, 0, 0, 0.95));
+}
+
+.dark .vzn-orb-gold {
+  filter: brightness(0.72) sepia(1) saturate(4.2) hue-rotate(4deg) brightness(1.12);
+}
+
+.dark .vzn-orb-gold-mine {
+  filter: brightness(0.72) sepia(1) saturate(4.6) hue-rotate(2deg) brightness(1.18)
+    drop-shadow(0 0 4px hsl(var(--gold) / 0.45));
+}
+
 /* ============================================================================
    Accessible Indeterminate Loading Spinner (<progress class="vzn-loading-spinner">)
    ============================================================================ */

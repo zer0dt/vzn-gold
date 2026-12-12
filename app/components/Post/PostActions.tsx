@@ -20,7 +20,7 @@ import { profilePath } from "@/app/lib/profile-path";
 import type { OverlayLockLikeWithLocker } from "@/app/lib/overlay/lock-likes";
 import { patchLockSummariesAcrossPostCaches } from "@/app/lib/posts";
 import { cn, formatSatsAbbreviated, formatShortTxid } from "@/app/lib/utils";
-import { Guardian } from "./Guardian";
+import { ThinkingOrb } from "thinking-orbs";
 import type { PostProps } from "./postTypes";
 
 /** Query key for a post's lock-likes; invalidate it after a lock lands on the overlay. */
@@ -57,7 +57,6 @@ type PostActionsProps = {
   replyCount: number;
   blockHeight: number;
   isLocking?: boolean;
-  lockConfirmed: boolean;
   isInstantMintEnabled?: boolean;
   onShowComments: () => void;
   onShowLock: (event?: React.MouseEvent) => void;
@@ -73,7 +72,6 @@ export const PostActions = React.memo(
     replyCount,
     blockHeight,
     isLocking = false,
-    lockConfirmed,
     isInstantMintEnabled = false,
     onShowComments,
     onShowLock,
@@ -148,6 +146,7 @@ export const PostActions = React.memo(
         like.user_id === userId && !like.is_spent && like.unlock_height > blockHeight
       ))
     ));
+    const hasLockedSats = isReady && (lockedByMe || totalLockedSats > 0);
     const lockLabel = isLocking
       ? "Minting lock-like…"
       : isInstantMintEnabled
@@ -288,7 +287,7 @@ export const PostActions = React.memo(
     };
 
     return (
-      <div className="relative mt-1 flex min-h-6 items-center justify-between pr-6 font-post-sans">
+      <div className="relative mt-1 flex min-h-7 items-center justify-between pr-6 font-post-sans">
         {/* Left - Comments (match like: icon size + text-xs mono/sans count row) */}
         <div className="flex items-center min-w-[48px]">
           <div className="flex items-center gap-1">
@@ -348,23 +347,43 @@ export const PostActions = React.memo(
         </div>
 
         {/* Middle - Like (locked sats, centered) */}
-        <div className="absolute left-1/2 top-0 -translate-x-1/2">
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"
               size="icon"
               disabled={isLocking}
-              className="h-6 w-6 rounded-full hover:bg-primary/10 [&_svg]:size-5"
+              className={cn(
+                "h-7 w-7 rounded-full transition-colors group",
+                hasLockedSats
+                  ? "text-black hover:bg-foreground/10 dark:text-primary dark:hover:bg-primary/10"
+                  : "text-muted-foreground hover:bg-foreground/10 hover:text-foreground",
+              )}
               onClick={handleShowLockClick}
               aria-label={lockedByMe ? `${lockLabel}. You have sats locked on this post.` : lockLabel}
               title={lockLabel}
             >
               {isLocking ? (
-                <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
+                <Loader2
+                  className="h-4 w-4 animate-spin text-amber-500 dark:text-amber-400"
+                  aria-hidden="true"
+                />
               ) : (
-                <Guardian
-                  state={lockedByMe ? "mine" : totalLockedSats > 0 ? "active" : "empty"}
-                  confirmed={lockConfirmed}
+                <ThinkingOrb
+                  state="searching"
+                  size={20}
+                  speed={0.7}
+                  theme="auto"
+                  style={{ width: 26, height: 26 }}
+                  className={cn(
+                    "transition-[filter] duration-300",
+                    lockedByMe
+                      ? "vzn-orb-gold-mine"
+                      : hasLockedSats
+                        ? "vzn-orb-gold"
+                        : undefined,
+                  )}
+                  aria-hidden="true"
                 />
               )}
             </Button>
@@ -374,7 +393,7 @@ export const PostActions = React.memo(
                   className={cn(
                     "flex w-[4.75rem] items-baseline justify-start gap-1 whitespace-nowrap text-xs transition-colors",
                     isReady && totalLockedSats > 0
-                      ? "cursor-pointer text-muted-foreground hover:text-foreground hover:underline underline-offset-2 decoration-amber-500/70 dark:decoration-amber-400/70"
+                      ? "cursor-pointer text-muted-foreground hover:text-foreground hover:underline underline-offset-2 decoration-black/60 dark:decoration-amber-400/70"
                       : "text-muted-foreground/85 hover:text-foreground",
                   )}
                   onClick={stopPropagation}
@@ -393,7 +412,7 @@ export const PostActions = React.memo(
                     className={cn(
                       "transition-transform font-medium font-post-mono tabular-nums",
                       isReady && totalLockedSats > 0
-                        ? "text-primary font-semibold"
+                        ? "text-black dark:text-primary font-semibold"
                         : "",
                       isAmountAnimating && "animate-scale-bounce motion-reduce:!animate-none",
                     )}

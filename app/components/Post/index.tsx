@@ -93,16 +93,6 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
 
   // State for Async Operations (Locking)
   const [isProcessing, setIsProcessing] = useState(false)
-  const [lockConfirmed, setLockConfirmed] = useState(false)
-
-  // For sheet mints, wait until the success panel no longer covers the post.
-  const showLockConfirmation = lockConfirmed && !isLockSheetMounted && !isProcessing
-  useEffect(() => {
-    if (!showLockConfirmation) return
-    const timer = setTimeout(() => setLockConfirmed(false), 600)
-    return () => clearTimeout(timer)
-  }, [showLockConfirmation])
-
   const [progress, setProgress] = useState(0)
 
   // Reply count comes from post data (lazy loaded - full replies fetched only when CommentSheet opens)
@@ -141,8 +131,7 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
   const handleConfirmLock = useCallback(
     async (satsToLock: number, blocksToLock: number) => {
       const { handleConfirmLockAction } = await loadLockActions()
-      setLockConfirmed(false)
-      const txid = await handleConfirmLockAction({
+      return handleConfirmLockAction({
         satsToLock,
         blocksToLock,
         post,
@@ -154,8 +143,6 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
         setIsProcessing,
         setProgress,
       });
-      if (txid) setLockConfirmed(true)
-      return txid
     },
     [post, blockHeight, queryClient, toast, walletContext, user]
   );
@@ -323,7 +310,6 @@ export const Post = memo(function Post({ post, blockHeight, onReplyAdded, showDi
             replyCount={replyCount}
             blockHeight={blockHeight || 0}
             isLocking={isProcessing}
-            lockConfirmed={showLockConfirmation}
             isInstantMintEnabled={isInstantMintEnabled}
             onShowComments={() => {
               if (disableCommentSheet) {
