@@ -44,7 +44,13 @@ export function TotalValueLockedDisplay({
       <span className="mb-2 block font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
         Total Value Locked
       </span>
-      <div className={`text-4xl font-normal tracking-tight text-primary ${showUSD ? 'font-sans' : 'font-bitcount'}`}>
+      <div
+        className={`text-4xl font-normal tracking-tight tabular-nums ${
+          showUSD
+            ? 'font-sans text-emerald-700 dark:text-emerald-400'
+            : 'font-bitcount text-black dark:text-primary'
+        }`}
+      >
         {/* Conditionally render Sats or USD */}
         {showUSD
           ? formatUSD(totalSatsLocked, bsvPrice)

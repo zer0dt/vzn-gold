@@ -128,11 +128,11 @@ export default function LeaderboardList({
                   className="shrink-0 rounded-full px-2 py-1 font-mono tabular-nums transition-colors hover:bg-foreground/[0.06] dark:hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
                 >
                   {showUSD ? (
-                    <span className="text-xs sm:text-sm font-medium text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                    <span className="text-xs sm:text-sm font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                       {formatUSD(profile.totalLockedSats, bsvPrice)}
                     </span>
                   ) : (
-                    <span className="text-xs sm:text-sm font-semibold text-foreground whitespace-nowrap">
+                    <span className="text-xs sm:text-sm font-semibold text-black dark:text-primary whitespace-nowrap">
                       {formatSatsAbbreviated(profile.totalLockedSats)}{" "}
                       <span className="text-[10px] font-normal uppercase tracking-[0.08em] text-muted-foreground">
                         sats

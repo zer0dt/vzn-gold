@@ -544,7 +544,7 @@ export const PostActions = React.memo(
                                       )}
                                     </span>
                                     <div className="flex flex-shrink-0 items-center gap-1.5 font-post-mono text-xs tabular-nums">
-                                      <span className="font-semibold text-amber-700 dark:text-amber-300">
+                                      <span className="font-semibold text-black dark:text-amber-300">
                                         {formatSatsAbbreviated(entry.sats)} sats
                                       </span>
                                       <ChevronDown
@@ -555,12 +555,6 @@ export const PostActions = React.memo(
                                         )}
                                       />
                                     </div>
-                                  </div>
-                                  <div className="relative mt-1 h-1 overflow-hidden rounded-full bg-foreground/10 dark:bg-white/10">
-                                    <div
-                                      className="absolute inset-y-0 left-0 rounded-full bg-[hsl(var(--gold))] transition-[width] duration-300"
-                                      style={{ width: `${Math.min(Math.max(share, 0), 100)}%` }}
-                                    />
                                   </div>
                                 </div>
                               </div>
@@ -584,12 +578,6 @@ export const PostActions = React.memo(
                                           title={`${lock.sats_amount.toLocaleString()} sats · ${blocksRemaining.toLocaleString()} ${blocksRemaining === 1 ? "block" : "blocks"} left · unlock #${lock.unlock_height.toLocaleString()}`}
                                           className="flex items-center justify-between gap-2 rounded-lg border border-foreground/10 bg-white/55 px-2.5 py-1.5 font-post-mono text-[11px] tabular-nums dark:border-white/10 dark:bg-black/30"
                                         >
-                                          <span className="shrink-0 font-semibold text-foreground">
-                                            {formatSatsAbbreviated(lock.sats_amount)} sats
-                                          </span>
-                                          <span className="truncate text-muted-foreground">
-                                            {blocksRemaining.toLocaleString()} blks
-                                          </span>
                                           <a
                                             href={`https://bananablocks.com/tx/${lock.txid}`}
                                             target="_blank"
@@ -606,6 +594,12 @@ export const PostActions = React.memo(
                                             </span>
                                             <ExternalLink className="h-2.5 w-2.5" />
                                           </a>
+                                          <span className="truncate text-muted-foreground">
+                                            {blocksRemaining.toLocaleString()} blks
+                                          </span>
+                                          <span className="shrink-0 font-semibold text-black dark:text-foreground">
+                                            {formatSatsAbbreviated(lock.sats_amount)} sats
+                                          </span>
                                         </div>
                                       );
                                     })}
