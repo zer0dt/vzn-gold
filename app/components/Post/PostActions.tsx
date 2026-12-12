@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ExternalLink, Link2, Loader2, Lock, MessageSquare } from "lucide-react";
+import { ChevronDown, ExternalLink, Link2, Loader2, MessageSquare } from "lucide-react";
 import Link from "next/link";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -20,6 +20,7 @@ import { profilePath } from "@/app/lib/profile-path";
 import type { OverlayLockLikeWithLocker } from "@/app/lib/overlay/lock-likes";
 import { patchLockSummariesAcrossPostCaches } from "@/app/lib/posts";
 import { cn, formatSatsAbbreviated, formatShortTxid } from "@/app/lib/utils";
+import { Guardian } from "./Guardian";
 import type { PostProps } from "./postTypes";
 
 /** Query key for a post's lock-likes; invalidate it after a lock lands on the overlay. */
@@ -56,6 +57,7 @@ type PostActionsProps = {
   replyCount: number;
   blockHeight: number;
   isLocking?: boolean;
+  lockConfirmed: boolean;
   isInstantMintEnabled?: boolean;
   onShowComments: () => void;
   onShowLock: (event?: React.MouseEvent) => void;
@@ -71,6 +73,7 @@ export const PostActions = React.memo(
     replyCount,
     blockHeight,
     isLocking = false,
+    lockConfirmed,
     isInstantMintEnabled = false,
     onShowComments,
     onShowLock,
@@ -351,10 +354,7 @@ export const PostActions = React.memo(
               variant="ghost"
               size="icon"
               disabled={isLocking}
-              className={cn(
-                "h-6 w-6 rounded-full transition-colors hover:bg-primary/10 hover:text-primary",
-                lockedByMe || totalLockedSats > 0 ? "text-primary" : "text-muted-foreground",
-              )}
+              className="h-6 w-6 rounded-full hover:bg-primary/10 [&_svg]:size-5"
               onClick={handleShowLockClick}
               aria-label={lockedByMe ? `${lockLabel}. You have sats locked on this post.` : lockLabel}
               title={lockLabel}
@@ -362,12 +362,9 @@ export const PostActions = React.memo(
               {isLocking ? (
                 <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
               ) : (
-                <Lock
-                  aria-hidden="true"
-                  className={cn(
-                    lockedByMe && "[&_rect]:fill-[hsl(var(--gold))]",
-                    lockedByMe && isAmountAnimating && "animate-scale-bounce motion-reduce:!animate-none",
-                  )}
+                <Guardian
+                  state={lockedByMe ? "mine" : totalLockedSats > 0 ? "active" : "empty"}
+                  confirmed={lockConfirmed}
                 />
               )}
             </Button>

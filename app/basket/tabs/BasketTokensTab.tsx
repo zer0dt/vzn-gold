@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ChevronDown, ExternalLink } from 'lucide-react'
-import { ThinkingOrb } from 'thinking-orbs'
+import { Guardian } from '@/app/components/Post/Guardian'
 import { Surface } from '@/app/components/ui/surface'
 import { Skeleton } from '@/app/components/ui/skeleton'
 import { useNetworkStats } from '@/app/hooks/use-network-stats'
@@ -99,14 +99,8 @@ export default function BasketTokensTab({
   const headerContent = (
     <>
       <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center">
-          <ThinkingOrb
-            state="searching"
-            size={64}
-            speed={0.7}
-            style={{ width: 48, height: 48 }}
-            aria-label="Vision Token"
-          />
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-amber-500/25 bg-amber-500/10">
+          <Guardian state="mine" className="h-6 w-6" />
         </div>
         <div className="min-w-0">
           <div className="flex h-7 items-center gap-1.5">

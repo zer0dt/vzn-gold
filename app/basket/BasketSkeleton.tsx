@@ -76,7 +76,7 @@ export function BasketTokensCardSkeleton() {
     <Surface className="rounded-3xl p-4 sm:p-5">
       <div className="flex w-full items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <Skeleton className="h-12 w-12 shrink-0 rounded-full" />
+          <Skeleton className="h-10 w-10 shrink-0 rounded-2xl" />
           <div className="min-w-0">
             <div className="flex h-7 items-center">
               <Skeleton className="h-5 w-28 rounded-full" />

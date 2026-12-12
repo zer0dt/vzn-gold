@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/app/components/ui/dialog";
 import { ThinkingOrb } from "thinking-orbs";
+import { Guardian } from "./Guardian";
 import { useToast } from "@/app/hooks/use-toast";
 import { useAuth } from "@/app/contexts/AuthContext";
 import { formatUSD, formatBlocksToTime, formatShortTxid } from '@/app/lib/utils';
@@ -501,14 +502,8 @@ export const LockSheet = ({
                         </div>
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex min-w-0 items-center gap-2.5">
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center">
-                              <ThinkingOrb
-                                state="searching"
-                                size={64}
-                                speed={0.5}
-                                style={{ width: 32, height: 32 }}
-                                aria-hidden="true"
-                              />
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/10">
+                              <Guardian state="mine" className="h-5 w-5" />
                             </div>
                             <div className="min-w-0 truncate text-sm text-foreground sm:text-[15px]">
                               <span className="font-medium">Vision</span>
@@ -560,14 +555,9 @@ export const LockSheet = ({
                             {contractPlatformFeeSats !== null && contractPlatformFeeSats > 0 && (
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex min-w-0 items-center gap-2">
-                                  <div className="flex h-5 w-5 shrink-0 items-center justify-center">
-                                    <ThinkingOrb
-                                      state="searching"
-                                      size={20}
-                                      speed={0.5}
-                                      aria-hidden="true"
-                                    />
-                                  </div>
+                                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-amber-500/25 bg-amber-500/10">
+                                    <Guardian state="mine" className="h-3.5 w-3.5" />
+                                  </span>
                                   <div className="min-w-0 truncate text-xs text-foreground">
                                     <span className="text-muted-foreground">Platform · </span>
                                     <span className="font-medium">VZN.gold</span>
